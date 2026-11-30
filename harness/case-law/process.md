@@ -1,6 +1,6 @@
 # 判例: ハーネスの運用
 
-規範は [`rules/process.md`](../../rules/process.md) と `.claude/skills/` 各スキル。ここはその実例。
+規範は [`rules/process.md`](../../rules/process.md) と `plugins/harness-core/skills/` 各スキル。ここはその実例。
 
 この 3 つの語彙は、`なし` として溜まっていた 14 件を `harness-growth` の「逃し弁」で
 グルーピングして昇格させたもの（pr-233 時点）。
@@ -36,7 +36,7 @@
 
 **プロンプトで禁止しても守られない。** そのため対策を 2 段に置いてある。
 
-1. エージェント定義（`.claude/agents/*.md`）に「返す前に `git status --porcelain` が空である
+1. エージェント定義（`plugins/harness-core/agents/*.md`）に「返す前に `git status --porcelain` が空である
    ことを確認する」を書く
 2. 呼び出し側は、**返答を読む前に `git status` を見て作業ツリーを戻す**
    （`implementation-flow`「サブエージェントの使い方」）
@@ -63,6 +63,10 @@ Claude Code と実行環境の振る舞いなので、このリポジトリに�
 | `SubagentStop` | 前面(1 回)・背景(1 回)とも完了時に届いた(`agent_id` / `agent_type` 付き)。背景で起動したものを `TaskStop` で止めたときは届かなかった |
 | サブエージェントの中の呼び出しを PreToolUse で見分けられるか | 見分けられる。サブエージェントの中の Bash / Write / Edit には `agent_id` / `agent_type` が載り、親の呼び出しには無い。`session_id` は親と同じ。Agent 自身の PreToolUse には起動される側の `agent_id` が無く(`subagent_type` だけ)、PostToolUse の `tool_response.agentId` で分かる |
 | セッションの途中で `.claude/settings.json` に足した配線 | 足した直後から効いた(`SubagentStop`) |
+| セッションの途中でプラグインの `hooks/hooks.json` を書き換えた配線 | 次のセッションから効いた(#19) |
+| セッションの途中でプラグインのフックのスクリプト本体を書き換えた | 次の発火から効いた(#19) |
+| ディレクトリソースのマーケットプレイスから install したプラグインの `CLAUDE_PLUGIN_ROOT` | install 後もマーケットプレイスのフォルダを指した(キャッシュの写しは使われない)。github ソースはクローン先(#19) |
+| セッションの途中でプラグインのスキルを書き換えた | 次のセッションか、`/reload-plugins` の後から効いた(#19) |
 
 未測: 前面で起動したサブエージェントを人が止めたとき(Esc / 停止ボタン)に、PostToolUse と
 `SubagentStop` が来るか。
@@ -71,6 +75,7 @@ Claude Code と実行環境の振る舞いなので、このリポジトリに�
 
 - セッションの途中で `.claude/agents/` に足した定義が、同じセッションの途中から呼べた。
   `implementation-flow`「サブエージェントの使い方」の「呼べないことがある」とは別の結果で、どちらも起きる
+- プラグインの `agents/` に足した定義を同じセッションの途中から呼べるか、`/reload-plugins` で呼べるかは未測(#19)
 - `block-git-during-verification-agent.sh` はコマンドの文字列だけを見るので、git を実行しない
   コマンド(本文に `git add` の綴りを含むだけ)も止まる
 
@@ -89,7 +94,7 @@ Claude Code と実行環境の振る舞いなので、このリポジトリに�
 その旨を PR 本文と記録に残す（実行環境ごとの統計が溜まる）。
 
 `.claude/hooks/` の `pre-push-*` は同じスクリプトを走らせる**即時フィードバック層**であって、
-強制力の層ではない（`.claude/hooks/README.md`「強制力の序列」）。
+強制力の層ではない（`plugins/harness-core/hooks/README.md`「強制力の序列」）。
 
 ## `hook-environment` — 起動の形で発火が割れた対照(design-composer #1032)
 
@@ -112,6 +117,15 @@ Claude Code と実行環境の振る舞いなので、このリポジトリに�
 **判定の分かれ目:** 不発を見たら、まず起動時の作業ディレクトリがリポジトリルートかを見る。違うなら、
 その回の不発は実行環境の性質ではなく起動の形の結果かもしれない。切り分けるまでは両方を残す。
 
+プラグインのフック(`plugins/harness-core/hooks/`)から見た値は、`claude -p --plugin-dir`(2.1.332)で
+次のように測った(#19)。上の表の「空」はこのセッションの Bash ツールの中で見た値で、プラグインのフックで
+空になる起動は観測していない。
+
+| 値 | 単一リポジトリの起動 | `/home/user` に並べて `--add-dir` で開く起動 |
+|---|---|---|
+| `CLAUDE_PROJECT_DIR` | 起動時の作業ディレクトリ(そのリポジトリ) | 起動時の作業ディレクトリ(親ディレクトリ。並べた全リポジトリがその下に入る) |
+| `$PWD` と入力の `cwd` | `cd` に従って動く | `cd` に従って動く |
+
 ## 層を選ぶときの実測 — 確かめずに降りると偏る
 
 `rules`（層 4）へ落とす前に `hook`（層 1）を linter 設定・自前スクリプトの両方で確かめる、が
@@ -126,7 +140,7 @@ Claude Code と実行環境の振る舞いなので、このリポジトリに�
 作れない**ので、規約だけに置くと「残そうと思ったが URL が分からない」で止まる。
 
 - **Why not 層 2・層 1。** 見たいのは GitHub のコメントで、**リポジトリに痕跡が残らない**ため
-  git hooks も CI も検査できない（`.claude/hooks/README.md`「カバー範囲と残る穴」の
+  git hooks も CI も検査できない（`plugins/harness-core/hooks/README.md`「カバー範囲と残る穴」の
   `block-npx.sh` と同じ型）
 - **Why not フックから直接コメントを投げる。** 宛先の Issue 番号がフックからは確実に決められない
   （ブランチが `claude/issue-<N>-...` の形とは限らない）。間違えたコメントは消しても通知が残る

@@ -68,12 +68,12 @@
   別の環境で別の結果になる
 - 1 回しか使わないなら、そのツールが本当に必要かを先に確かめる
 - 対象の一覧と、取りこぼす形・受け入れた誤検知は
-  [`.claude/hooks/block-run-without-install.sh`](../.claude/hooks/block-run-without-install.sh)
+  [`plugins/harness-core/hooks/block-run-without-install.sh`](../plugins/harness-core/hooks/block-run-without-install.sh)
   が持つ(層 3 で止めているので、フックが発火しない実行環境ではこの規約だけが残る)
 
 ## 規約の適用範囲
 
-**この規約は `.claude/hooks/` `.github/scripts/` `harness/` などハーネス自身を実装している
+**この規約は `plugins/harness-core/hooks/` `.github/scripts/` `harness/` などハーネス自身を実装している
 ツールのコード・doc にも及ぶ**(分類: `tooling-rule-scope-gap`)。いまこのリポジトリにある
 コードはそれだけなので、**実質すべてが対象**。
 

@@ -80,13 +80,13 @@
 
 `対策済` の行に書く `層=` はこの 4 つ。**強制力の強い順**で、
 `harness/records/count.sh` が次回の起点として読む
-(`.claude/skills/harness-growth/SKILL.md`「Step 2」)。
+(`../../harness-growth/SKILL.md`「Step 2」)。
 
 | 層 | 置いた場所 |
 | --- | --- |
-| `hook` | linter 設定(`.oxlintrc.json` / Biome)・git hooks(`harness/githooks/`)・CI・`.claude/hooks/` |
-| `skill` | `.claude/skills/` の新しいスキル |
-| `観点` | 既存スキルの手順、または `.claude/agents/` の検証エージェントの観点 |
+| `hook` | linter 設定(`.oxlintrc.json` / Biome)・git hooks(`harness/githooks/`)・CI・`../../../hooks/` |
+| `skill` | プラグインの `skills/`(`../../`)の新しいスキル |
+| `観点` | 既存スキルの手順、または `../../../agents/` の検証エージェントの観点 |
 | `rules` | `rules/` への追記・表現の修正 |
 
 ---
@@ -94,7 +94,7 @@
 ## 出どころの語彙
 
 `出どころ` はこの 7 つから**ちょうど 1 つ**選ぶ。`harness/records/count.sh` が
-「すり抜け」列として読む(`.claude/skills/harness-growth/SKILL.md`「Step 1」)。
+「すり抜け」列として読む(`../../harness-growth/SKILL.md`「Step 1」)。
 
 | 出どころ | 何を指すか | すり抜け |
 | --- | --- | :---: |
@@ -103,7 +103,7 @@
 | `レビュー（plan-reviewer）` | 計画検証のサブエージェント | |
 | `レビュー（implementation-reviewer）` | 実装検証のサブエージェント | |
 | `CI` | CI の失敗・報告(カバレッジ・VRT を含む) | |
-| `フック` | git hooks / `.claude/hooks/` が止めた | |
+| `フック` | git hooks / `../../../hooks/` が止めた | |
 | `自己修正` | 上のどれでもなく、自分で気づいて直した | |
 
 **括弧の中に自由記述を足さない。** 「2 巡目」「ミューテーション実測」「カバレッジ報告」
@@ -214,10 +214,10 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `rules-consistency` | rules/process.md「規約の更新」/ `harness-growth`「Step 2a-1」(規約へ足した記述が、同じファイルの前の節と矛盾する / 規約自身が挙げている例で判定文が逆の答えを出す / 表の行が実在するケースを網羅していない / Why not の根拠が一時的な事実になっている形) |
 | `docs-consistency` | rules/process.md「規約の更新」/ `rules-consistency` の docs 版(`docs/` へ新設・追記した記述が、同じファイルの既存の記述・参照形式と矛盾する / 両方が同時に成立する入力が実在する形。`rules-consistency` は `rules/` への追記のみが対象で `docs/` を含まない) |
 | `subagent-control` | `implementation-flow`「サブエージェントの使い方」(検証エージェントが指示に反して実装を書き換えた / バックグラウンド起動の結果を取り逃した形) |
-| `hook-environment` | `.claude/hooks/README.md`「強制力の序列」(`echo hook-canary` が deny されず、`.claude/hooks/` が発火しない実行環境だった形のうち、git hooks / CI の後工程が担保していて実害が無かった形。本来ブロック・検知するはずだった操作や欠陥が実際に素通りした形は `hook-environment-guard-miss`) |
-| `hook-environment-guard-miss` | `.claude/hooks/README.md`「強制力の序列」(同上のうち、PreToolUse / PostToolUse が発火しなかったことで、本来その場でブロック・検知するはずだった操作や欠陥が実際に素通りし、コミットへの混入・禁止コマンドの実行・レビューまでの検知漏れなど後工程まで残った形) |
-| `tooling-rule-scope-gap` | rules/coding.md「規約の適用範囲」(`rules/` の規律が `.claude/hooks/` `.github/scripts/` などハーネス自身のツールにも及ぶかどうかが宣言されていない形。ネスト段数・重複禁止等の判断基準はあっても対象範囲が書かれておらず、対象を harness 自身のスクリプトへ広げると気づかれない) |
-| `harness-process-drift` | `implementation-flow`「push 前に確認するコマンド」/ rules/coding.md「規約の適用範囲」(`.github/scripts/` や `.claude/hooks/` へ新設・変更した検査内容が、対応する `rules/` の規範・`implementation-flow` の push 前コマンド一覧のどちらにも反映されず、CI でしか気づけない形。`tooling-rule-scope-gap` は「対象範囲の宣言」自体の欠落を指し、こちらは宣言済みの範囲内で**実際に新設した検査が手順書へ反映されていない**形) |
+| `hook-environment` | `../../../hooks/README.md`「強制力の序列」(`echo hook-canary` が deny されず、`../../../hooks/` が発火しない実行環境だった形のうち、git hooks / CI の後工程が担保していて実害が無かった形。本来ブロック・検知するはずだった操作や欠陥が実際に素通りした形は `hook-environment-guard-miss`) |
+| `hook-environment-guard-miss` | `../../../hooks/README.md`「強制力の序列」(同上のうち、PreToolUse / PostToolUse が発火しなかったことで、本来その場でブロック・検知するはずだった操作や欠陥が実際に素通りし、コミットへの混入・禁止コマンドの実行・レビューまでの検知漏れなど後工程まで残った形) |
+| `tooling-rule-scope-gap` | rules/coding.md「規約の適用範囲」(`rules/` の規律が `../../../hooks/` `.github/scripts/` などハーネス自身のツールにも及ぶかどうかが宣言されていない形。ネスト段数・重複禁止等の判断基準はあっても対象範囲が書かれておらず、対象を harness 自身のスクリプトへ広げると気づかれない) |
+| `harness-process-drift` | `implementation-flow`「push 前に確認するコマンド」/ rules/coding.md「規約の適用範囲」(`.github/scripts/` や `../../../hooks/` へ新設・変更した検査内容が、対応する `rules/` の規範・`implementation-flow` の push 前コマンド一覧のどちらにも反映されず、CI でしか気づけない形。`tooling-rule-scope-gap` は「対象範囲の宣言」自体の欠落を指し、こちらは宣言済みの範囲内で**実際に新設した検査が手順書へ反映されていない**形) |
 | `tool-behavior-unverified` | rules/coding.md「外部の挙動は動かして確かめる」(シェル・CLI・パーサ・外部フォーマットの実際の挙動を、小さく実行して確かめないまま前提にして書いた形。heredoc の並び・PR 本文中のプレースホルダの記法・`git status --porcelain` の状態記号・設定ファイルが許可するフィールド・シェルの実行モード・`grep` の抽出条件などを含む) |
 | `なし` | 既存の規約に対応が無い(＝規約の抜けの候補) |
 
@@ -238,12 +238,12 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 ````
 
 `分類: なし` が 10 件溜まったら語彙へ昇格させる
-(`.claude/skills/harness-growth/SKILL.md`「`なし` の逃し弁」)。
+(`../../harness-growth/SKILL.md`「`なし` の逃し弁」)。
 **この表を更新するのは `harness-growth` の 2c と逃し弁だけ**で、
 各記録を書く時点(`harness-record`)では増やさない。
 
 `duplication` は pr-192 時点で `duplication-test` / `duplication-logic` へ分割した
-(hook 層まで介入済みなのに再発 11 件で飽和 — `.claude/skills/harness-growth/SKILL.md`
+(hook 層まで介入済みなのに再発 11 件で飽和 — `../../harness-growth/SKILL.md`
 「2c. 介入後 5 回以上」)。過去の記録の `分類: duplication` は書き換えない。
 
 `comment` は pr-192 時点で `comment-mismatch` / `comment-missing` へ分割した

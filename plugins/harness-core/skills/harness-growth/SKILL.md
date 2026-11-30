@@ -5,9 +5,11 @@ description: "harness/records/ に溜まった記録を harness-counter サブ�
 
 # ハーネスの育て方
 
+対象リポジトリに `harness/flow/harness-growth.md` があれば先に読み、そこが足す・置き換える手順に従う。食い違えば `harness/flow/` が勝つ(決まりと理由は `${CLAUDE_PLUGIN_ROOT}/README.md`)。
+
 `harness/records/` に溜まった記録を数え、**再発している分類にだけ**手を入れる。「何回出たか」を判断の入力にするのがこのスキルの要で、印象や読み直しでは決めない。
 
-**入力は既にある記録の集計。記録の新規作成はしない**(→ `harness-record`)。数えたい回の記録がまだ無いなら、先に `harness-record` で残してからここへ戻る。このスキルを Skill ツールで起動したときは、その起動が `implementation-flow` の区切りになる(→ `.claude/hooks/block-parent-session-edit.sh`)。
+**入力は既にある記録の集計。記録の新規作成はしない**(→ `harness-record`)。数えたい回の記録がまだ無いなら、先に `harness-record` で残してからここへ戻る。このスキルを Skill ツールで起動したときは、その起動が `implementation-flow` の区切りになる(→ `${CLAUDE_PLUGIN_ROOT}/hooks/block-parent-session-edit.sh`)。
 
 ---
 
@@ -34,7 +36,7 @@ bash harness/records/count.sh --shrink   # 縮める側の入力（Step 3。--un
 
 **通算ではなく再発で分岐する。** 通算は単調増加するので介入が効いたかを表さない。
 
-**すり抜けが 0 の分類へ観点を厚くしても再発は止まらない**(もともと捕まえられている形を補強するだけ)。**どこが漏れているかはすり抜け列にしか出ない。** 理由は [`harness-record/templates/record.md`](../harness-record/templates/record.md)「出どころの語彙」。
+**すり抜けが 0 の分類へ観点を厚くしても再発は止まらない**(もともと捕まえられている形を補強するだけ)。**どこが漏れているかはすり抜け列にしか出ない。** 理由は `${CLAUDE_PLUGIN_ROOT}/skills/harness-record/templates/record.md`「出どころの語彙」。
 
 `分類: なし` の中身は数えられないので、目視で似た話が過去に無いかを確認する。
 
@@ -48,18 +50,18 @@ bash harness/records/count.sh --shrink   # 縮める側の入力（Step 3。--un
 
 | # | 層 | 置き場所 | 選ぶ条件 |
 | --- | --- | --- | --- |
-| 1 | `hook` | **まずその言語の linter の設定**(いまこのリポジトリには無い)。ルールで書けなければ git hooks(`harness/githooks/`)または CI(自前の検査は `.claude/hooks/lib/` に置いて 3 層で共有する) | **機械的に判定できる**(文字列・AST・コマンドの成否で白黒が付く) |
-| 2 | `skill` | `.claude/skills/` に新しいスキルを作る | **毎回同じ段取りを踏む作業**があり、順番を間違えると結果が変わる |
-| 3 | `観点` | 既存スキルの手順、または `.claude/agents/` の検証エージェントの観点に足す | 実装前・検証時に気づける観点 |
+| 1 | `hook` | **まずその言語の linter の設定**(いまこのリポジトリには無い)。ルールで書けなければ git hooks(`harness/githooks/`)または CI(自前の検査は `${CLAUDE_PLUGIN_ROOT}/hooks/lib/` に置いて 3 層で共有する) | **機械的に判定できる**(文字列・AST・コマンドの成否で白黒が付く) |
+| 2 | `skill` | `${CLAUDE_PLUGIN_ROOT}/skills/` に新しいスキルを作る | **毎回同じ段取りを踏む作業**があり、順番を間違えると結果が変わる |
+| 3 | `観点` | 既存スキルの手順、または `${CLAUDE_PLUGIN_ROOT}/agents/` の検証エージェントの観点に足す | 実装前・検証時に気づける観点 |
 | 4 | `rules` | `rules/` に追記する、または表現を直す | 判断基準がどこにも書かれていない / 書いてあるが読まれていない |
 
-**層 1 の中では linter の設定を最初に確かめる。** 1 つの設定変更が既存の配線(編集後 lint・push 前 lint・CI)にそのまま乗り、3 点へ同時に効く。自前スクリプトは 3 層それぞれに配線が要る。**リポジトリの構造を読まないと判定できない**ものは linter では書けない(実測は [`.claude/hooks/README.md`](../../hooks/README.md))ので、自前スクリプトへ降りる。
+**層 1 の中では linter の設定を最初に確かめる。** 1 つの設定変更が既存の配線(編集後 lint・push 前 lint・CI)にそのまま乗り、3 点へ同時に効く。自前スクリプトは 3 層それぞれに配線が要る。**リポジトリの構造を読まないと判定できない**ものは linter では書けない(実測は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`)ので、自前スクリプトへ降りる。
 
-**`rules` は読み手の記憶に頼るのでいちばん弱い。** ここへ落とすのは 1〜3 が使えないと確かめたときだけにする。**Claude Code のフックだけを 1 段目として数えない**(発火しない実行環境がある / [`.claude/hooks/README.md`](../../hooks/README.md))。「フック化は不成立」と書くときは、**linter 設定・自前スクリプトのどちらも確かめた**うえで書く(確かめずに降りると弱い層へ偏り続ける。実測は [`harness/case-law/process.md`](../../../harness/case-law/process.md)「層を選ぶときの実測」)。
+**`rules` は読み手の記憶に頼るのでいちばん弱い。** ここへ落とすのは 1〜3 が使えないと確かめたときだけにする。**Claude Code のフックだけを 1 段目として数えない**(発火しない実行環境がある / `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`)。「フック化は不成立」と書くときは、**linter 設定・自前スクリプトのどちらも確かめた**うえで書く(確かめずに降りると弱い層へ偏り続ける。実測は `harness/case-law/process.md`「層を選ぶときの実測」)。
 
 #### 層 3 の中では「観点」と「エージェント」を分ける
 
-強制力は同じだが、**コンテキストの置き場所が違う**。次の 3 つが揃うものは `.claude/agents/` のエージェント定義へ置き、揃わないものはスキル本体の手順へ足す。
+強制力は同じだが、**コンテキストの置き場所が違う**。次の 3 つが揃うものは `${CLAUDE_PLUGIN_ROOT}/agents/` のエージェント定義へ置き、揃わないものはスキル本体の手順へ足す。
 
 1. 毎回同じ役割で呼ぶ
 2. 読ませたい資料が**呼び出し側の常時コンテキストに要らない**
@@ -82,7 +84,7 @@ bash harness/records/count.sh --shrink   # 縮める側の入力（Step 3。--un
 
 ### 2a-1. `rules/` を触るときの 3 つの検算
 
-`分類: rules-consistency`(規約自身が矛盾する / 例で逆の答えを出す / 表の行が網羅していない)が繰り返し出ているので、**手順として踏む**(実例は [`harness/case-law/process.md`](../../../harness/case-law/process.md)「rules-consistency」)。
+`分類: rules-consistency`(規約自身が矛盾する / 例で逆の答えを出す / 表の行が網羅していない)が繰り返し出ているので、**手順として踏む**(実例は `harness/case-law/process.md`「rules-consistency」)。
 
 1. **足す節の判定文を、同じファイルが既に挙げている例すべてに当てる。** 1 つでも逆の答えが出たら判定文が誤っている
 2. **足す節と、同じファイルの前後の節が矛盾しないかを読む。** 表を足したなら、その表がリポジトリに実在するケースを網羅しているかも数える
@@ -104,7 +106,7 @@ wc -l rules/*.md | tail -1
 
 **前回と同じ層への追記は選択肢に入れない。** 「`rules/` に書いたのに再発した」は「読み手の記憶に頼る層は弱い」の実測データであり、同じ層で表現を変えても同じ結果になる。
 
-**すり抜けが 2 以上なら、前回の層が `観点` でも同じ扱いにする。** 検証エージェントへ観点を足したのに人まで届いているなら、その観点は読まれていないか判断に使われていない。`.claude/agents/` へもう 1 項目足す案は、**採らなかった理由を書いて捨てる**。
+**すり抜けが 2 以上なら、前回の層が `観点` でも同じ扱いにする。** 検証エージェントへ観点を足したのに人まで届いているなら、その観点は読まれていないか判断に使われていない。`${CLAUDE_PLUGIN_ROOT}/agents/` へもう 1 項目足す案は、**採らなかった理由を書いて捨てる**。
 
 上の層で表現できない(機械判定できず、毎回の段取りでもない)ときだけ、**その理由を書いて据え置きにできる**。据え置きも判断なので `対策済` の行は書く(次の 2 回をそこから数える)。
 
@@ -112,7 +114,7 @@ wc -l rules/*.md | tail -1
 
 同じ分類が対策後も 5 回出るのは、その語彙が**別種の問題を 1 つのタグに畳んでいる**サイン。「N 回目」にもう情報が無い。
 
-- 直近の同分類の指摘を並べ、亜種ごとに新しい語彙を切って [`harness-record/templates/record.md`](../harness-record/templates/record.md) の語彙表へ足す(**語彙表は `harness-record` 側にあるが、更新するのはこのスキル**)
+- 直近の同分類の指摘を並べ、亜種ごとに新しい語彙を切って `${CLAUDE_PLUGIN_ROOT}/skills/harness-record/templates/record.md` の語彙表へ足す(**語彙表は `harness-record` 側にあるが、更新するのはこのスキル**)
 - **旧タグにも締めの `対策済` 行を足す。** 新語彙側にしか足さないと、`count.sh` は旧タグの最終介入を書き換え前のまま読み続け、旧タグに残っていた記録がいつまでも「介入後の再発」として数えられ続ける。旧タグの `対策済` 行は層を変えず(据え置き)、`at pr-<最後に出た記録の番号>` で締める
 - **過去の記録は書き換えない。** 新しい語彙の数えは、足したあとの記録から始まる
 - 割った結果、片方の亜種が機械判定できるなら、その場で 2a に戻ってフック化を検討する
@@ -124,10 +126,10 @@ wc -l rules/*.md | tail -1
 ### フックにする / しない
 
 - **機械的に判定できるものだけをフックにする。** 「帰属先が正しいか」「この正規化は過剰か」のような判断はフックにできない(文字列一致では偽陽性しか出ない)
-- フックが誤って止めると実装者はエスケープハッチを探すようになり、**フック全体が信用されなくなる**(経緯は [`.claude/hooks/README.md`](../../hooks/README.md)「例外」)
+- フックが誤って止めると実装者はエスケープハッチを探すようになり、**フック全体が信用されなくなる**(経緯は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「例外」)
 - 迷ったら**既存のフックが何を見ているか**を読む。`check-test-rules.sh` のように「`test()` ブロックの中だけ」と対象を絞れるなら成立する。絞れないなら成立しない
-- **弱める(報告に留める / 追加行だけに絞る)前に、`--all` 相当で件数を数えて、埋められるなら埋める。** 埋めれば絞る理由そのものが消える。弱めるなら、その理由といつ強められるかを `.claude/hooks/README.md` へ書く
-- 足したら配線も更新する。git hooks は `harness/githooks/`、Claude Code のフックは `.claude/settings.json` と `.claude/hooks/README.md` の表
+- **弱める(報告に留める / 追加行だけに絞る)前に、`--all` 相当で件数を数えて、埋められるなら埋める。** 埋めれば絞る理由そのものが消える。弱めるなら、その理由といつ強められるかを `${CLAUDE_PLUGIN_ROOT}/hooks/README.md` へ書く
+- 足したら配線も更新する。git hooks は `harness/githooks/`、Claude Code のフックは `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` と `${CLAUDE_PLUGIN_ROOT}/hooks/README.md` の表と配線の判定表(`${CLAUDE_PLUGIN_ROOT}/hooks/lib/hooks-wiring-cases.sh`)。`hooks.json` の変更は次のセッションから効く(途中で効かせるなら `/reload-plugins`)
 - **配線には「人が踏む手順」も含める**(`分類: harness-process-drift`)。CI(`.github/`)だけが走らせる検査は、`implementation-flow` フェーズ 7 の push 前コマンド一覧へも足す。足さないと CI で落ちて初めて存在を知る。手順そのものを書き換えたら、**その手順を呼ぶ側**(ルーティンの起動プロンプト等)が古い段取り・古いフラグを指していないかも確かめる
 
 ### 新しいスキルを作る / 作らない
@@ -146,7 +148,7 @@ wc -l rules/*.md | tail -1
 | 2 | 未使用の分類 | その分類が対応する `rules/` の節を**縮める候補**にする(下記) |
 | 3 | `rules/` が 900 行超 | 判例へ落とせる記述(実例・固有名・PR 番号)を `harness/case-law/` へ移す。移すものが無ければ、フック / CI で強制済みの節を参照 1 行へ縮める |
 | 3 | このファイル(`SKILL.md`)が 200 行超 | 判例(件数・経緯)を `harness/case-law/` への参照 1 行に置き換える。移すものが無ければ、この文書自身の重複・wrap を削る |
-| 4 | 発火の計測 10 本以上で発火 0 の装置(スキル・エージェント。Skill ツールを通らない起動のスキルは数えられない → `.claude/hooks/README.md`「カバー範囲と残る穴」) | **退役候補**。装置ごと消すか、呼ばれ損ね(description のトリガー文言が悪い)を直すかを選び、理由を書く。発火 0 は「不要」と「呼ばれ損ね」の 2 通りで、どちらかは中身を読んで判断する |
+| 4 | 発火の計測 10 本以上で発火 0 の装置(スキル・エージェント。Skill ツールを通らない起動のスキルは数えられない → `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「カバー範囲と残る穴」) | **退役候補**。装置ごと消すか、呼ばれ損ね(description のトリガー文言が悪い)を直すかを選び、理由を書く。発火 0 は「不要」と「呼ばれ損ね」の 2 通りで、どちらかは中身を読んで判断する |
 
 **該当したのに縮めなかった回は、理由を PR に書き、その分類が最後に出た記録へ ``- 見送り: `<分類>` at pr-<番号>`` を足す**(`--shrink` が見送り回数として出す。この行を書けるのは `対策済` と同じくこのスキルだけ)。PR にしか書かないと、同じ候補を何回見送ったかが数えられない。**見送りが 2 回続いた候補は、3 回目に理由の書き足しでは済ませない**(見送る理由自体を疑う — 増やす側の 2b と同じ形)。
 
@@ -188,9 +190,9 @@ Step 2・3 の改善を 1 本の PR にする。
 
 | ファイル | 内容 | 読むタイミング |
 | --- | --- | --- |
-| `.claude/agents/harness-counter.md` | 集計と分岐の割り当て(エージェントが読む) | Step 1 |
-| [`harness/records/count.sh`](../../../harness/records/count.sh) | 分類ごとの再発数の数え方 | Step 1 |
-| [`harness-record/templates/record.md`](../harness-record/templates/record.md) | 分類の語彙(2c と逃し弁で更新する) | Step 2 |
-| [`harness/case-law/README.md`](../../../harness/case-law/README.md) | 判例の置き方・誰が書くか | Step 2a-2 |
-| [`.claude/hooks/README.md`](../../hooks/README.md) | 既存フックが何を見ているか・強制力の序列・配線の場所 | Step 2(フックにするか判断するとき) |
-| [`harness/githooks/README.md`](../../../harness/githooks/README.md) | 実行環境に依存しない push 前検査の置き場所 | Step 2(層 1 に置くとき) |
+| `${CLAUDE_PLUGIN_ROOT}/agents/harness-counter.md` | 集計と分岐の割り当て(エージェントが読む) | Step 1 |
+| `harness/records/count.sh` | 分類ごとの再発数の数え方 | Step 1 |
+| `${CLAUDE_PLUGIN_ROOT}/skills/harness-record/templates/record.md` | 分類の語彙(2c と逃し弁で更新する) | Step 2 |
+| `harness/case-law/README.md` | 判例の置き方・誰が書くか | Step 2a-2 |
+| `${CLAUDE_PLUGIN_ROOT}/hooks/README.md` | 既存フックが何を見ているか・強制力の序列・配線の場所 | Step 2(フックにするか判断するとき) |
+| `harness/githooks/README.md` | 実行環境に依存しない push 前検査の置き場所 | Step 2(層 1 に置くとき) |

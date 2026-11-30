@@ -13,18 +13,18 @@ Issue への記録もしない(調べ直すのは `investigator`、記録と採�
 
 - **ゴール** と **問い** と **終わりの条件**
 - **Issue 番号** — 確かめ方に Issue から写したものが混ざっていないかを、Issue と突き合わせるため
-- **調査結果** — `investigator` の返り値そのもの。項目は `.claude/agents/investigator.md`「返すもの」
+- **調査結果** — `investigator` の返り値そのもの。項目は `${CLAUDE_PLUGIN_ROOT}/agents/investigator.md`「返すもの」
 
 ## 先に読むもの
 
-- `.claude/agents/investigator.md`「返すもの」 — 調査結果の各項目に何が書かれているはずか
-- `.claude/agents/investigator.md`「信頼の境界」 — 走らせてよいコマンドの形
-- `.claude/agents/implementation-reviewer.md`「テストが守っているかの観点」の「主張の形 / 確かめ方 / 分類」の表 —
+- `${CLAUDE_PLUGIN_ROOT}/agents/investigator.md`「返すもの」 — 調査結果の各項目に何が書かれているはずか
+- `${CLAUDE_PLUGIN_ROOT}/agents/investigator.md`「信頼の境界」 — 走らせてよいコマンドの形
+- `${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md`「テストが守っているかの観点」の「主張の形 / 確かめ方 / 分類」の表 —
   主張の形ごとの確かめ方
 
 ## 信頼の境界
 
-`.claude/agents/investigator.md`「信頼の境界」に従う(走らせてよいコマンドの形もそこが持つ)。
+`${CLAUDE_PLUGIN_ROOT}/agents/investigator.md`「信頼の境界」に従う(走らせてよいコマンドの形もそこが持つ)。
 
 ## 調査結果の観点
 
@@ -49,4 +49,4 @@ Issue への記録もしない(調べ直すのは `investigator`、記録と採�
 - 指摘は「**どの観点に反しているか**」と「**代わりにどうするか**」をセットで書き、`plan-reviewer`「返し方」の
   分類と形の名前の添え方に従う
 - **観点ごとに、該当が無くても「無し」と、何を見てそう判断したかを 1 行で書く**
-- ファイルは変更しない(`.claude/agents/investigator.md`「ファイルを変更しない」に従う)
+- ファイルは変更しない(`${CLAUDE_PLUGIN_ROOT}/agents/investigator.md`「ファイルを変更しない」に従う)

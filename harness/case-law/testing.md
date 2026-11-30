@@ -32,7 +32,7 @@
 それぞれ別の主張を持つ差分では、1 つだけ確かめると残りが素通りする。
 
 UI で消すもの 6 つ（アイコン / 読み上げ名 / 器 / 状態からの配線 / **出し分け** / 位置・大きさ）は
-`.claude/agents/implementation-reviewer.md`「テストが守っているかの観点」にある。
+`plugins/harness-core/agents/implementation-reviewer.md`「テストが守っているかの観点」にある。
 
 ## `test-default-input` — 確かめた入力が既定値と一致していた
 

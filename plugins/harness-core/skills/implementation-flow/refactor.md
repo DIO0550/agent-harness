@@ -14,7 +14,7 @@
 
 ```bash
 git diff <第 1 工程のコミット> HEAD -- \
-  ':(glob)**/__tests__/**' ':(glob)**/*-cases.sh' .claude/hooks/lib/case-table.sh
+  ':(glob)**/__tests__/**' ':(glob)**/*-cases.sh' plugins/harness-core/hooks/lib/case-table.sh
 git diff -U0 <第 1 工程のコミット> HEAD -- harness/githooks/pre-push .github/workflows \
   | grep -E '^-.*-cases\.sh'
 ```

@@ -5,6 +5,8 @@ description: "マージ済み PR を振り返り、その回のレビュー指�
 
 # 記録を残す
 
+対象リポジトリに `harness/flow/harness-record.md` があれば先に読み、そこが足す・置き換える手順に従う。食い違えば `harness/flow/` が勝つ(決まりと理由は `${CLAUDE_PLUGIN_ROOT}/README.md`)。
+
 マージされた PR 1 本につき、記録を 1 ファイル残す。記録は「今回何に躓いたか」を
 分類タグ付きで書いたもの。溜まると `rules/process.md`「ルールに書かれていない指摘が 2 回以上
 出たら規約の抜けとして扱う」を機械的に数えられるようになる。
@@ -64,17 +66,17 @@ PR #317 の「ボタンで入れ替えるのはダサイ」はこの形(記録 p
 
 ### スキル・サブエージェントの発火はログから取る
 
-`.claude/hooks/record-firings.sh` が発火の瞬間に
+`${CLAUDE_PLUGIN_ROOT}/hooks/record-firings.sh` が発火の瞬間に
 `${TMPDIR:-/tmp}/agent-harness-firings-<session_id>.log` へ 1 行ずつ書き出している
 (1 列目 = 時刻、2 列目 = `session` / `skill` / `agent`、3 列目 = 名前)。
 **記憶(自己申告)からではなく、このログを読んで記録の「発火」に書く。**
-このスキルを Skill ツールで起動したときは、その起動が `implementation-flow` の区切りになる(→ `.claude/hooks/block-parent-session-edit.sh`)。
+このスキルを Skill ツールで起動したときは、その起動が `implementation-flow` の区切りになる(→ `${CLAUDE_PLUGIN_ROOT}/hooks/block-parent-session-edit.sh`)。
 
 ```bash
 ls "${TMPDIR:-/tmp}"/agent-harness-firings-*.log
 ```
 
-読み方は先頭の `session` 行(セッション見出し)で決まる。スキルは Skill ツールを通らない起動(打ったスラッシュコマンド等)だとログに行が書かれないので、発火行がある回でもスキルの行が抜けうる(→ `.claude/hooks/README.md`「カバー範囲と残る穴」)。
+読み方は先頭の `session` 行(セッション見出し)で決まる。スキルは Skill ツールを通らない起動(打ったスラッシュコマンド等)だとログに行が書かれないので、発火行がある回でもスキルの行が抜けうる(→ `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「カバー範囲と残る穴」)。
 
 | ログの状態 | 記録に書くこと(書式は崩さない — `count.sh --shrink` が数える) |
 | --- | --- |
@@ -95,7 +97,7 @@ Issue と PR に残っている記録から復元し、復元できない分は�
 `harness/records/pr-<番号>.md` に
 [templates/record.md](templates/record.md) の形式で書く。
 **`.claude/` の下には置かない**(書き込みのたびに承認が要るため /
-[`harness/records/README.md`](../../../harness/records/README.md))。
+`harness/records/README.md`)。
 
 - **指摘 1 件 = 1 ブロック。** まとめて 1 件にしない(分類が混ざって数えられなくなる)
 - `分類` は [templates/record.md](templates/record.md)「分類の語彙」から選ぶ。
@@ -106,7 +108,7 @@ Issue と PR に残っている記録から復元し、復元できない分は�
   **サブエージェントがすり抜けた証拠**として `count.sh` が別に数えるので、
   サブエージェント由来と同じ綴りにしない
 - **指摘に形の名前が添えられていたら、`形の名前` の行へ写す。** 添え方は
-  `.claude/agents/plan-reviewer.md`「返し方」が決める。写し方は、添えられた綴りの形
+  `${CLAUDE_PLUGIN_ROOT}/agents/plan-reviewer.md`「返し方」が決める。写し方は、添えられた綴りの形
   (バッククォートで囲んだ識別子か、文か)で決める
   - (a) **添えられていたときだけ写す。** 名前を自分で推し量って埋めない。添えられていなければ、
     その行ごと書かない(`なし` とも書かない)。人・bot・CI の指摘では、たいてい行が無い
@@ -166,5 +168,5 @@ Issue と PR に残っている記録から復元し、復元できない分は�
 | ファイル | 内容 | 読むタイミング |
 | --- | --- | --- |
 | [templates/record.md](templates/record.md) | 記録のテンプレートと分類の語彙 | Step 2 |
-| [`harness/records/README.md`](../../../harness/records/README.md) | 記録の置き場所と読み方 | Step 2 |
-| [`.claude/skills/harness-growth/SKILL.md`](../harness-growth/SKILL.md) | 集計と介入(このスキルの管轄外) | 数える必要に気づいたとき |
+| `harness/records/README.md` | 記録の置き場所と読み方 | Step 2 |
+| `${CLAUDE_PLUGIN_ROOT}/skills/harness-growth/SKILL.md` | 集計と介入(このスキルの管轄外) | 数える必要に気づいたとき |

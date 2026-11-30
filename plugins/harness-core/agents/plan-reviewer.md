@@ -15,7 +15,7 @@ tools: Read, Grep, Glob, Bash
 呼び出し側のプロンプトに次が入っている。入っていない項目があれば、それ自体を指摘として返す。
 
 - **ゴール** — 何ができるようになれば終わりか
-- **種類** — Issue の `flow:*` ラベル(`.claude/skills/implementation-flow/SKILL.md`「作業の種類」)
+- **種類** — Issue の `flow:*` ラベル(`${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/SKILL.md`「作業の種類」)
 - **計画** — 変更するファイルと置くもの / テストケースの一覧 / 却下した案とその理由 / 未決の判断
 
 ## 先に読むもの
@@ -43,7 +43,7 @@ tools: Read, Grep, Glob, Bash
 
 - **ゴールと計画が対応しているか。** ゴールへ寄与しない変更が混ざっていないか。
   逆に、ゴールに必要な変更が計画から抜けていないか
-- **種類のファイル(`.claude/skills/implementation-flow/SKILL.md`「作業の種類」の表)がフェーズ 3 に足すとしたものを、
+- **種類のファイル(`${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/SKILL.md`「作業の種類」の表)がフェーズ 3 に足すとしたものを、
   計画が持っているか**（`分類: plan`）。足すものと、種類に合わない作業の形は種類のファイルのフェーズ 3 が持つ。
   作業が種類に合っていないなら、それも指摘する
 - **Issue / PR を分割する計画なら、分けた側が単体で動作確認できるか**（`分類: plan-split-usability`。
@@ -186,7 +186,7 @@ tools: Read, Grep, Glob, Bash
 - **指摘ごとに `分類` と `形の名前` を添える。** `harness-record` が記録の `分類` と `形の名前` の行へ
   写す材料で、添えていないと記録する側が推し量るか、形の名前の行が残らない。`implementation-reviewer` と
   `investigation-reviewer` もこの項目に従う
-  - `分類`: `.claude/skills/harness-record/templates/record.md`「分類の語彙」にある語だけを書く。
+  - `分類`: `${CLAUDE_PLUGIN_ROOT}/skills/harness-record/templates/record.md`「分類の語彙」にある語だけを書く。
     観点の `分類:` がその表にあればその語、表に無い語(`naming-precedent` 等)なら近い語を表から選んで
     元の語は `形の名前` に回す。どれにも当たらなければ `なし`
   - `形の名前`: 観点が指す判例の見出しの識別子(`plan-file-omission` 等)があればそれを、無ければ

@@ -6,6 +6,8 @@ allowed-tools: Bash(git add *), Bash(git commit *), Bash(git status), Bash(git d
 
 # コミットルール
 
+対象リポジトリに `harness/flow/commit.md` があれば先に読み、そこが足す・置き換える手順に従う。食い違えば `harness/flow/` が勝つ(決まりと理由は `${CLAUDE_PLUGIN_ROOT}/README.md`)。
+
 コミットメッセージと分割のルールを定義するスキル。
 
 ## テンプレート参照

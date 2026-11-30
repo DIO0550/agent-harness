@@ -5,6 +5,8 @@ description: "コメント・doc・Issue/PR 本文に「◯◯だからこうし
 
 # 主張を書く前に確かめる
 
+対象リポジトリに `harness/flow/claim-verification.md` があれば先に読み、そこが足す・置き換える手順に従う。食い違えば `harness/flow/` が勝つ(決まりと理由は `${CLAUDE_PLUGIN_ROOT}/README.md`)。
+
 `implementation-flow` フェーズ3(計画)・フェーズ5(実装)でコメント・doc・Issue/PR 本文に
 **事実の主張**を書いたら、それぞれ次の検証エージェントへ渡す前にこの手順で確かめる。
 
@@ -12,7 +14,7 @@ description: "コメント・doc・Issue/PR 本文に「◯◯だからこうし
 - フェーズ5(実装)で書いた主張 → フェーズ6(`implementation-reviewer`)へ渡す前
 
 **このスキルの管轄は主張の検証だけ。** 主張の種類ごとの確かめ方の対応表は
-`.claude/agents/implementation-reviewer.md`「コメントや却下理由が...事実を主張していたら」に
+`${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md`「コメントや却下理由が...事実を主張していたら」に
 既にあるので、ここでは複製せず参照する(同じ対応表を2箇所に持つと片方だけ古くなる。
 `rules/coding.md`「規約の適用範囲」)。
 
@@ -20,7 +22,7 @@ description: "コメント・doc・Issue/PR 本文に「◯◯だからこうし
 
 1. **書いた1文が、コード・外部ドキュメント・実行結果について何かを主張しているか確認する。**
    選択の理由の説明に留まり、確かめられる事実を主張していないなら対象外
-2. 主張しているなら、`.claude/agents/implementation-reviewer.md` の
+2. 主張しているなら、`${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md` の
    「主張の形 / 確かめ方 / 分類」表からいちばん近い行を選ぶ(表に無い形の主張も、
    最も近い行の確かめ方に倣う)
 3. **その「確かめ方」列に書かれた操作を実際に行う**(参照先を開く・grep する・数え直す・
@@ -34,7 +36,7 @@ description: "コメント・doc・Issue/PR 本文に「◯◯だからこうし
    (`分類: comment-premise-drift`)。手順1〜5が「今書いた1文が正しいか」を確かめるのに対し、
    これは向きが逆で「今の変更が、前に書いた文の前提を崩していないか」を確かめる。
    変更前の条件・呼び出し順・置き場所を指す語で差分全体を `grep` し、ヒットした
-   Why / Why not について `.claude/agents/implementation-reviewer.md`「記述の組」表の
+   Why / Why not について `${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md`「記述の組」表の
    `comment-premise-drift` 行の確かめ方(差分の最終形を読み、前提がまだ成立しているか
    付き合わせる)で確かめる。崩れていたら前提の記述を新しい構造に合わせて書き直す
    (消すだけで済ませない)

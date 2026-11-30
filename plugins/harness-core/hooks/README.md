@@ -1,4 +1,4 @@
-# .claude/hooks — セッション中に効くフック
+# hooks — セッション中に効くフック
 
 Claude Code のセッション中に走るフックスクリプトの置き場。移植元（design-composer）から、
 **言語・スタックに依らないものだけ**を持ってきている。git 操作の 3 本（`block-git-add-all.sh` /
@@ -34,16 +34,19 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 
 ## 配線
 
-[`.claude/settings.json`](../settings.json) の `hooks` から参照。パスは `${CLAUDE_PROJECT_DIR:-.}` 基準。
+`hooks.json` から参照する。パスは `${CLAUDE_PLUGIN_ROOT}` 基準で、プラグインを有効にしたリポジトリのセッションで効く。
+`hooks.json` の書き換えは次のセッションから、スクリプト本体の書き換えは次の発火から効く(実測は
+`harness/case-law/process.md`。セッションの途中で読み直す `/reload-plugins` は、スキルの編集でしか確かめていない)。
 
 `lib/` はフック本体から読む共有部品と、フックの判定を手で確かめるための表の置き場。
-`settings.json` からは参照しない。
+`hooks.json` からは参照しない。
 
 | ファイル | 使う側 | 内容 |
 | --- | --- | --- |
 | `lib/case-table.sh` | 下の `*-cases.sh` がすべて `source` する | 判定表の走行部。フックへ JSON を流し、`permissionDecision` が `deny` か・JSON として妥当か・フックが 0 で終わるかまで見る。**判定表は共有してよいが、フック本体は共有しない**（表は `source` の失敗がその場で落ちて分かるのに対し、フックは PreToolUse のフェイルオープンに吸われて黙って素通りするため） |
 | `lib/canary-cases.sh` | 手で実行する（「動作確認」） | `hook-canary.sh` へ判定表を流す |
-| `lib/run-without-install-cases.sh` | 手で実行する（「動作確認」） | `block-run-without-install.sh` へ判定表を流す。あわせて jq の無い経路（PATH を絞って狙って踏む）と、`PreToolUse` / `Bash` の枝から呼ばれていることも検算する（表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは全件通る） |
+| `lib/run-without-install-cases.sh` | 手で実行する（「動作確認」） | `block-run-without-install.sh` へ判定表を流す。あわせて jq の無い経路（PATH を絞って狙って踏む）も検算する |
+| `lib/hooks-wiring-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `hooks.json` の配線の判定表。期待する (イベント; matcher; スクリプト) の組を表に持ち、`hooks.json` から取り出した組と過不足なく照合する。直下のスクリプトがすべて配線されていること・command の指すスクリプトの実在・command の形も見る（他の判定表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは全件通る） |
 | `lib/verification-agent-cases.sh` | `harness/githooks/pre-push`（「動作確認」でも手で走らせる） | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ Task/Agent と git の呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する。確かめる項目は判定表の冒頭コメントと各ケースの名前が持つ |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write の呼び出しを流し、親の編集の拒否と素通りが期待どおりかを報告する。2 本は発火ログのパスを各自で組み立てるので、その綴りが揃っていることもここで守る。確かめる項目は各ケースの名前が持つ |
 | `lib/issue-flow-kind-violations.py` | `block-issue-without-flow-kind.sh` | Issue を作る呼び出しが作業の種類を決めているかを見る検出器。Bash は bash と同じ規則で字句に分けてから読む。種別の一覧と意味、行の書式は検出器の docstring と定数が持つ |
@@ -57,7 +60,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 
 ## 強制力の序列 — フックが発火しない実行環境がある
 
-リモート実行環境（Claude Code on the web など）では `.claude/settings.json` の配線が
+リモート実行環境（Claude Code on the web など）ではプラグインの配線が
 読み込まれないことがある。**フェイルオープンかつサイレント**なので、通ったのか
 検査されなかったのかを区別できない。したがって **Claude Code のフックを enforcement の
 最上位として数えることはできない**。序列は次のとおり。
@@ -65,9 +68,9 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | # | 層 | 効く範囲 | タイミング | 置き場所 |
 | --- | --- | --- | --- | --- |
 | 1 | CI | 無条件 | push の後 | `.github/workflows/` |
-| 2 | git hooks | クライアント非依存 | push の前 | [`harness/githooks/`](../../harness/githooks/README.md) |
+| 2 | git hooks | クライアント非依存 | push の前 | 対象リポジトリの `harness/githooks/` |
 | 3 | Claude Code hooks | CLI 起動セッションのみ | 編集・コマンドの直前 | ここ |
-| 4 | skill / rules | お願いベース | 読まれたとき | `.claude/skills/` / `rules/` |
+| 4 | skill / rules | お願いベース | 読まれたとき | `../skills/` / 対象リポジトリの `rules/` |
 
 **push 前検査の enforcement は git hooks が担う。** `harness-growth` が「層 1(`hook`)に置く」と
 判断したときは、`harness/githooks/` か CI のどちらかに置き、Claude Code 側はその共有版として足す。
@@ -210,40 +213,45 @@ deny のメッセージは、`jq` / `python3` が欠けていればその名前�
 
 ## 動作確認
 
-```bash
-# カナリアの判定表（deny / pass / miss が期待どおりか）
-bash .claude/hooks/lib/canary-cases.sh
+agent-harness のリポジトリルートから走らせる。
 
-# 取ってきて即実行するコマンドの判定表（配線の検算も含む）
-bash .claude/hooks/lib/run-without-install-cases.sh
+```bash
+# hooks.json の配線の判定表(期待する組と過不足なく一致するか)
+bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
+
+# カナリアの判定表（deny / pass / miss が期待どおりか）
+bash plugins/harness-core/hooks/lib/canary-cases.sh
+
+# 取ってきて即実行するコマンドの判定表（jq の無い経路の検算も含む）
+bash plugins/harness-core/hooks/lib/run-without-install-cases.sh
 
 # 実行中フラグの判定表（起動の拒否と、印が残っている間だけ git 操作が止まること）
-bash .claude/hooks/lib/verification-agent-cases.sh
+bash plugins/harness-core/hooks/lib/verification-agent-cases.sh
 
 # implementation-flow の中の親セッションの編集の判定表(発火ログは本物の record-firings.sh に書かせる)
-bash .claude/hooks/lib/parent-session-edit-cases.sh
+bash plugins/harness-core/hooks/lib/parent-session-edit-cases.sh
 
 # Issue の作業の種類の判定表と、検出器が通す作成を実物の gh で走らせる判定表(後者は gh と openssl が要る)
-bash .claude/hooks/lib/issue-flow-kind-cases.sh
-bash .claude/hooks/lib/issue-flow-kind-real-gh-cases.sh
+bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh
+bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases.sh
 
 # git 操作の 3 本の判定表。deny の行を Bash で直接打つと配線したあとのフック自身に止められるので、
 # 確かめるときは判定表を走らせる
-bash .claude/hooks/lib/git-add-all-cases.sh
-bash .claude/hooks/lib/commit-md-heading-cases.sh
-bash .claude/hooks/lib/protected-branch-edit-cases.sh
+bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
+bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh
+bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
 
 # 個々のフックへ JSON を直接流す
-echo '{"tool_input":{"command":"echo hook-canary"}}' | bash .claude/hooks/hook-canary.sh
-echo '{"tool_input":{"command":"npx create-vite"}}' | bash .claude/hooks/block-run-without-install.sh
-echo '{"hook_event_name":"SessionStart","session_id":"x"}' | bash .claude/hooks/session-url-notice.sh
-echo '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}' | bash .claude/hooks/post-merge-review.sh
+echo '{"tool_input":{"command":"echo hook-canary"}}' | bash plugins/harness-core/hooks/hook-canary.sh
+echo '{"tool_input":{"command":"npx create-vite"}}' | bash plugins/harness-core/hooks/block-run-without-install.sh
+echo '{"hook_event_name":"SessionStart","session_id":"x"}' | bash plugins/harness-core/hooks/session-url-notice.sh
+echo '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}' | bash plugins/harness-core/hooks/post-merge-review.sh
 ```
 
 ## 関連するスキル
 
-- `.claude/skills/implementation-flow/` — フェーズ 7 で push の前にカナリアを実行する。「役割の分担」の親の編集の禁止を `block-parent-session-edit.sh` が、「種類の確定」の 4 を `block-issue-without-flow-kind.sh` が強制する
-- `.claude/skills/commit/` — コミットメッセージの書き方と分割。`block-git-add-all.sh` / `block-commit-md-heading.sh` が対応する規範
-- `.claude/skills/pull-request/` — PR 本文の書き方(`.claude/.pr-template.yml` に従う)
-- `.claude/skills/harness-record/` — `record-firings.sh` のログを「発火」欄の材料として読む
-- `.claude/skills/harness-growth/` — どの層へ置くかを決める(層の序列は上の表)
+- `../skills/implementation-flow/` — フェーズ 7 で push の前にカナリアを実行する。「役割の分担」の親の編集の禁止を `block-parent-session-edit.sh` が、「種類の確定」の 4 を `block-issue-without-flow-kind.sh` が強制する
+- `../skills/commit/` — コミットメッセージの書き方と分割。`block-git-add-all.sh` / `block-commit-md-heading.sh` が対応する規範
+- `../skills/pull-request/` — PR 本文の書き方(対象リポジトリの `.claude/.pr-template.yml` に従う)
+- `../skills/harness-record/` — `record-firings.sh` のログを「発火」欄の材料として読む
+- `../skills/harness-growth/` — どの層へ置くかを決める(層の序列は上の表)

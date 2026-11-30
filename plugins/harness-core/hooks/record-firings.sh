@@ -12,10 +12,10 @@
 # (ログのパスはあちらも同じ綴りで組み立てる。揃っていることは lib/parent-session-edit-cases.sh が守る)。
 #
 # **SessionStart でセッション見出しを先に書く。** フックはフェイルオープンかつ
-# サイレント(.claude/hooks/README.md「強制力の序列」)なので、ログが空のとき
+# サイレント(hooks/README.md「強制力の序列」)なので、ログが空のとき
 # 「起動しなかった」と「フックが発火しなかった」を区別できない。エージェントは、見出しが
 # あって発火行が無いときに「本当に起動していない」と言える。スキルは、Skill ツールを通らない
-# 起動だと発火行が書かれないので言い切れない(.claude/hooks/README.md「カバー範囲と残る穴」)。
+# 起動だと発火行が書かれないので言い切れない(hooks/README.md「カバー範囲と残る穴」)。
 # 見出しが無いログは計測対象外として扱う(読み方は harness-record スキル)。
 #
 # **外部コマンドに依存しない。** jq の無い環境で黙って落ちると見出しも消え、
@@ -64,6 +64,11 @@ case "$tool_name" in
     ;;
 esac
 
+# 入力には呼ばれた綴りのまま載り、プラグインのエージェントは `harness-core:<名前>` でしか起動できない
+# (スキルは前置きの有無どちらでも起動できる)。ログには前置きを外した素の名前で書き、
+# 読む側(block-parent-session-edit.sh・harness-record)と記録の語彙を前置きの有無で割らない。別のプラグインの
+# 前置きは残し、同じ名前の別物を区切りに数えない。
+fired="${fired#harness-core:}"
 [ -n "$fired" ] || exit 0
 printf '%s\t%s\t%s\n' "$timestamp" "$kind" "$fired" >> "$log_file" 2>/dev/null || true
 exit 0

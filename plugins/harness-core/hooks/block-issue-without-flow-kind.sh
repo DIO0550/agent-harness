@@ -9,7 +9,7 @@
 # python3 が使えなければ通し、検出器が異常終了したら止める。使えないのは環境の側で、止めても直す手が無い。
 # 異常終了は検出器の側で、通すと検査していない作成が黙って通る。
 #
-# 他のフックと部品を共有しない(`.claude/hooks/README.md`「配線」の `lib/case-table.sh` の行)。
+# 他のフックと部品を共有しない(hooks/README.md「配線」の `lib/case-table.sh` の行)。
 set -uo pipefail
 
 hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,7 +58,10 @@ input="$(cat)"
 
 python3_usable || exit 0
 
-origin_url="$(git -C "$hook_dir/../.." remote get-url origin 2>/dev/null || true)"
+# origin は対象リポジトリ(CLAUDE_PROJECT_DIR)から読む。プラグインのフックはプラグインのフォルダに置かれ、置き場所の
+# origin は対象リポジトリのものではない。複数のリポジトリを並べて開く起動では git でない親ディレクトリになって
+# 空になり、検出器はすべてを自分のリポジトリとして厳しい側へ倒す。
+origin_url="$(git -C "${CLAUDE_PROJECT_DIR:-.}" remote get-url origin 2>/dev/null || true)"
 
 if ! report="$(printf '%s' "$input" | detector_report --origin-url "$origin_url" 2>/dev/null)"; then
   print_deny "Issue の作業の種類の検査(${detector})が異常終了したため、検査できませんでした。検査していない作成を通さないよう止めました。

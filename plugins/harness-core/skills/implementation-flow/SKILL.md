@@ -1,9 +1,11 @@
 ---
 name: implementation-flow
-description: "agent-harness の実装を ゴールの確定 → タスクの分割 → 計画 → サブエージェント(plan-reviewer)による計画検証 → 実装 → サブエージェント(implementation-reviewer)による実装検証 → PR → マージ後の追記 の順で進める。計画は planner、実装は implementer のサブエージェントが担い、親セッションは振り分けと採否と記録を行う指示役になる。計画と却下案は Issue に追記する。作業の種類は Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:refactor` / `flow:investigation`)で決まり、種類のファイルがフェーズに手順を足す・置き換える。機能追加・バグ修正・リファクタリングなど、このリポジトリのソースへ手を入れる依頼を受けたら最初に使用する。ソースを変えずに調べて Issue に答えを書く調査の依頼(`flow:investigation`)でも使用する。「実装して」「直して」「対応して」「調べて」「Issue #N をやって」「計画を立てて」といった依頼では積極的に使用すること。"
+description: "このリポジトリの実装を ゴールの確定 → タスクの分割 → 計画 → サブエージェント(plan-reviewer)による計画検証 → 実装 → サブエージェント(implementation-reviewer)による実装検証 → PR → マージ後の追記 の順で進める。計画は planner、実装は implementer のサブエージェントが担い、親セッションは振り分けと採否と記録を行う指示役になる。計画と却下案は Issue に追記する。作業の種類は Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:refactor` / `flow:investigation`)で決まり、種類のファイルがフェーズに手順を足す・置き換える。機能追加・バグ修正・リファクタリングなど、このリポジトリのソースへ手を入れる依頼を受けたら最初に使用する。ソースを変えずに調べて Issue に答えを書く調査の依頼(`flow:investigation`)でも使用する。「実装して」「直して」「対応して」「調べて」「Issue #N をやって」「計画を立てて」といった依頼では積極的に使用すること。"
 ---
 
 # 実装フロー
+
+対象リポジトリに `harness/flow/implementation-flow.md` があれば先に読み、そこが足す・置き換える手順に従う。食い違えば `harness/flow/` が勝つ(決まりと理由は `${CLAUDE_PLUGIN_ROOT}/README.md`)。
 
 実装は次の 8 フェーズを順に通る。**フェーズを飛ばさない。** 飛ばすと決めたなら、
 飛ばした理由を Issue に書く。種類のファイル(「作業の種類」)がフェーズを置き換える・
@@ -20,8 +22,8 @@ description: "agent-harness の実装を ゴールの確定 → タスクの分�
 | 7 | PR | 差分と判断を説明する PR |
 | 8 | マージ後の追記 | 閉じた Issue へのコメントと、続きの Issue |
 
-**検証の観点はこのファイルに書かない。** `.claude/agents/plan-reviewer.md` と
-`.claude/agents/implementation-reviewer.md` が持つ。観点を親のコンテキストへ通さないための分割。
+**検証の観点はこのファイルに書かない。** `${CLAUDE_PLUGIN_ROOT}/agents/plan-reviewer.md` と
+`${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md` が持つ。観点を親のコンテキストへ通さないための分割。
 
 ## 作業の種類
 
@@ -56,7 +58,7 @@ description: "agent-harness の実装を ゴールの確定 → タスクの分�
 
 - **親はリポジトリの中のファイルを編集しない**(ソースに限らず `.claude/` `harness/` `rules/` も)。
   修正の小ささは理由にしない(1 行でも `implementer` に渡す)。線引きを毎回判断すると分担が崩れる
-  (→ `.claude/hooks/block-parent-session-edit.sh`)
+  (→ `${CLAUDE_PLUGIN_ROOT}/hooks/block-parent-session-edit.sh`)
 - 親が作業ツリーを変えてよいのは、判断を伴わない次の 2 つだけ
   - 整形などの自動修正コマンドをフェーズ 7 で走らせる
   - 検証エージェントの書き換えを、基準のコミットへ `git restore` / `git clean` で戻す
@@ -104,7 +106,7 @@ description: "agent-harness の実装を ゴールの確定 → タスクの分�
    - 人がいない起動(Issue の assign から起動した等)なら、提案と根拠をセッションの URL と一緒に
      Issue に書いて止める
 4. Issue を作るときは、**作成の呼び出しの中で**種類を決める(作った後でラベルを付ける形は、忘れても
-   何も止まらない)。行の書式は `.claude/hooks/lib/issue-flow-kind-violations.py` の定数が持ち、欠けた
+   何も止まらない)。行の書式は `${CLAUDE_PLUGIN_ROOT}/hooks/lib/issue-flow-kind-violations.py` の定数が持ち、欠けた
    作成は `block-issue-without-flow-kind.sh` が止める(止めた理由に書式が出る)
    - (a) 対話中なら AskUserQuestion で尋ね、人が答えた `flow:*` を作成の呼び出しのラベルに含める
    - (b) 人がいない起動なら、本文に提案の行を書く
@@ -156,7 +158,7 @@ Issue: #<番号>
 
 判断ではなく**毎回同じ順で踏む段取り**で、順番を間違えると意味が変わる(呼び出し側を数える前に
 テストを書き始めると、後から型が通らなくなる)。実例は
-[`harness/case-law/planning.md`](../../../harness/case-law/planning.md)。
+`harness/case-law/planning.md`。
 
 1. **消す/変える公開 API があれば、呼び出し側を grep で数える。**
    `grep -rn "\.<名前>\b"` / `grep -rn "<消す名前>"` で本番コード・テスト・サンプルを
@@ -232,7 +234,7 @@ Issue: #<番号>
 計画: <plan-reviewer を通した計画と却下案>
 ```
 
-- 実装の手順は `.claude/agents/implementer.md` が持つ
+- 実装の手順は `${CLAUDE_PLUGIN_ROOT}/agents/implementer.md` が持つ
 - **`flow:feature` / `flow:bugfix` / `flow:refactor` では `implementer` を 2 つの工程に分けて起動する。**
   `implementer` は commit しないので、1 回で書かせると第 1 工程の分だけが先に入ったコミットが作れない。
   工程ごとに何を書かせ、何を確かめるかは種類のファイルのフェーズ 5 が持つ
@@ -254,7 +256,7 @@ Issue: #<番号>
 - **`implementer` が計画から外れて止めて返ってきたら、** 親が外れた理由を Issue に追記してから、
   続けるかを決めて起動し直す。後でまとめて書くと理由が思い出せなくなる
 - **Issue・PR 本文に事実の主張を書いたら、書き終えるたびに親が `claim-verification` スキルで
-  確かめる**(フェーズ6まで持ち越さない。`.claude/skills/claim-verification/`)
+  確かめる**(フェーズ6まで持ち越さない。`${CLAUDE_PLUGIN_ROOT}/skills/claim-verification/`)
 
 ## フェーズ 6: 実装の検証(`implementation-reviewer`)
 
@@ -288,7 +290,7 @@ Issue: #<番号>
 独立に実行して結果を確認する。**
 
 ```bash
-echo hook-canary          # 必ず deny されるカナリア(.claude/hooks/hook-canary.sh)
+echo hook-canary          # 必ず deny されるカナリア(${CLAUDE_PLUGIN_ROOT}/hooks/hook-canary.sh)
 ```
 
 ```bash
@@ -303,7 +305,7 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
   **同じ差分でこの一覧も直す**(`分類: harness-process-drift`。検査を足して手順書へ
   反映しないと、次にその検査へ触れる人は CI が落ちて初めて存在を知る)
 - **カナリアが通っても、それだけでは不発と決まらない。** カナリアは自分の取りこぼしと本当の
-  不発を区別できない。`.claude/hooks/README.md`「発火しているかを確かめる(カナリア)」の表で
+  不発を区別できない。`${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「発火しているかを確かめる(カナリア)」の表で
   PreToolUse の痕跡を見て切り分ける。`分類: hook-environment` を付けてよいのは痕跡が無い枝だけ
 - **不発と分かったら**、その旨を PR 本文と記録に残す。ゲートは git hooks と CI にあるので、
   通ってしまっても以降の手順は変わらない
@@ -311,19 +313,19 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
   (取りこぼしの枝では要らない。フックは発火しているので止まっているはず)。
   `block-run-without-install.sh` / `git add -A` の抑止など、**セッション中の行為そのものを
   止める**フックは git hooks(層 2)・CI(層 1)に移せず
-  (`.claude/hooks/README.md`「カバー範囲と残る穴」)、不発環境ではこの層でしか止まらない。
+  (`${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「カバー範囲と残る穴」)、不発環境ではこの層でしか止まらない。
   Bash の実行履歴を見直し、該当があれば取り消す
   (`git add -A` を打ってしまったら `git reset` して個別に add し直す)
 - **`&&` で 1 本に連ねない。** 連ねると途中の出力が流れて末尾しか見えず、「全部通った」と
   読み違える(実際に 2 回、format 差分のまま push して CI を落としている)。**カナリアを
   混ぜた場合はさらに、deny でコマンド全体が止まり、後ろの検査が 1 つも走らない**
 - **フックは保険ではなく確認。** push 前検査の enforcement は git hooks(`harness/githooks/`)が
-  担う。`.claude/hooks/` に置くのは、同じスクリプトを編集中に走らせる即時フィードバック層
+  担う。`${CLAUDE_PLUGIN_ROOT}/hooks/` に置くのは、同じスクリプトを編集中に走らせる即時フィードバック層
   (いまこのリポジトリには置いていない)
 
 ## フェーズ 8: マージ後の追記
 
-マージされたら次の 3 つを行う(マージは `.claude/hooks/post-merge-review.sh` が検知して提示する)。
+マージされたら次の 3 つを行う(マージは `${CLAUDE_PLUGIN_ROOT}/hooks/post-merge-review.sh` が検知して提示する)。
 
 1. **意思決定が変わったところがあれば、該当 Issue にコメントする**(計画では A に置くとしたが
    レビューで B に移した / 却下していた案を採用した / ゴールの範囲が変わった)。
@@ -339,6 +341,7 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
 
 ## サブエージェントの使い方
 
+- **このプラグインのエージェントは `harness-core:<名前>`(`harness-core:planner` など)で起動する。** 素の名前では起動できない
 - **検証は必ず別のエージェントに投げる。** 自分で書いた計画を自分で検証しても同じ前提のまま
   読むので、抜けが同じ位置に残る
 - 検証エージェントに実装させない。指摘だけを返させ、直すかどうかはこちらで判断する。
@@ -353,12 +356,12 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
   「変更するな」と書いても書き換えることがある。戻さずに指摘へ対応すると、`implementer` の変更と
   エージェントの書き換えが混ざってコミットに載る
 - **直しは `SendMessage` で続けず、新しい Agent 呼び出しで `implementer` に渡す。** 実行中の印を
-  作るフックの matcher は `Task|Agent` で、`SendMessage` には当たらない(`.claude/settings.json`)
+  作るフックの matcher は `Task|Agent` で、`SendMessage` には当たらない(`${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json`)
 - **作業ツリーを書き換えるサブエージェントは単独で前面で起動し、完了の結果を受け取るまで
   git add / commit / push を挟まない**(同じメッセージに他のツール呼び出しを並べない)。
   ミューテーション実測や実装の途中でコミットすると、その瞬間の書き換えが載る(pr-391 #18)。
   `block-git-during-verification-agent.sh` が実行中の印がある間の git 操作を機械的に止めるが
-  (対象は `.claude/hooks/README.md`)、印が残るのは前面にある間だけ。
+  (対象は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`)、印が残るのは前面にある間だけ。
   `run_in_background: true` を明示した起動は `track-verification-agent-activity.sh` が拒否するが、
   前面で起動しても、実測した実行環境では 120 秒を超えた起動は約 120 秒で背景へ移され、移された後は
   印が無い(フックの冒頭)。
@@ -366,7 +369,7 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
   実測の記録は `harness/case-law/process.md`
 - **バックグラウンドになった場合は、完了を取り逃さない**(前面で起動して約 120 秒で移された
   場合を含む)。結果を受け取るまで次のフェーズへ進まない
-- **セッションの途中で `.claude/agents/` に足した定義は、同じセッションから呼べないことがある**
+- **セッションの途中で `${CLAUDE_PLUGIN_ROOT}/agents/` に足した定義は、同じセッションから呼べないことがある**
   (リモート実行環境で `Agent type not found` を実測。呼べた回もある)。そのときは `general-purpose` に
   定義ファイルを読ませて代行させ、定義の `tools` に無いツールを使わないことを prompt に書く。
   代行中は印も作られないので、作業ツリーを書き換えるサブエージェントは前面で単独で起動し、
@@ -376,16 +379,16 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
 
 | ファイル | 内容 | 読むタイミング |
 | --- | --- | --- |
-| `.claude/agents/planner.md` | 計画を立てるエージェントの受け取るもの・返すもの | フェーズ 3 |
-| `.claude/agents/plan-reviewer.md` | 計画の検証観点(エージェントが読む) | フェーズ 4 |
-| `.claude/agents/implementer.md` | 実装するエージェントの受け取るもの・返すもの | フェーズ 5 / 6 / 7 |
-| `.claude/agents/implementation-reviewer.md` | 実装の検証観点(エージェントが読む) | フェーズ 6 |
+| `${CLAUDE_PLUGIN_ROOT}/agents/planner.md` | 計画を立てるエージェントの受け取るもの・返すもの | フェーズ 3 |
+| `${CLAUDE_PLUGIN_ROOT}/agents/plan-reviewer.md` | 計画の検証観点(エージェントが読む) | フェーズ 4 |
+| `${CLAUDE_PLUGIN_ROOT}/agents/implementer.md` | 実装するエージェントの受け取るもの・返すもの | フェーズ 5 / 6 / 7 |
+| `${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md` | 実装の検証観点(エージェントが読む) | フェーズ 6 |
 | [`feature.md`](feature.md) | `flow:feature` で足す手順 | `flow:feature` で、「作業の種類」の表のフェーズ |
 | [`bugfix.md`](bugfix.md) | `flow:bugfix` で足す手順 | `flow:bugfix` で、「作業の種類」の表のフェーズ |
 | [`refactor.md`](refactor.md) | `flow:refactor` で足す手順 | `flow:refactor` で、「作業の種類」の表のフェーズ |
 | [`investigation.md`](investigation.md) | `flow:investigation` で足す・置き換える手順 | `flow:investigation` で、「作業の種類」の表のフェーズ |
-| `.claude/agents/investigator.md` | 調査するエージェントの受け取るもの・返すもの(調査結果の項目)・信頼の境界(走らせてよいコマンドの形) | `flow:investigation` の調査 |
-| `.claude/agents/investigation-reviewer.md` | 調査結果の検証観点(エージェントが読む) | `flow:investigation` の調査の検証 |
-| `.claude/skills/claim-verification/SKILL.md` | コメント・doc・PR/Issue 本文の事実主張を書く前に確かめる手順 | フェーズ 3 / 5 |
-| [`harness/case-law/planning.md`](../../../harness/case-law/planning.md) | 計画で過去に踏んだ実例 | フェーズ 3 |
-| [`harness/case-law/process.md`](../../../harness/case-law/process.md) | サブエージェント・フック環境の実例 | フェーズ 4 / 6 / 7 |
+| `${CLAUDE_PLUGIN_ROOT}/agents/investigator.md` | 調査するエージェントの受け取るもの・返すもの(調査結果の項目)・信頼の境界(走らせてよいコマンドの形) | `flow:investigation` の調査 |
+| `${CLAUDE_PLUGIN_ROOT}/agents/investigation-reviewer.md` | 調査結果の検証観点(エージェントが読む) | `flow:investigation` の調査の検証 |
+| `${CLAUDE_PLUGIN_ROOT}/skills/claim-verification/SKILL.md` | コメント・doc・PR/Issue 本文の事実主張を書く前に確かめる手順 | フェーズ 3 / 5 |
+| `harness/case-law/planning.md` | 計画で過去に踏んだ実例 | フェーズ 3 |
+| `harness/case-law/process.md` | サブエージェント・フック環境の実例 | フェーズ 4 / 6 / 7 |

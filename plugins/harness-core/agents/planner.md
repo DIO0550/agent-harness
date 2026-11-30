@@ -19,9 +19,9 @@ tools: Read, Grep, Glob, Bash
 
 ## 先に読むもの
 
-- `.claude/skills/implementation-flow/SKILL.md` のフェーズ 3 — 計画に書く 4 項目と、渡す前に踏む 8 つの手順。**手順はこのファイルへ写さない**
+- `${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/SKILL.md` のフェーズ 3 — 計画に書く 4 項目と、渡す前に踏む 8 つの手順。**手順はこのファイルへ写さない**
 - 種類のファイル(`SKILL.md`「作業の種類」の表)があれば、そのフェーズ 3 — 計画に足すもの
-- `.claude/skills/claim-verification/SKILL.md` — 事実の主張を書いたら確かめる手順
+- `${CLAUDE_PLUGIN_ROOT}/skills/claim-verification/SKILL.md` — 事実の主張を書いたら確かめる手順
 - `rules/` の各規約と `harness/case-law/planning.md`
 - `rules/process.md`「実装を始める前に」の読む順
 

@@ -167,7 +167,7 @@ TypeScript 固有の節を前提にしている。対応する規範がこのリ
 
 ## ハーネス自身の手順との整合の観点
 
-`分類: harness-process-drift`。差分が `.github/scripts/` や `.claude/hooks/` の検査内容を
+`分類: harness-process-drift`。差分が `.github/scripts/` や `${CLAUDE_PLUGIN_ROOT}/hooks/` の検査内容を
 新設・変更していたら、対応する `rules/` の規範、または `implementation-flow` の push 前
 コマンド一覧への反映が**同じ差分に含まれているか**を確認する。含まれていないと、次にその
 検査へ触れる人は CI が落ちて初めて存在を知ることになる(`tooling-rule-scope-gap` は
@@ -335,6 +335,6 @@ TypeScript 固有の節を前提にしている。対応する規範がこのリ
 ## 返し方
 
 - 観点ごとに、該当箇所（`ファイル:行`）と「代わりにどう書くか」を挙げる
-- **指摘ごとに `分類` と `形の名前` を添える。** 添え方は `.claude/agents/plan-reviewer.md`「返し方」と同じ
+- **指摘ごとに `分類` と `形の名前` を添える。** 添え方は `${CLAUDE_PLUGIN_ROOT}/agents/plan-reviewer.md`「返し方」と同じ
 - **該当が無い観点も「無し」と書く**（観点を省略しない）
 - ミューテーションを入れた箇所は元へ戻し、`git status --porcelain` が空であることを確認してから返す

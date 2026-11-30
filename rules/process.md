@@ -29,11 +29,11 @@
 
 ## 実装の進め方
 
-実装は `implementation-flow` スキルの手順で進める(`.claude/skills/implementation-flow/`)。
+実装は `implementation-flow` スキルの手順で進める(`plugins/harness-core/skills/implementation-flow/`)。
 ゴールの確定 → タスクの分割 → 計画 → **計画の検証(`plan-reviewer`)** → 実装 →
 **実装の検証(`implementation-reviewer`)** → PR → マージ後の追記、までが1セット。
 
-検証の観点は `.claude/agents/` のサブエージェントが持つ。ここにも他の `rules/` にも置かないのは、
+検証の観点は `plugins/harness-core/agents/` のサブエージェントが持つ。ここにも他の `rules/` にも置かないのは、
 **検証のときにしか要らないものを常時ロードへ入れないため**。
 
 **計画・却下した案・その理由は、すべて Issue に追記する。** Issue は判断の履歴で、PR 本文に
@@ -41,8 +41,8 @@
 ときに前回やめた理由が失われる。
 
 マージ後は `harness-record` スキルでその回の評価を記録する
-(`.claude/skills/harness-record/`)。記録を数えて規約やフックへ手を入れるのは
-`harness-growth` スキル(`.claude/skills/harness-growth/`)で、別の機会に行う。
+(`plugins/harness-core/skills/harness-record/`)。記録を数えて規約やフックへ手を入れるのは
+`harness-growth` スキル(`plugins/harness-core/skills/harness-growth/`)で、別の機会に行う。
 
 ## タスクの分割
 
@@ -86,7 +86,7 @@
 スキルが記録を1ファイル追加する)。数えるのは `harness/records/count.sh`。
 **通算ではなく「最後の介入以降の再発数」で見る**(通算は単調増加するので、介入が効いたかを
 表さない)。同じ層で再発したら層を1つ上げる。手順は
-`.claude/skills/harness-growth/SKILL.md`「Step 1」「Step 2」。
+`plugins/harness-core/skills/harness-growth/SKILL.md`「Step 1」「Step 2」。
 
 **規約に足すときは、同じファイルが既に持っている記述・例と突き合わせる**
 (`分類: rules-consistency`。判定文が規約自身の例で逆の答えを出した / 前の節と矛盾した /

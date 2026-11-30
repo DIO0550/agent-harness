@@ -60,7 +60,7 @@ message="${target} がマージされました。マージ後の 3 つを行っ�
    実装・レビューを通じて計画から変わった判断(置き場所を移した / 却下していた案を
    採用した / ゴールの範囲が変わった)があれば、該当 Issue にコメントする。
    変わっていなければ書かない。
-   手順: .claude/skills/implementation-flow/SKILL.md「フェーズ 8: マージ後の追記」
+   手順: harness-core:implementation-flow スキルの「フェーズ 8: マージ後の追記」
    Issue は Closes で閉じているが、閉じたままコメントは残せる。開け直さない。
 
 2. 続きの作業が要るものを新しい Issue にする
@@ -72,10 +72,10 @@ message="${target} がマージされました。マージ後の 3 つを行っ�
 3. その回の評価を記録する
    harness-record スキルを実行し、${record_path} に記録を書いて別ブランチで PR を出す。
    指摘が 0 件の回も記録は残す。
-   手順: .claude/skills/harness-record/SKILL.md
+   手順: harness-core:harness-record スキル
 
-   記録を残すところまでで、集計(count.sh)と rules/ / .claude/skills/ /
-   .claude/hooks/ の改善はここでは行わない。それは harness-growth スキルの管轄で、
+   記録を残すところまでで、集計(count.sh)と rules/ / スキル /
+   フックの改善はここでは行わない。それは harness-growth スキルの管轄で、
    棚卸しの機会にまとめて行う。"
 
 jq -Rn --arg msg "$message" '{

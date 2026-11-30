@@ -27,12 +27,12 @@ Issue: #<番号>
 終わりの条件: <終わりの条件>
 ```
 
-受け取るもの・返すもの(調査結果の項目)は `.claude/agents/investigator.md` が持つ。
+受け取るもの・返すもの(調査結果の項目)は `../../agents/investigator.md` が持つ。
 
 ## フェーズ 4: 調査の検証(`investigation-reviewer`)
 
-`investigation-reviewer` に調査結果を渡す。観点は `.claude/agents/investigation-reviewer.md`、
-走らせてよいコマンドの形は `.claude/agents/investigator.md`「信頼の境界」が持つ。
+`investigation-reviewer` に調査結果を渡す。観点は `../../agents/investigation-reviewer.md`、
+走らせてよいコマンドの形は `../../agents/investigator.md`「信頼の境界」が持つ。
 
 ```text
 ゴール: <ゴール>
@@ -62,7 +62,7 @@ Issue のコメントから読み直して渡さない(理由は上と同じ)。
 
 ## フェーズ 8: 結果を書いて閉じる
 
-1. 調査結果(`.claude/agents/investigator.md`「返すもの」の項目)と、続きの Issue のリンクを Issue に書く
+1. 調査結果(`../../agents/investigator.md`「返すもの」の項目)と、続きの Issue のリンクを Issue に書く
 2. **Issue を手で閉じる**(`rules/process.md`「着手した Issue は、その回で閉じる」の例外)。閉じる起点に
    なる PR が無いので、閉じないと「PR を出さずに止まったもの」と見分けがつかない
 

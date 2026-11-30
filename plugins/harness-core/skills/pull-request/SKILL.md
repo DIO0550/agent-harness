@@ -6,6 +6,8 @@ allowed-tools: Bash(git log *), Bash(git diff *), Bash(gh pr create *), Read, Gl
 
 # プルリクエスト作成
 
+対象リポジトリに `harness/flow/pull-request.md` があれば先に読み、そこが足す・置き換える手順に従う。食い違えば `harness/flow/` が勝つ(決まりと理由は `${CLAUDE_PLUGIN_ROOT}/README.md`)。
+
 PRテンプレートに沿ったプルリクエスト説明文の作成を支援するスキル。
 
 ## テンプレート参照順序

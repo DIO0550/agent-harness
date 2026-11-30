@@ -6,7 +6,7 @@
 #
 # 方針: 編集は作業ブランチで行う。
 #
-# 入力: stdin の JSON は見ない（どのツールで呼ぶかは settings.json の matcher が決める）
+# 入力: stdin の JSON は見ない（どのツールで呼ぶかは hooks.json の matcher が決める）
 # 出力: 違反時に permissionDecision=deny の JSON を返す。問題なければ exit 0。
 #
 # ツール名を見ないのは、編集ツールの一覧を matcher の 1 か所で持つため。入力を読まないので jq も使わない。

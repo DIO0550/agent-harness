@@ -19,11 +19,15 @@
 #
 # planner / implementer を呼ぶのは implementation-flow だけなので、起動されていれば flow の中と言える。
 # Skill ツールを通らない起動(手順を読んで進める回・打ったスラッシュコマンド)は、スキルの起動がログに
-# 残らない(.claude/hooks/README.md「カバー範囲と残る穴」)。flow の始まりに Skill ツールでの起動を規約で
+# 残らない(hooks/README.md「カバー範囲と残る穴」)。flow の始まりに Skill ツールでの起動を規約で
 # 求める案は採らない(指示頼みで、まさにそこが守られない)。
 #
-# リポジトリのルートは CLAUDE_PROJECT_DIR ではなく、このファイルの置き場所から辿る。セッションの中で
-# 見た CLAUDE_PROJECT_DIR は空だった(harness/case-law/process.md「起動の形で発火が割れた対照」)。
+# リポジトリのルートは CLAUDE_PROJECT_DIR から取り、空なら通す。プラグインのフックはプラグインのフォルダ
+# (マーケットプレイスのフォルダ・クローン先)に置かれるので、置き場所から辿っても対象リポジトリにならない。
+# プラグインのフックに渡る CLAUDE_PROJECT_DIR は起動時の作業ディレクトリで、複数のリポジトリを並べて開く
+# 起動では親ディレクトリになり、並べた全リポジトリが対象になる(harness/case-law/process.md
+# 「起動の形で発火が割れた対照」)。空のときに $PWD へ逃がす案は採らない。$PWD は cd で動き、外を指すと
+# 無関係な編集まで止める。
 #
 # 発火ログのパスと値の取り出しは record-firings.sh と同じ綴りをこのファイルにも持つ。共有部品へ切り出さない
 # のは、読めなかったときに PreToolUse のフェイルオープンへ黙って吸われるため(lib/case-table.sh
@@ -31,12 +35,13 @@
 # 流す判定表(lib/parent-session-edit-cases.sh)が守る。
 #
 # 層 3(ここ)にしか置けない。誰が編集したかはコミットに残らないので、git hooks と CI では代替できない
-# (.claude/hooks/README.md「カバー範囲と残る穴」)。
+# (hooks/README.md「カバー範囲と残る穴」)。
 #
 # 外部コマンドは grep だけを使う。無くて落ちたときは区切りが見えないので通す側に倒れる。
 set -uo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || exit 0
+repo_root="${CLAUDE_PROJECT_DIR%/}"
+[ -n "$repo_root" ] || exit 0
 
 input="$(cat)"
 extract() {
