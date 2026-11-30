@@ -26,7 +26,7 @@
 
 ## 誰が書くか
 
-**判断を書くのは `harness-growth` だけ**（`.claude/skills/harness-growth/`）。判断は、起きたこと・
+**判断を書くのは `harness-growth` だけ**（`plugins/harness-core/skills/harness-growth/`）。判断は、起きたこと・
 NG / OK の形・判定の分かれ目・機械化できるかの結論を指す。記録から判例へ昇格させるのは
 介入の一形態なので、`harness-record` は触らない（規範も変えないので、下の写し・参照の直しも起きない）。
 
@@ -72,5 +72,5 @@ README 自身も対象に含める。移植元（design-composer #938）で規�
 | [naming.md](naming.md) | `rules/naming.md` |
 | [testing.md](testing.md) | `rules/testing.md` |
 | [ui.md](ui.md) | **まだ無い**（移植元の `rules/ui-verification.md` は Storybook / Playwright 前提。UI を持つまで規範側は立てない） |
-| [planning.md](planning.md) | `implementation-flow` フェーズ 3〜4（規範は `.claude/agents/plan-reviewer.md`） |
-| [process.md](process.md) | `rules/process.md` と `.claude/skills/` 各スキル（サブエージェント・フック環境・規約の書き換え） |
+| [planning.md](planning.md) | `implementation-flow` フェーズ 3〜4（規範は `plugins/harness-core/agents/plan-reviewer.md`） |
+| [process.md](process.md) | `rules/process.md` と `plugins/harness-core/skills/` 各スキル（サブエージェント・フック環境・規約の書き換え） |

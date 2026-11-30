@@ -1,7 +1,7 @@
 # 判例: 計画
 
-規範は [`.claude/skills/implementation-flow/SKILL.md`](../../.claude/skills/implementation-flow/SKILL.md)
-フェーズ 3 と [`.claude/agents/plan-reviewer.md`](../../.claude/agents/plan-reviewer.md)。
+規範は [`plugins/harness-core/skills/implementation-flow/SKILL.md`](../../plugins/harness-core/skills/implementation-flow/SKILL.md)
+フェーズ 3 と [`plugins/harness-core/agents/plan-reviewer.md`](../../plugins/harness-core/agents/plan-reviewer.md)。
 ここはその実例。
 
 `plan` は通算 65 件でいちばん多い分類。だから層 2（スキルの手順）まで上げてある。

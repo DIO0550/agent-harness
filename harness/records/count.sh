@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 分類ごとの「最後の介入以降の再発数」を数える。
-# harness-growth スキル（.claude/skills/harness-growth/SKILL.md）の Step 1 / Step 3 の入力。
+# harness-growth スキル（plugins/harness-core/skills/harness-growth/SKILL.md）の Step 1 / Step 3 の入力。
 #
 # 読むのは記録の次の 4 種類の行:
 #   - 分類: `<分類>`                       … 指摘 1 件
@@ -26,7 +26,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-vocabulary="../../.claude/skills/harness-record/templates/record.md"
+vocabulary="../../plugins/harness-core/skills/harness-record/templates/record.md"
 
 # 記録が 1 本も無いうちに数えると、`pr-*.md` が展開されないまま grep へ渡って
 # 「そんなファイルは無い」とだけ出る。数えるものが無いことと、数え方が壊れていることを
@@ -57,7 +57,7 @@ unused_tags() {
 # pr-317 以前は出どころの綴りが割れている（`レビュー` / `レビュー（人間）` /
 # `レビュー（human）` / `レビュー（オーナー）` / `レビュー（Copilot）`）。過去の記録は
 # 書き換えない規約なので、読む側が古い綴りも人・bot として扱う
-# （.claude/skills/harness-record/templates/record.md「出どころの語彙」）。
+# （plugins/harness-core/skills/harness-record/templates/record.md「出どころの語彙」）。
 count_tag() {
   awk -v want="$2" '
     /^- 分類: `/ {
@@ -166,7 +166,7 @@ if [ "${1:-}" = "--shrink" ]; then
 
   printf '%s\n' "3. 常時ロードの行数"
   loaded="$(cd ../.. && wc -l rules/*.md | tail -1 | awk '{print $1}')"
-  growth="$(wc -l < ../../.claude/skills/harness-growth/SKILL.md)"
+  growth="$(wc -l < ../../plugins/harness-core/skills/harness-growth/SKILL.md)"
   printf '     %-34s %4s / %s 行%s\n' "rules/" "$loaded" 900 \
     "$([ "$loaded" -gt 900 ] && printf ' ← 超過' || true)"
   printf '     %-34s %4s / %s 行%s\n\n' "harness-growth/SKILL.md" "$growth" 200 \
@@ -194,7 +194,7 @@ if [ "${1:-}" = "--shrink" ]; then
   # `investigator` / `investigation-reviewer` は `flow:investigation` でだけ起動し、その種類は PR を
   # 出さず記録が残らないので、ここに出続ける(発火 0 を退役の根拠にしない)。
   printf '%s\n' "   計測した記録で発火 0 のリポジトリ内装置 — 退役候補:"
-  for device in ../../.claude/skills/*/ ../../.claude/agents/*.md; do
+  for device in ../../plugins/harness-core/skills/*/ ../../plugins/harness-core/agents/*.md; do
     name="$(basename "$device" .md)"
     grep -qE "^- 発火: \`$name\`" pr-*.md || printf '     %s\n' "$name"
   done

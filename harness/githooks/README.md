@@ -25,27 +25,27 @@ git config --get core.hooksPath   # → harness/githooks
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 検出器の判定表 | `bash -n`・`shellcheck`・`.claude/hooks/lib/canary-cases.sh`・`.claude/hooks/lib/run-without-install-cases.sh`・`.claude/hooks/lib/verification-agent-cases.sh`・`.claude/hooks/lib/parent-session-edit-cases.sh`・`.claude/hooks/lib/issue-flow-kind-cases.sh`・`.claude/hooks/lib/git-add-all-cases.sh`・`.claude/hooks/lib/commit-md-heading-cases.sh`・`.claude/hooks/lib/protected-branch-edit-cases.sh`・`.github/scripts/check-pr-closing-issue-cases.sh` |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 検出器とフックの配線の判定表 / マニフェスト | `bash -n`・`shellcheck`・`plugins/harness-core/hooks/lib/canary-cases.sh`・`plugins/harness-core/hooks/lib/run-without-install-cases.sh`・`plugins/harness-core/hooks/lib/verification-agent-cases.sh`・`plugins/harness-core/hooks/lib/parent-session-edit-cases.sh`・`plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh`・`plugins/harness-core/hooks/lib/git-add-all-cases.sh`・`plugins/harness-core/hooks/lib/commit-md-heading-cases.sh`・`plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh`・`plugins/harness-core/hooks/lib/hooks-wiring-cases.sh`・`.github/scripts/check-pr-closing-issue-cases.sh`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
 | `set-hooks-path.sh` | 手で 1 度 | `core.hooksPath` をここへ向ける。git の無い環境・git リポジトリでない場所では黙って飛ばす |
 
-**検査できるのは、いまはハーネス自身のシェルスクリプトだけ。** アプリケーションのソースが
+**検査できるのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** アプリケーションのソースが
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
 （`rules/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
 
-`shellcheck` / `python3` / `jq` が無い環境では、それを使う検査だけを飛ばして通す。
+`shellcheck` / `python3` / `jq` / `claude` が無い環境では、それを使う検査だけを飛ばして通す。
 検査できないことを理由に push を止めても検査の質は上がらないため。
 
 ## なぜ git 側にも置くのか
 
 **Claude Code のフックは発火しない実行環境がある。** リモート実行環境（Claude Code on the
-web など）では `.claude/settings.json` の配線が読み込まれないことがあり、しかも
+web など）ではプラグインの配線が読み込まれないことがあり、しかも
 **フェイルオープンかつサイレント**なので、通ったのか検査されなかったのかが区別できない。
 
 強制力の序列は次のとおり。詳細と、CI でも git でも代替できない制約の一覧は
-[`.claude/hooks/README.md`](../../.claude/hooks/README.md)。
+[`plugins/harness-core/hooks/README.md`](../../plugins/harness-core/hooks/README.md)。
 
 | # | 層 | 効く範囲 | タイミング |
 | --- | --- | --- | --- |

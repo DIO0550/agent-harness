@@ -14,7 +14,7 @@
 #
 # 記録 PR は対象外。`harness-record` が出す記録は判断を持たず、対応する Issue も立てないので
 # 閉じ忘れる Issue が存在しない。判定は「`harness/records/pr-<番号>.md` の新規 1 ファイルだけ」で、
-# これが記録 PR の形であることは `.claude/skills/harness-record/SKILL.md`「Step 3」が持つ。
+# これが記録 PR の形であることは `plugins/harness-core/skills/harness-record/SKILL.md`「Step 3」が持つ。
 # **Step 3 の「差分は 1 ファイルだけ」を変えるときは、この条件も一緒に直す。**
 #
 # 使い方:

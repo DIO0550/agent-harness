@@ -1,0 +1,57 @@
+# harness-core
+
+agent-harness の進め方（スキル・サブエージェント・フック）を配るプラグイン。マーケットプレイス
+`agent-harness`（リポジトリのルートの `.claude-plugin/marketplace.json`）に載っている。
+
+## 中身
+
+| 置き場所 | 中身 | 起動のしかた |
+| --- | --- | --- |
+| `skills/` | `implementation-flow` / `harness-record` / `harness-growth` / `claim-verification` / `commit` / `pull-request` | 素の名前でも `harness-core:<名前>` でも起動できる |
+| `agents/` | `planner` / `implementer` / `investigator` / `plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter` | `harness-core:<名前>` でしか起動できない |
+| `hooks/` | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` | プラグインを有効にしたリポジトリのセッションで発火する |
+
+フックの入力には呼ばれた綴りのまま（`harness-core:planner` など）載る。そのため発火ログと実行中の印を書くフック
+（`record-firings.sh` / `track-verification-agent-activity.sh`）は `harness-core:` を外した素の名前で書き、
+読む側（`block-parent-session-edit.sh`・`harness-record`）・記録・`harness/records/count.sh` の語彙を前置きの有無で
+割らない。別のプラグインの前置き（`other-plugin:planner` など）は外さず、同じ名前の別物として扱う。
+
+## 対象リポジトリに要るもの
+
+スキル・エージェント・フックは、プラグインを有効にしたリポジトリ（以下、対象リポジトリ）のルートから
+次を読む。
+
+- `rules/`（`process.md` ほか）と `harness/case-law/` — 規範と判例
+- `harness/records/` と `harness/records/count.sh` — マージ後の記録と、その集計
+- `harness/githooks/pre-push` — push 前検査
+- `.claude/.commit-template.yml` / `.claude/.pr-template.yml` — `commit` / `pull-request` が読むテンプレート
+- `.github/workflows/pr-closing-issue.yml` — 閉じる Issue を持たない PR を落とす検査
+
+リポジトリのルート・origin・ブランチを要るフック（`block-parent-session-edit.sh` / `block-issue-without-flow-kind.sh` /
+`session-url-notice.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
+フォルダかクローン先にあり、置き場所から辿っても対象リポジトリにならない）。
+
+## リポジトリ固有の手順（`harness/flow/`）
+
+**対象リポジトリに `harness/flow/<スキル名>.md` があれば、そのスキルは先にそれを読み、そこが足す・
+置き換える手順に従う。食い違えば `harness/flow/` が勝つ。** 各スキルの冒頭の 1 行はこの決まりを
+指しているだけで、決まりと理由はここにだけ置く。
+
+- 同じスキルを複数のリポジトリで使うと、そのリポジトリにしか無い段取り（例: 実装のたびの UI の表示確認）が
+  出てくる。プラグインのスキルへ書くと全リポジトリに届き、書かないと届かない
+- 規範（こうする）は従来どおり `rules/` に置く。`harness/flow/` に置くのは、スキルの手順に足す・置き換える段取りだけ
+- エージェントには入口を置かない。エージェントは対象リポジトリの `rules/` を既に読み、フェーズの手順を持つのはスキルなので
+
+## 変更が効く時点
+
+| 変更したもの | 効く時点 |
+| --- | --- |
+| `hooks/hooks.json` | 次のセッションから |
+| フックのスクリプト本体 | 次の発火から |
+| スキル | 次のセッションか、`/reload-plugins` の後から |
+| エージェント定義 | 未測 |
+
+ディレクトリソースのマーケットプレイス（agent-harness 自身の `.claude/settings.json` の `./`）から
+install したプラグインは、install 後もマーケットプレイスのフォルダを読む（キャッシュの写しは使われない）。
+そのため agent-harness の作業ツリーを書き換えると、上の時点でそのまま効く。実測は
+`harness/case-law/process.md`。

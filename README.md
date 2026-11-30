@@ -7,9 +7,39 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 
 **このリポジトリ自身は `AGENTS.md` / `CLAUDE.md` を持たない。** 他のリポジトリと合わせて
 使う前提で、常時ロードの入口は**取り込む側**が持つ。ここが配るのは `rules/` 以下の規範と、
-それを強制する装置だけ。
+進め方（スキル・エージェント・フック）を入れた `harness-core` プラグインだけ。
 
 ## 使い方
+
+### 進め方（プラグイン）
+
+このリポジトリはそのまま Claude Code のマーケットプレイスになっている。取り込む側のセッションで
+追加して、`harness-core` を有効にする。
+
+```text
+/plugin marketplace add DIO0550/agent-harness
+/plugin install harness-core@agent-harness
+```
+
+チームで共有するなら、取り込む側の `.claude/settings.json` に書いておく。
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "agent-harness": {
+      "source": { "source": "github", "repo": "DIO0550/agent-harness" }
+    }
+  },
+  "enabledPlugins": {
+    "harness-core@agent-harness": true
+  }
+}
+```
+
+中身・スキルとエージェントの起動のしかた・取り込む側に要るものは
+[`plugins/harness-core/README.md`](plugins/harness-core/README.md)。
+
+### 規範（`rules/`）
 
 このリポジトリをクローンし、取り込む側の `AGENTS.md` / `CLAUDE.md` から `rules/` を
 `@` import する。
@@ -26,8 +56,11 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 `@` import のパスは、クローンした場所に合わせて読み替える（上の例は取り込む側の
 リポジトリ直下へ `agent-harness/` として置いた場合）。
 
-`.claude/` `harness/` `.github/` の中身は**このリポジトリのルート基準の相対パス**で互いを
+`harness/` `.github/` の中身は**このリポジトリのルート基準の相対パス**で互いを
 参照している。クローンした位置をルートとして扱うこと。
+
+agent-harness 自身の開発セッションでは、`.claude/settings.json` がこのリポジトリ（`./`）を
+マーケットプレイスとして登録し、`harness-core` を有効にする。取り込む側と同じくプラグインから効く。
 
 ```bash
 bash harness/githooks/set-hooks-path.sh   # push 前検査を配線する（クローン後に 1 度）
@@ -43,9 +76,10 @@ echo hook-canary                          # フックが発火する環境かを
 | [`harness/case-law/`](harness/case-law/) | 判例。常時ロードしない。迷ったとき・指摘を受けたときだけ読む |
 | [`harness/records/`](harness/records/) | マージ後の評価記録。`count.sh` が分類ごとの再発数を数える |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
-| [`.claude/skills/`](.claude/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `claim-verification` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
-| [`.claude/agents/`](.claude/agents/) | 計画・実装・調査の担い手（`planner` / `implementer` / `investigator`）と検証の観点（`plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter`） |
-| [`.claude/hooks/`](.claude/hooks/) | セッション中に効くフック（層 3） |
+| [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | マーケットプレイスの定義（`harness-core` を載せる） |
+| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `claim-verification` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
+| [`plugins/harness-core/agents/`](plugins/harness-core/agents/) | 計画・実装・調査の担い手（`planner` / `implementer` / `investigator`）と検証の観点（`plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter`） |
+| [`plugins/harness-core/hooks/`](plugins/harness-core/hooks/) | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` |
 | [`.github/`](.github/) | 無条件に効く検査（層 1）と、Epic・実装・バグ・調査の Issue テンプレート |
 
 ## 仕組み
@@ -64,7 +98,7 @@ echo hook-canary                          # フックが発火する環境かを
    同じ層で再発したら層を 1 つ上げる
 
 強制力の序列と、CI でも git でも代替できないものの一覧は
-[`.claude/hooks/README.md`](.claude/hooks/README.md)「強制力の序列」。
+[`plugins/harness-core/hooks/README.md`](plugins/harness-core/hooks/README.md)「強制力の序列」。
 
 ## よく使うコマンド
 
@@ -72,14 +106,16 @@ echo hook-canary                          # フックが発火する環境かを
 bash harness/records/count.sh             # 分類ごとの再発数を数える
 bash harness/records/count.sh --shrink    # 縮める候補を出す（harness-growth の Step 3）
 wc -l rules/*.md                          # 常時ロードの行数（上限 900）
-bash .claude/hooks/lib/canary-cases.sh    # カナリアの判定表
-bash .claude/hooks/lib/run-without-install-cases.sh   # 取ってきて即実行するコマンドの判定表
-bash .claude/hooks/lib/verification-agent-cases.sh    # 実行中フラグの判定表
-bash .claude/hooks/lib/parent-session-edit-cases.sh   # 親セッションの編集の拒否の判定表
-bash .claude/hooks/lib/issue-flow-kind-cases.sh       # Issue の作業の種類の判定表
-bash .claude/hooks/lib/git-add-all-cases.sh           # git add -A の拒否の判定表
-bash .claude/hooks/lib/commit-md-heading-cases.sh     # コミット本文の行頭 # の拒否の判定表
-bash .claude/hooks/lib/protected-branch-edit-cases.sh # 保護ブランチの編集の拒否の判定表
+bash plugins/harness-core/hooks/lib/canary-cases.sh    # カナリアの判定表
+bash plugins/harness-core/hooks/lib/run-without-install-cases.sh   # 取ってきて即実行するコマンドの判定表
+bash plugins/harness-core/hooks/lib/verification-agent-cases.sh    # 実行中フラグの判定表
+bash plugins/harness-core/hooks/lib/parent-session-edit-cases.sh   # 親セッションの編集の拒否の判定表
+bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh       # Issue の作業の種類の判定表
+bash plugins/harness-core/hooks/lib/git-add-all-cases.sh           # git add -A の拒否の判定表
+bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh     # コミット本文の行頭 # の拒否の判定表
+bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh # 保護ブランチの編集の拒否の判定表
+bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh # プラグインのフックの配線の判定表
+claude plugin validate --strict . && claude plugin validate --strict plugins/harness-core  # マニフェストの検査
 bash .github/scripts/check-pr-closing-issue-cases.sh  # 閉じる Issue の検査の判定表
 ```
 

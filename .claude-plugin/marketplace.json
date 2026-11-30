@@ -1,0 +1,14 @@
+{
+  "name": "agent-harness",
+  "owner": {
+    "name": "DIO0550"
+  },
+  "description": "AI エージェントに実装を任せるリポジトリへ、進め方(スキル・エージェント・フック)を配るマーケットプレイス",
+  "plugins": [
+    {
+      "name": "harness-core",
+      "source": "./plugins/harness-core",
+      "description": "implementation-flow を中心とした進め方のスキル・サブエージェント・フック"
+    }
+  ]
+}
