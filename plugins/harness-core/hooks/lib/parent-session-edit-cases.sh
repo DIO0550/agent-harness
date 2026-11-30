@@ -3,14 +3,16 @@
 # `block-parent-session-edit.sh` の判定表。発火ログを本物の `record-firings.sh` に書かせてから
 # Edit / Write の PreToolUse を流し、親の編集の拒否と素通りが期待どおりかを 1 コマンドで確かめる。
 #
-# 使い方: bash .claude/hooks/lib/parent-session-edit-cases.sh
+# 使い方: bash plugins/harness-core/hooks/lib/parent-session-edit-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # ログを手で書かずに `record-firings.sh` へ SessionStart と Skill / Agent の PostToolUse を流すのは、守りたいのが
 # 「書く側の綴りを読む側が読める」という 2 本の間の約束だから(2 本はログのパスを各自で組み立てる)。
 # 区切りを書くケースはそれぞれ新しいセッションにして、前のケースのログを持ち越さない。TMPDIR もこの表の間
 # だけ一時ディレクトリへ向け、実際のセッションのログと混ぜない。フックは置き場所のまま走らせ、file_path は
-# 本物のリポジトリのルートの下に組む(ファイルは作らない)。判定は `lib/case-table.sh` の `judge_payload`。
+# CLAUDE_PROJECT_DIR に渡す一時ディレクトリ(`$project`)の下に組む(ファイルは作らない)。プラグインのフックは
+# プラグインのフォルダに置かれ、置き場所から辿っても対象リポジトリのルートにならない。判定は `lib/case-table.sh` の
+# `judge_payload`。
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -18,11 +20,16 @@ source "$lib_dir/case-table.sh"
 
 hook="$lib_dir/../block-parent-session-edit.sh"
 record_hook="$lib_dir/../record-firings.sh"
-repo_root="$(cd "$lib_dir/../../.." && pwd)"
+plugin_root="$(cd "$lib_dir/../.." && pwd)"
 
 TMPDIR="$(mktemp -d)"
 export TMPDIR
 trap 'rm -rf "$TMPDIR"' EXIT
+
+project="$TMPDIR/project"
+mkdir -p "$project/sub"
+CLAUDE_PROJECT_DIR="$project"
+export CLAUDE_PROJECT_DIR
 
 failed=0
 
@@ -81,7 +88,7 @@ subagent_edit='"agent_id":"ab90e859b438c06a1","agent_type":"implementer","hook_e
 subagent_write='"agent_id":"ab90e859b438c06a1","agent_type":"implementer","hook_event_name":"PreToolUse","tool_name":"Write",'
 agent_id_only_edit='"agent_id":"ab90e859b438c06a1","hook_event_name":"PreToolUse","tool_name":"Edit",'
 
-in_repo="$repo_root/rules/parent-session-edit-probe.md"
+in_repo="$project/rules/parent-session-edit-probe.md"
 edit_in_repo="\"file_path\":\"$in_repo\",\"old_string\":\"a\",\"new_string\":\"b\""
 write_in_repo="\"file_path\":\"$in_repo\",\"content\":\"x\""
 
@@ -92,26 +99,35 @@ expect pass "$(edit_verdict s1 "$subagent_edit" "$edit_in_repo")" "implementatio
 expect pass "$(edit_verdict s1 "$subagent_write" "$write_in_repo")" "implementation-flow の中でも、サブエージェントの Write は通る"
 expect pass "$(edit_verdict s1 "$agent_id_only_edit" "$edit_in_repo")" "agent_type が無く agent_id だけが載った Edit も、サブエージェントの呼び出しとして通る"
 expect pass "$(edit_verdict s1 "$parent_write" "\"file_path\":\"$TMPDIR/outside.md\",\"content\":\"x\"")" "implementation-flow の中でも、親がリポジトリの外のファイルへ Write するのは通る"
-expect pass "$(edit_verdict s1 "$parent_write" "\"file_path\":\"$repo_root-other/x.md\",\"content\":\"x\"")" "リポジトリのルートと同じ綴りで始まる別のフォルダへの Write は、リポジトリの外として通る"
+expect pass "$(edit_verdict s1 "$parent_write" "\"file_path\":\"$project-other/x.md\",\"content\":\"x\"")" "リポジトリのルートと同じ綴りで始まる別のフォルダへの Write は、リポジトリの外として通る"
 expect pass "$(edit_verdict s1 "$parent_write" '"content":"x"')" "file_path の無い入力は通る"
 expect pass "$(edit_verdict s1 "$parent_write" '"file_path":"","content":"x"')" "file_path が空の入力は通る"
 expect pass "$(edit_verdict s1 "$parent_write" '"file_path":"rules/a.md","content":"x"')" "file_path が相対パスの入力は通る"
 
-# 設定はフックを `${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/` から呼ぶので、CLAUDE_PROJECT_DIR が空なら
-# cwd からの相対パスになる。リポジトリルートに cd して `./` から呼び、その綴りでも動くことを確かめる。
-relative_verdict="$(
-  cd "$repo_root" || exit 1
-  judge_payload ./.claude/hooks/block-parent-session-edit.sh "$(edit_payload s1 "$parent_edit" "$edit_in_repo")"
-)"
-expect deny "$relative_verdict" "リポジトリルートから相対パスでフックを呼んでも、implementation-flow の中の親の Edit は拒否される"
-
-# 上の 1 件はリポジトリルートを cwd にしているので、ルートを cwd から辿る実装でも通る。置き場所から
-# 辿っていることは、cwd をリポジトリの外(TMPDIR)にしてフックを絶対パスで呼んで確かめる。
+# ルートは cwd ではなく CLAUDE_PROJECT_DIR から取る。cwd をプロジェクトの外にしても、プロジェクトの下の
+# サブフォルダにしても拒否されることで、cwd・$PWD をルートにする実装を落とす。
 outside_cwd_verdict="$(
   cd "$TMPDIR" || exit 1
   edit_verdict s1 "$parent_edit" "$edit_in_repo"
 )"
-expect deny "$outside_cwd_verdict" "リポジトリの外を cwd にして絶対パスでフックを呼んでも、implementation-flow の中の親の Edit は拒否される"
+expect deny "$outside_cwd_verdict" "cwd がプロジェクトの外でも、CLAUDE_PROJECT_DIR の下の親の Edit は拒否される"
+
+subfolder_cwd_verdict="$(
+  cd "$project/sub" || exit 1
+  edit_verdict s1 "$parent_edit" "$edit_in_repo"
+)"
+expect deny "$subfolder_cwd_verdict" "cwd がプロジェクトの下のサブフォルダでも、implementation-flow の中の親の Edit は拒否される"
+
+expect deny "$(CLAUDE_PROJECT_DIR="$project/" edit_verdict s1 "$parent_edit" "$edit_in_repo")" "CLAUDE_PROJECT_DIR が / で終わっていても、implementation-flow の中の親の Edit は拒否される"
+
+expect pass "$(edit_verdict s1 "$parent_edit" "\"file_path\":\"$plugin_root/hooks/parent-session-edit-probe.md\",\"old_string\":\"a\",\"new_string\":\"b\"")" "フックの置き場所の下でも、CLAUDE_PROJECT_DIR の外の Edit は通る"
+
+# CLAUDE_PROJECT_DIR が空のときに cwd へ逃がすと、cwd が外を指したときに無関係な編集まで止める。
+empty_project_dir_verdict="$(
+  cd "$project" || exit 1
+  CLAUDE_PROJECT_DIR="" edit_verdict s1 "$parent_edit" "$edit_in_repo"
+)"
+expect pass "$empty_project_dir_verdict" "CLAUDE_PROJECT_DIR が空なら、cwd がプロジェクトでも親の Edit は通る"
 
 write_firings_log s2 implementation-flow harness-record
 expect pass "$(edit_verdict s2 "$parent_edit" "$edit_in_repo")" "implementation-flow の後に harness-record を起動したら、親の Edit は通る"
@@ -169,6 +185,22 @@ expect pass "$(edit_verdict s21 "$parent_edit" "$edit_in_repo")" "名前が plan
 
 write_firings_log s22 implementation-flow harness-record-x harness-growth-x
 expect deny "$(edit_verdict s22 "$parent_edit" "$edit_in_repo")" "名前が harness-record / harness-growth で始まるだけの別のスキルは外へ出る区切りにならず、親の Edit は拒否され続ける"
+
+# プラグインのエージェントは `harness-core:<名前>` で起動され、フックの入力にもその綴りのまま載る。
+write_firings_log s23 harness-core:implementation-flow
+expect deny "$(edit_verdict s23 "$parent_edit" "$edit_in_repo")" "harness-core:implementation-flow を起動した後は、親の Edit は拒否される"
+
+write_firings_log s24 agent:harness-core:planner
+expect deny "$(edit_verdict s24 "$parent_edit" "$edit_in_repo")" "harness-core:planner を起動した後は、親の Edit は拒否される"
+
+write_firings_log s25 agent:harness-core:implementer
+expect deny "$(edit_verdict s25 "$parent_edit" "$edit_in_repo")" "harness-core:implementer を起動した後は、親の Edit は拒否される"
+
+write_firings_log s26 harness-core:implementation-flow harness-core:harness-record
+expect pass "$(edit_verdict s26 "$parent_edit" "$edit_in_repo")" "harness-core:implementation-flow の後に harness-core:harness-record を起動したら、親の Edit は通る"
+
+write_firings_log s27 other-plugin:implementation-flow agent:other-plugin:planner
+expect pass "$(edit_verdict s27 "$parent_edit" "$edit_in_repo")" "別のプラグインの other-plugin:implementation-flow / other-plugin:planner は区切りにならず、親の Edit は通る"
 
 write_firings_log s18 agent:plan-reviewer agent:implementation-reviewer agent:Explore
 expect pass "$(edit_verdict s18 "$parent_edit" "$edit_in_repo")" "planner / implementer 以外のエージェントを起動しただけでは、親の Edit は通る"

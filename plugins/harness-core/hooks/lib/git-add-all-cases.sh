@@ -3,7 +3,7 @@
 # `block-git-add-all.sh` の判定表。Bash の PreToolUse の入力をフックへ流し、一括ステージングの拒否と
 # 素通りが期待どおりかを 1 コマンドで確かめる。
 #
-# 使い方: bash .claude/hooks/lib/git-add-all-cases.sh
+# 使い方: bash plugins/harness-core/hooks/lib/git-add-all-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 表の書き方は `case-table.sh` の `run_labeled_case_table`、期待の種類は同じファイルの冒頭。
@@ -59,7 +59,7 @@ pass|&& の後ろの ls -A は通す|git add src/a.ts && ls -A
 pass|ダブルクォートの中の git add -A は通す|git commit -m "git add -A は使わない"
 pass|シングルクォートの中の git add -A は通す|git commit -m 'git add -A は使わない'
 pass|grep の引数の git add -A は通す|grep -rn "git add -A" .
-pass|README の動作確認の JSON の中の git add -A は通す|echo '{"session_id":"probe","tool_input":{"command":"git add -A"}}' | bash .claude/hooks/block-git-during-verification-agent.sh
+pass|フックへ渡す JSON を echo のシングルクォートで包んだ中の git add -A は通す|echo '{"session_id":"probe","tool_input":{"command":"git add -A"}}' | bash plugins/harness-core/hooks/block-git-during-verification-agent.sh
 pass|<<'EOF' のヒアドキュメントの本文は通す|git commit -m "$(cat <<'EOF'@@subject@@@@git add -A は使わない@@EOF@@)"
 pass|<<EOF のヒアドキュメントの本文は通す|git commit -F - <<EOF@@subject@@@@git add -A は使わない@@EOF
 pass|<<"EOF" のヒアドキュメントの本文は通す|git commit -F - <<"EOF"@@subject@@@@git add -A は使わない@@EOF

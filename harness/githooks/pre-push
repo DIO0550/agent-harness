@@ -2,12 +2,12 @@
 #
 # push 前の検査（git ネイティブのフック）。Claude Code の配線に依存しない最終網。
 #
-# 発火条件だけが .claude/hooks/ と違い、こちらは CLI・IDE・素の git のどれから push しても
-# 必ず走る（.claude/hooks/README.md「強制力の序列」）。
+# 発火条件だけが plugins/harness-core/hooks/ と違い、こちらは CLI・IDE・素の git のどれから push しても
+# 必ず走る（plugins/harness-core/hooks/README.md「強制力の序列」）。
 #
 # 配線: git config core.hooksPath harness/githooks
 #
-# **いま検査できるのはハーネス自身のシェルスクリプトだけ。** このリポジトリはまだ
+# **いま検査できるのはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** このリポジトリはまだ
 # アプリケーションのソースを持たないので、型チェック・lint・テストに当たるものが無い。
 # ソースが入ったら、その言語の検査をここへ足す（rules/coding.md「規約の適用範囲」により、
 # ハーネス自身のツールのコードも同じ規約の対象）。
@@ -36,31 +36,46 @@ fi
 # いずれも python3 / jq を使うので、無い環境では飛ばす。
 if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   echo "pre-push: カナリアの判定表"
-  bash .claude/hooks/lib/canary-cases.sh
+  bash plugins/harness-core/hooks/lib/canary-cases.sh
 
   echo "pre-push: 取ってきて即実行するコマンドの判定表"
-  bash .claude/hooks/lib/run-without-install-cases.sh
+  bash plugins/harness-core/hooks/lib/run-without-install-cases.sh
 
   echo "pre-push: 実行中フラグの判定表"
-  bash .claude/hooks/lib/verification-agent-cases.sh
+  bash plugins/harness-core/hooks/lib/verification-agent-cases.sh
 
   echo "pre-push: 親セッションの編集の判定表"
-  bash .claude/hooks/lib/parent-session-edit-cases.sh
+  bash plugins/harness-core/hooks/lib/parent-session-edit-cases.sh
 
   echo "pre-push: Issue の作業の種類の判定表"
-  bash .claude/hooks/lib/issue-flow-kind-cases.sh
+  bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh
 
   echo "pre-push: git add -A の拒否の判定表"
-  bash .claude/hooks/lib/git-add-all-cases.sh
+  bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
 
   echo "pre-push: コミット本文の行頭 # の拒否の判定表"
-  bash .claude/hooks/lib/commit-md-heading-cases.sh
+  bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh
 
   echo "pre-push: 保護ブランチの編集の拒否の判定表"
-  bash .claude/hooks/lib/protected-branch-edit-cases.sh
+  bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
+
+  echo "pre-push: プラグインのフックの配線の判定表"
+  bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
 
   echo "pre-push: 閉じる Issue の検査の判定表"
   bash .github/scripts/check-pr-closing-issue-cases.sh
 else
   echo "pre-push: python3 / jq が無いため判定表は飛ばします"
+fi
+
+# マニフェスト(マーケットプレイスとプラグイン)の検査。claude が無い環境では飛ばす。
+# command が存在しないスクリプトを指していても通るので、配線は上の判定表が見る。
+if command -v claude >/dev/null 2>&1; then
+  echo "pre-push: マーケットプレイスのマニフェスト"
+  claude plugin validate --strict .
+
+  echo "pre-push: プラグインのマニフェスト"
+  claude plugin validate --strict plugins/harness-core
+else
+  echo "pre-push: claude が無いためマニフェストの検査は飛ばします"
 fi

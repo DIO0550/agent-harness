@@ -4,7 +4,7 @@
 # 編集ツールの PreToolUse の入力をフックへ流し、保護ブランチの編集の拒否と素通りが期待どおりかを
 # 1 コマンドで確かめる。
 #
-# 使い方: bash .claude/hooks/lib/protected-branch-edit-cases.sh
+# 使い方: bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 期待の種類は `case-table.sh` の冒頭。

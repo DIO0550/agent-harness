@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 判定表の走行部。フックへ JSON を流し、期待どおりの判定になるかを 1 行ずつ報告する。
-# `.claude/hooks/lib/` の `*-cases.sh` が source する(どれが使うかは `.claude/hooks/README.md`「配線」)。
+# `hooks/lib/` の `*-cases.sh` が source する(どれが使うかは `hooks/README.md`「配線」)。
 #
 # 使い方: source したうえで次のどれかを呼ぶ。
 #   run_case_table <フックのパス>              # 標準入力から `期待|コマンド` の表を読む
@@ -28,7 +28,7 @@
 #
 # **判定表は共有してよいが、フック本体は共有しない。** 表は `source` が失敗すれば
 # その場で落ちて分かるが、フックは PreToolUse のフェイルオープンに吸われて黙って
-# 素通りする(.claude/hooks/README.md「強制力の序列」)。この非対称が、フック側で
+# 素通りする(hooks/README.md「強制力の序列」)。この非対称が、フック側で
 # 入力の取り出しを各自持っている理由。
 #
 # JSON の組み立てと読み取りに python3 を使う。フック本体が外部コマンドへ依存しないのは

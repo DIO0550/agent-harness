@@ -3,7 +3,7 @@
 # カナリアの判定表。`hook-canary.sh` に代表的なコマンドを流し、deny / pass / miss が
 # 期待どおりかを 1 コマンドで確かめる。
 #
-# 使い方: bash .claude/hooks/lib/canary-cases.sh
+# 使い方: bash plugins/harness-core/hooks/lib/canary-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 表の形・期待の意味・走らせ方は `lib/case-table.sh` が持つ。

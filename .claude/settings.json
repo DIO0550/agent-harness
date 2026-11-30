@@ -5,11 +5,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/session-url-notice.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/session-url-notice.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/record-firings.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/record-firings.sh\""
           }
         ]
       }
@@ -20,23 +20,23 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/hook-canary.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/hook-canary.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/block-git-during-verification-agent.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/block-git-during-verification-agent.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/block-git-add-all.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/block-git-add-all.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/block-commit-md-heading.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/block-commit-md-heading.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/block-run-without-install.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/block-run-without-install.sh\""
           }
         ]
       },
@@ -45,7 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/track-verification-agent-activity.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/track-verification-agent-activity.sh\""
           }
         ]
       },
@@ -54,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/block-parent-session-edit.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/block-parent-session-edit.sh\""
           }
         ]
       },
@@ -63,7 +63,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/block-protected-branch-edit.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/block-protected-branch-edit.sh\""
           }
         ]
       },
@@ -72,7 +72,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/block-issue-without-flow-kind.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/block-issue-without-flow-kind.sh\""
           }
         ]
       }
@@ -83,7 +83,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/post-merge-review.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/post-merge-review.sh\""
           }
         ]
       },
@@ -92,7 +92,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/record-firings.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/record-firings.sh\""
           }
         ]
       },
@@ -101,7 +101,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/track-verification-agent-activity.sh\""
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/plugins/harness-core/hooks/track-verification-agent-activity.sh\""
           }
         ]
       }

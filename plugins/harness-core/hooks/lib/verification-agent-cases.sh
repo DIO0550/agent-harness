@@ -5,7 +5,7 @@
 # Task/Agent と git の呼び出しを順に流し、起動の拒否と git 操作の拒否(拒否文に載る印の場所を
 # 含む)が期待どおりかを 1 コマンドで確かめる。
 #
-# 使い方: bash .claude/hooks/lib/verification-agent-cases.sh
+# 使い方: bash plugins/harness-core/hooks/lib/verification-agent-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 2 本を通しで流すのは、守りたいのが片方の判定ではなく「印が残っている間だけ git 操作が
@@ -192,6 +192,25 @@ if [[ "$marker_location" == *"$quoted_tmpdir/agent-harness-verification-agents-s
   marker_location_in_reason=present
 fi
 expect present "$marker_location_in_reason" "拒否文に印の場所が、TMPDIR の綴りのまま載る"
+
+# プラグインのエージェントは `harness-core:<名前>` で起動され、入力の subagent_type にもその綴りのまま載る。
+agent_verdict s27 PreToolUse '"subagent_type":"harness-core:implementation-reviewer","prompt":"x"' >/dev/null
+expect deny "$(git_verdict s27)" "前面で起動した harness-core:implementation-reviewer の実行中は git add が拒否される"
+
+expect deny "$(agent_verdict s28 PreToolUse '"subagent_type":"harness-core:implementer","prompt":"x","run_in_background":true')" "run_in_background: true を明示した harness-core:implementer は起動が拒否される"
+
+agent_verdict s29 PreToolUse '"subagent_type":"harness-core:implementer","prompt":"x"' >/dev/null
+backdate_markers s29 3600
+expect deny "$(git_verdict s29)" "harness-core:implementer の印は 1 時間たっても有効で、git add が拒否される"
+
+expect pass "$(agent_verdict s30 PreToolUse '"subagent_type":"harness-core:planner","prompt":"x","run_in_background":true')" "harness-core:planner は背景で起動しても拒否されない"
+
+agent_verdict s31 PreToolUse '"subagent_type":"other-plugin:implementer","prompt":"x"' >/dev/null
+expect pass "$(git_verdict s31)" "別のプラグインの other-plugin:implementer の実行中は、git add が通る"
+
+agent_verdict s32 PreToolUse '"subagent_type":"harness-core:implementation-reviewer","prompt":"x"' >/dev/null
+agent_verdict s32 PostToolUse '"subagent_type":"harness-core:implementation-reviewer","prompt":"x"' >/dev/null
+expect pass "$(git_verdict s32)" "前面で起動した harness-core:implementation-reviewer が終わると git add が通る"
 
 expect pass "$(agent_verdict s21 PreToolUse '"subagent_type":"planner","prompt":"x","run_in_background":true')" "planner は背景で起動しても拒否されない"
 expect pass "$(agent_verdict s11 PreToolUse '"subagent_type":"Explore","prompt":"x","run_in_background":true')" "対象外のエージェントは背景で起動しても拒否されない"

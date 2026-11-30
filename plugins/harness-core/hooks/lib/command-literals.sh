@@ -2,7 +2,7 @@
 #
 # Bash の PreToolUse で渡るコマンド文字列から、ヒアドキュメントの本文と引用符の中身（コマンドとして
 # 走らない文字列）を分けて取り出す `heredoc_bodies` と `command_line_outside_literals`。source して呼ぶ。
-# 使う側は `.claude/hooks/README.md`「配線」の `lib/command-literals.sh` の行。
+# 使う側は `hooks/README.md`「配線」の `lib/command-literals.sh` の行。
 #
 # シェルの字句解析は持たず、awk（POSIX の機能だけ。mawk でも動かす）と sed の行単位の置換で近似する。
 # 見ない形（`bash -c "…"` の中、引用符の中の `<<EOF` という字面より後ろ、引用符で囲まない `<<EOF` の本文の中の
@@ -12,7 +12,7 @@
 # `lib/issue-flow-kind-violations.py` の字句解析も共有しない。検出器から共有モジュールへ切り出す手間があり、
 # 移植元でも取り込みとは別の Issue(design-composer #1454)に分けた。
 #
-# フック本体の部品を共有しない決まり(`.claude/hooks/README.md`「配線」の `lib/case-table.sh` の行)の例外。
+# フック本体の部品を共有しない決まり(`hooks/README.md`「配線」の `lib/case-table.sh` の行)の例外。
 # 2 本のフックへ同じ awk を写すと片方だけ直る(`rules/coding.md`「ルール」の共通化)。このファイルが
 # 読めないと 2 本とも黙って通るが、2 本の判定表の deny の行が push 前に落とす。
 

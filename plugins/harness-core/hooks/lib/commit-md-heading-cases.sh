@@ -3,7 +3,7 @@
 # `block-commit-md-heading.sh` の判定表。Bash の PreToolUse の入力をフックへ流し、コミット本文の行頭 `#` の
 # 拒否と素通りが期待どおりかを 1 コマンドで確かめる。
 #
-# 使い方: bash .claude/hooks/lib/commit-md-heading-cases.sh
+# 使い方: bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 表の書き方は `case-table.sh` の `run_labeled_case_table`、期待の種類は同じファイルの冒頭。

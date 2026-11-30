@@ -3,7 +3,7 @@
 # Issue の作業の種類の検査(`issue-flow-kind-violations.py` と、それを呼ぶ `block-issue-without-flow-kind.sh`)の
 # 判定表。作成の呼び出しを流し、deny / pass / miss が期待どおりかを 1 コマンドで確かめる。
 #
-# 使い方: bash .claude/hooks/lib/issue-flow-kind-cases.sh
+# 使い方: bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # **字句への分け方がこの検査の中心なので、表を置く。** 検出器を呼ぶ層はこのフックしか無く、分け方が退行しても
@@ -17,7 +17,8 @@
 #   入力の `⏎` は改行、`⇥` はタブ、`¦` は `|`、`@W` は作業ディレクトリに置き換える
 # - origin の表は `期待|origin の URL|ケース名|入力`。自リポジトリの決め方を見る
 # - フックの表は `期待|検出器|python3|jq|ケース名|入力`。フックを一時ディレクトリへ写して走らせる
-#   (検出器を落とす・python3 や jq を起動できなくする差し替え口を、本番のフックに残さないため)
+#   (検出器を落とす・python3 や jq を起動できなくする差し替え口を、本番のフックに残さないため)。
+#   自リポジトリは CLAUDE_PROJECT_DIR に渡した `$work/project` で、写しの置き場所とは別にする
 # - 拒否文の表は `期待|ケース名|含むはずの文`。拒否文の並びと文面を見る
 # - CLI の表は `期待する終了コード|ケース名|標準入力`。検出器を CLI として走らせ、終了コードを見る
 #
@@ -32,7 +33,7 @@
 # | --- | --- |
 # | `deny` | 違反として報告してほしい(フックなら deny) |
 # | `pass` | 報告してはいけない |
-# | `miss` | **意図した取りこぼし。** `.claude/hooks/README.md`「カバー範囲と残る穴」の「取りこぼす」に当たる形 |
+# | `miss` | **意図した取りこぼし。** `hooks/README.md`「カバー範囲と残る穴」の「取りこぼす」に当たる形 |
 #
 # **止めすぎも deny で固定する**(`export GH_REPO` を先に実行する形など)。直したときに表を書き換えることになり、
 # 黙って広がることがない。`case-table.sh` の `overdeny` は使わない(検出器の表は検出器を import して判定するので、
@@ -46,7 +47,7 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-repo_dir="$(cd "$lib_dir/../../.." && pwd)"
+plugin_root="$(cd "$lib_dir/../.." && pwd)"
 detector="$lib_dir/issue-flow-kind-violations.py"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -84,16 +85,16 @@ broken_command_path_prefix() {
   printf '%s:' "$3/broken-bin"
 }
 
-# リポジトリのファイルを、リポジトリと同じ相対位置で写し先へ写す(フックを一時ディレクトリで走らせるため)。
+# プラグインのファイルを、プラグインと同じ相対位置で写し先へ写す(フックを一時ディレクトリで走らせるため)。
 #
 # $1 写し先のディレクトリ
-# $2 以降 リポジトリのルートからの相対パス
-copy_repo_files() {
+# $2 以降 プラグインのルートからの相対パス
+copy_plugin_files() {
   local dest="$1" path
   shift
   for path in "$@"; do
     mkdir -p "$dest/$(dirname "$path")"
-    cp "$repo_dir/$path" "$dest/$path"
+    cp "$plugin_root/$path" "$dest/$path"
   done
 }
 
@@ -494,19 +495,19 @@ cases_before=$cases_reported
 report_verdicts origin_cases
 report_cases_ran origin_cases "$cases_before"
 
-hook_copy="$work/hook-copy"
-hook="$hook_copy/.claude/hooks/block-issue-without-flow-kind.sh"
+hook_copy="$work/plugin"
+hook="$hook_copy/hooks/block-issue-without-flow-kind.sh"
 
-# フックと、フックが読むものだけを、リポジトリと同じ相対位置で一時ディレクトリへ写す。
+# フックと、フックが読むものだけを、プラグインと同じ相対位置で一時ディレクトリへ写す。
 copy_hook() {
-  copy_repo_files "$hook_copy" .claude/hooks/block-issue-without-flow-kind.sh .claude/hooks/lib/issue-flow-kind-violations.py
+  copy_plugin_files "$hook_copy" hooks/block-issue-without-flow-kind.sh hooks/lib/issue-flow-kind-violations.py
 }
 
 # 写しの検出器を、実物か落ちるスタブにする。
 #
 # $1 `real` か、`place_failing_detector` の落ち方
 place_hook_detector() {
-  local target="$hook_copy/.claude/hooks/lib/issue-flow-kind-violations.py"
+  local target="$hook_copy/hooks/lib/issue-flow-kind-violations.py"
   if [ "$1" = "real" ]; then
     cp "$detector" "$target"
     return 0
@@ -530,9 +531,14 @@ run_hook() {
 }
 
 copy_hook
-# フックは origin を自リポジトリとして検出器へ渡す。写しを git リポジトリにしないと origin が空になり、
-# 渡し損ねても空どうしで判定が合ってしまう。
-git -C "$hook_copy" init -q && git -C "$hook_copy" remote add origin "$own_origin"
+# フックは origin を自リポジトリとして検出器へ渡す。プラグインのフォルダは対象リポジトリのルートではないので、写しは
+# git リポジトリにせず、origin を持つ自リポジトリを別に作って CLAUDE_PROJECT_DIR で渡す。作業ディレクトリも git の
+# 外(`$work`)にし、写しの置き場所や作業ディレクトリから origin を読むと 95 が落ちるようにする。
+project="$work/project"
+git init -q "$project" && git -C "$project" remote add origin "$own_origin"
+CLAUDE_PROJECT_DIR="$project"
+export CLAUDE_PROJECT_DIR
+cd "$work" || exit 1
 
 hook_cases="$(cat <<'CASES'
 deny|real|ok|ok|84 欠けた作成は deny になる|gh issue create -t x
@@ -568,6 +574,31 @@ while IFS='|' read -r expected stub python3_state jq_state label input; do
 done <<<"$hook_cases"
 report_cases_ran hook_cases "$cases_before"
 
+# CLAUDE_PROJECT_DIR を差し替え、作業ディレクトリを自リポジトリ(`$project`)にしてフックを実物の検出器で走らせ、
+# 判定を返す。入力に `cwd` を載せない(作業ディレクトリと食い違わせない)。
+#
+# $1 CLAUDE_PROJECT_DIR に渡す値(`unset` なら渡さない)
+# $2 Bash のコマンド
+verdict_in_project_cwd() {
+  local output status=0
+  output="$(
+    cd "$project" || exit 1
+    if [ "$1" = "unset" ]; then
+      unset CLAUDE_PROJECT_DIR
+    else
+      CLAUDE_PROJECT_DIR="$1"
+    fi
+    run_hook real ok ok "$(payload bash-nocwd "$2")"
+  )" || status=$?
+  judge_output "$output" "$status"
+}
+
+report_case pass "$(verdict_in_project_cwd unset 'gh issue create -t x -R other/repo')" \
+  "CLAUDE_PROJECT_DIR が無いときは作業ディレクトリの origin を読み、-R other/repo の作成は通す"
+# 複数のリポジトリを並べて開く起動では、CLAUDE_PROJECT_DIR が git でない親ディレクトリになる。
+report_case deny "$(verdict_in_project_cwd "$work" 'gh issue create -t x -R other/repo')" \
+  "CLAUDE_PROJECT_DIR が git リポジトリでなければ、作業ディレクトリが自リポジトリでも -R other/repo の作成は種類を求めて止める"
+
 # 拒否文は、欠けた作成 1 件で一度だけ取り、文面と並びを見る(JSON の文字列から戻して、引用符や `\` を字面で比べる)。
 reason="$(run_hook real ok ok "$(payload bash 'gh issue create -t x')" |
   python3 -c 'import json, sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])')"
@@ -584,6 +615,7 @@ position_in_reason() {
 reason_cases="$(cat <<'CASES'
 85 理由に提案の行の書式が載る|種類の提案: flow:<種類>（<根拠>）
 87 理由に「種類の確定」の手順 4 が載る|「種類の確定」の手順 4
+理由に、手順を持つスキルの名前 harness-core:implementation-flow が載る|harness-core:implementation-flow
 140 理由に拒否文の 6 番目が全文のまま載る|本文はシングルクォート、'EOF' のヒアドキュメント、"$(cat <<'EOF' … EOF)" のどれかで渡す（ダブルクォートや、区切りをクォートしないヒアドキュメントの本文は、$ ` \ を含むと確定できないとして止まる）。相対パスで読めなければ絶対パスにする
 CASES
 )"

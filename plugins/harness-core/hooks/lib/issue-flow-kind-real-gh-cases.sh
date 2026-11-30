@@ -3,7 +3,7 @@
 # Issue の作業の種類の検出器(`issue-flow-kind-violations.py`)が通す作成を、実物の bash と gh で走らせ、
 # gh が実際に送った作成に flow:* か宣言の行が載っているかを確かめる判定表。
 #
-# 使い方: bash .claude/hooks/lib/issue-flow-kind-real-gh-cases.sh [検出器のパス]
+# 使い方: bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases.sh [検出器のパス](agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら、検出器が通したのに実物は満たさない作成を送っている。
 #
 # **`issue-flow-kind-cases.sh` の期待は、書いた人が思い込んだ gh と bash の読み方で決まる。** 同じ思い込みで
@@ -22,7 +22,7 @@
 #
 # gh は `GH_HOST` を手元のダミーのサーバーに向け、そのサーバーが受けた REST と GraphQL の作成を記録する。
 # github.com へ向かうもの(`-R github.com/…`)は届かない proxy へ送って落とす。gh と openssl が無いと NG にする
-# (黙って 0 件で通さない。走らせる層は `.claude/hooks/README.md`「配線」のこの表の行)。
+# (黙って 0 件で通さない。走らせる層は `hooks/README.md`「配線」のこの表の行)。
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE

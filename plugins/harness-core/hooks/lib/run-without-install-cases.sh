@@ -2,9 +2,9 @@
 #
 # `block-run-without-install.sh` の判定表。代表的なコマンドを実物のフックへ流し、
 # deny / pass / miss / overdeny が期待どおりかを 1 コマンドで確かめる。
-# あわせて jq の無い経路と `settings.json` への配線も検算する。
+# あわせて jq の無い経路も検算する(配線は `lib/hooks-wiring-cases.sh` が見る)。
 #
-# 使い方: bash .claude/hooks/lib/run-without-install-cases.sh
+# 使い方: bash plugins/harness-core/hooks/lib/run-without-install-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 表の形・期待の意味・走らせ方は `lib/case-table.sh` が持つ。
@@ -77,7 +77,7 @@ pass|echo "npx foo"
 pass|git commit -m "feat: npx を止める"
 pass|git commit -m "feat(npx): 止める"
 pass|git commit -m "fix: カナリア(npx 系)の取りこぼし"
-pass|bash .claude/hooks/lib/run-without-install-cases.sh
+pass|bash plugins/harness-core/hooks/lib/run-without-install-cases.sh
 miss|sudo npx foo
 miss|env FOO=1 npx foo
 miss|bash -c "npx foo"
@@ -118,29 +118,5 @@ miss|git commit -m "a; npx foo"
 JQ_ABSENT_CASES
 
 rm -rf "$jq_absent_path"
-
-# 配線の検算。判定表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは
-# 全件通る。しかも綴りがあるかを grep で見るだけでは、`PostToolUse` や `Task|Agent` へ
-# 移してあっても通ってしまう(実測)。Bash の実行前に呼ばれる枝に入っていることまで見る。
-settings_path="$lib_dir/../../settings.json"
-if python3 - "$settings_path" <<'PY'
-import json, sys
-
-HOOK = "block-run-without-install"
-settings = json.load(open(sys.argv[1], encoding="utf-8"))
-for entry in settings.get("hooks", {}).get("PreToolUse", []):
-    matchers = entry.get("matcher", "").split("|")
-    if "Bash" not in matchers:
-        continue
-    if any(HOOK in hook.get("command", "") for hook in entry.get("hooks", [])):
-        raise SystemExit(0)
-raise SystemExit(1)
-PY
-then
-  printf 'ok   %-8s %s\n' "wired" "PreToolUse / Bash の枝から呼ばれている"
-else
-  printf 'NG   %-8s %s\n' "wired" "PreToolUse / Bash の枝から呼ばれていない(配線漏れ)"
-  failed=1
-fi
 
 exit "$failed"
