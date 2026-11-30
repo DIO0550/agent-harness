@@ -60,7 +60,10 @@ python3_usable || exit 0
 
 # origin は対象リポジトリ(CLAUDE_PROJECT_DIR)から読む。プラグインのフックはプラグインのフォルダに置かれ、置き場所の
 # origin は対象リポジトリのものではない。複数のリポジトリを並べて開く起動では git でない親ディレクトリになって
-# 空になり、検出器はすべてを自分のリポジトリとして厳しい側へ倒す。
+# 空になり、検出器はすべてを自分のリポジトリとして厳しい側へ倒す。CLAUDE_PROJECT_DIR が空なら作業ディレクトリへ逃がす
+# (空なら通す block-parent-session-edit.sh と逆)。origin が読めないと厳しい側へ倒れるので、手で動かしたときは
+# 作業ディレクトリの origin のほうが実際の宛先と合う。プラグインのフックで空になる起動は観測していない
+# (harness/case-law/process.md「起動の形で発火が割れた対照」の後の値の表)。
 origin_url="$(git -C "${CLAUDE_PROJECT_DIR:-.}" remote get-url origin 2>/dev/null || true)"
 
 if ! report="$(printf '%s' "$input" | detector_report --origin-url "$origin_url" 2>/dev/null)"; then

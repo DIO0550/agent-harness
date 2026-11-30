@@ -11,9 +11,10 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 | `agents/` | `planner` / `implementer` / `investigator` / `plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter` | `harness-core:<名前>` でしか起動できない |
 | `hooks/` | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` | プラグインを有効にしたリポジトリのセッションで発火する |
 
-フックの入力には呼ばれた綴りのまま（`harness-core:planner` など）載る。発火ログと実行中の印は
-`harness-core:` を外した素の名前で書くので、記録と `harness/records/count.sh` は素の名前で数える。
-別のプラグインの前置き（`other-plugin:planner` など）は外さず、同じ名前の別物として扱う。
+フックの入力には呼ばれた綴りのまま（`harness-core:planner` など）載る。そのため発火ログと実行中の印を書くフック
+（`record-firings.sh` / `track-verification-agent-activity.sh`）は `harness-core:` を外した素の名前で書き、
+読む側（`block-parent-session-edit.sh`・`harness-record`）・記録・`harness/records/count.sh` の語彙を前置きの有無で
+割らない。別のプラグインの前置き（`other-plugin:planner` など）は外さず、同じ名前の別物として扱う。
 
 ## 対象リポジトリに要るもの
 
@@ -26,7 +27,8 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 - `.claude/.commit-template.yml` / `.claude/.pr-template.yml` — `commit` / `pull-request` が読むテンプレート
 - `.github/workflows/pr-closing-issue.yml` — 閉じる Issue を持たない PR を落とす検査
 
-リポジトリのルートや origin を要るフック（`block-parent-session-edit.sh` / `block-issue-without-flow-kind.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
+リポジトリのルート・origin・ブランチを要るフック（`block-parent-session-edit.sh` / `block-issue-without-flow-kind.sh` /
+`session-url-notice.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
 フォルダかクローン先にあり、置き場所から辿っても対象リポジトリにならない）。
 
 ## リポジトリ固有の手順（`harness/flow/`）

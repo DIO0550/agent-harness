@@ -294,7 +294,7 @@ echo hook-canary          # 必ず deny されるカナリア(${CLAUDE_PLUGIN_RO
 ```
 
 ```bash
-bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shellcheck / 判定表)
+bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shellcheck / 判定表 / マニフェスト)
 ```
 
 - **`pre-push` が呼ぶものは 1 つずつ独立に走らせてもよい。** 中身は
@@ -341,7 +341,7 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
 
 ## サブエージェントの使い方
 
-- **このプラグインのエージェントは `harness-core:<名前>`(`harness-core:planner` など)で起動する。** 素の名前では起動できない
+- **このプラグインのエージェントは `harness-core:<名前>`(`harness-core:planner` など)で起動する**(理由は `${CLAUDE_PLUGIN_ROOT}/README.md`「中身」)
 - **検証は必ず別のエージェントに投げる。** 自分で書いた計画を自分で検証しても同じ前提のまま
   読むので、抜けが同じ位置に残る
 - 検証エージェントに実装させない。指摘だけを返させ、直すかどうかはこちらで判断する。

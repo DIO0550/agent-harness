@@ -64,10 +64,7 @@ case "$tool_name" in
     ;;
 esac
 
-# 入力には呼ばれた綴りのまま載り、プラグインのエージェントは `harness-core:<名前>` でしか起動できない
-# (スキルは前置きの有無どちらでも起動できる)。ログには前置きを外した素の名前で書き、
-# 読む側(block-parent-session-edit.sh・harness-record)と記録の語彙を前置きの有無で割らない。別のプラグインの
-# 前置きは残し、同じ名前の別物を区切りに数えない。
+# 前置きを外す理由は plugins/harness-core/README.md「中身」。
 fired="${fired#harness-core:}"
 [ -n "$fired" ] || exit 0
 printf '%s\t%s\t%s\n' "$timestamp" "$kind" "$fired" >> "$log_file" 2>/dev/null || true

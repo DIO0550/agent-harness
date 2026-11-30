@@ -36,9 +36,8 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 }
 ```
 
-スキルは素の名前（`implementation-flow`）でも `harness-core:implementation-flow` でも起動でき、
-エージェントは `harness-core:<名前>`（`harness-core:planner` など）で起動する。中身と、取り込む側に
-要るものは [`plugins/harness-core/README.md`](plugins/harness-core/README.md)。
+中身・スキルとエージェントの起動のしかた・取り込む側に要るものは
+[`plugins/harness-core/README.md`](plugins/harness-core/README.md)。
 
 ### 規範（`rules/`）
 

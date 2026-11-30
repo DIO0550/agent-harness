@@ -40,8 +40,7 @@ case "$tool_name" in
   *) exit 0 ;;
 esac
 
-# プラグインのエージェントは `harness-core:<名前>` でしか起動できない。前置きを外した素の名前で対象を見分け、
-# 印のファイル名にも素の名前を使う(別のプラグインの前置きは残し、同じ名前の別物を対象にしない)。
+# 前置きを外す理由は plugins/harness-core/README.md「中身」。
 subagent_type="$(extract subagent_type)"
 subagent_type="${subagent_type#harness-core:}"
 # 作業ツリーを書き換えるサブエージェント。plan-reviewer / implementation-reviewer は実測のために
