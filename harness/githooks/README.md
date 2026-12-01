@@ -12,26 +12,28 @@ bash harness/githooks/set-hooks-path.sh
 git config --get core.hooksPath   # → harness/githooks
 ```
 
-**いまは手で 1 度実行する形になっている。** このリポジトリはまだパッケージマネージャを
-持たないので、インストールの後処理（npm / pnpm の `prepare` など）から自動で呼ぶ先が無い。
+インストールの後処理（npm / pnpm の `prepare` など）があれば、そこから `set-hooks-path.sh` を呼んで
+自動で配線する。無ければクローンのあと手で 1 度実行する（このリポジトリはパッケージマネージャを
+持たないので、いまは手で実行する）。
 
 **手で実行する形は穴になる。** クローンのたびに実行が要るが、リモート実行環境
 （Claude Code on the web など）は毎回クローンからやり直す。そこは Claude Code のフックが
 読まれないことがある環境と同じなので、**層 2 と層 3 が同時に抜けて CI だけが残る**
-（design-composer で実際に起きた形）。依存関係のインストール手順がこのリポジトリに
-入ったら、その後処理から `set-hooks-path.sh` を呼んで自動配線へ移すこと。
+（design-composer で実際に起きた形）。
 
 ## 何が走るか
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 検出器とフックの配線の判定表 / マニフェスト | `bash -n`・`shellcheck`・`plugins/harness-core/hooks/lib/canary-cases.sh`・`plugins/harness-core/hooks/lib/run-without-install-cases.sh`・`plugins/harness-core/hooks/lib/verification-agent-cases.sh`・`plugins/harness-core/hooks/lib/parent-session-edit-cases.sh`・`plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh`・`plugins/harness-core/hooks/lib/git-add-all-cases.sh`・`plugins/harness-core/hooks/lib/commit-md-heading-cases.sh`・`plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh`・`plugins/harness-core/hooks/lib/hooks-wiring-cases.sh`・`.github/scripts/check-pr-closing-issue-cases.sh`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計・検出器・フックの配線・harness-init の判定表 / マニフェスト | `bash -n`・`shellcheck`・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`plugins/harness-core/hooks/lib/canary-cases.sh`・`plugins/harness-core/hooks/lib/run-without-install-cases.sh`・`plugins/harness-core/hooks/lib/verification-agent-cases.sh`・`plugins/harness-core/hooks/lib/parent-session-edit-cases.sh`・`plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh`・`plugins/harness-core/hooks/lib/git-add-all-cases.sh`・`plugins/harness-core/hooks/lib/commit-md-heading-cases.sh`・`plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh`・`plugins/harness-core/hooks/lib/hooks-wiring-cases.sh`・`.github/scripts/check-pr-closing-issue-cases.sh`・`plugins/harness-core/scaffold/lib/detect-cases.sh`・`plugins/harness-core/scaffold/lib/scaffold-cases.sh`・`plugins/harness-core/scaffold/lib/drift-cases.sh`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
 | `set-hooks-path.sh` | 手で 1 度 | `core.hooksPath` をここへ向ける。git の無い環境・git リポジトリでない場所では黙って飛ばす |
 
-**検査できるのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** アプリケーションのソースが
+**構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
+（`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/issue-flow-kind-violations.py`）は
+判定表を通して振る舞いを見るだけで、構文・lint は見ていない。アプリケーションのソースが
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
 （`rules/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
 

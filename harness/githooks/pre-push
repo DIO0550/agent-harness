@@ -7,7 +7,8 @@
 #
 # 配線: git config core.hooksPath harness/githooks
 #
-# **いま検査できるのはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** このリポジトリはまだ
+# **いま構文・lint を見ているのはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ**（Python は
+# 判定表を通して振る舞いを見るだけ）。このリポジトリはまだ
 # アプリケーションのソースを持たないので、型チェック・lint・テストに当たるものが無い。
 # ソースが入ったら、その言語の検査をここへ足す（rules/coding.md「規約の適用範囲」により、
 # ハーネス自身のツールのコードも同じ規約の対象）。
@@ -31,6 +32,13 @@ if command -v shellcheck >/dev/null 2>&1; then
 else
   echo "pre-push: shellcheck が無いため飛ばします"
 fi
+
+# 常時ロードの上限と記録の集計は python3 / jq を使わないので、その有無で飛ばさない。
+echo "pre-push: 常時ロードの行数の上限"
+bash harness/records/count.sh --ratchet
+
+echo "pre-push: 記録の集計の判定表"
+bash harness/records/count-cases.sh
 
 # 判定表は、検出器の判定が変わっていないことを終了コードで示す。
 # いずれも python3 / jq を使うので、無い環境では飛ばす。
@@ -64,6 +72,15 @@ if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
 
   echo "pre-push: 閉じる Issue の検査の判定表"
   bash .github/scripts/check-pr-closing-issue-cases.sh
+
+  echo "pre-push: harness-init の検出の判定表"
+  bash plugins/harness-core/scaffold/lib/detect-cases.sh
+
+  echo "pre-push: harness-init の書き出しの判定表"
+  bash plugins/harness-core/scaffold/lib/scaffold-cases.sh
+
+  echo "pre-push: harness-init の写しと原本の照合の判定表"
+  bash plugins/harness-core/scaffold/lib/drift-cases.sh
 else
   echo "pre-push: python3 / jq が無いため判定表は飛ばします"
 fi

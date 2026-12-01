@@ -16,7 +16,7 @@ tools: Read, Grep, Glob, Bash
 
 ```bash
 bash harness/records/count.sh            # 増やす側
-bash harness/records/count.sh --shrink   # 縮める側（Step 3 の入力）
+HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}" bash harness/records/count.sh --shrink   # 縮める側（Step 3 の入力）
 ```
 
 **2 つとも走らせる。** 縮める側を数字で出していなかった間、`rules/` が正味マイナスに
@@ -28,7 +28,7 @@ bash harness/records/count.sh --shrink   # 縮める側（Step 3 の入力）
 | すり抜け | 再発のうち出どころが人・bot だった件数。**サブエージェントが捕まえられなかった件数**で、層を上げる根拠になる |
 | 通算 | 全記録での件数。語彙が飽和していないかの参考 |
 | 以降 | 最後の介入より後の記録の本数 |
-| 未使用 | 語彙表にあるが記録に 1 件も出ていない（`count.sh --unused`） |
+| 未使用 | 語彙表にあるが記録に 1 件も出ていない（`HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}" bash harness/records/count.sh --unused`） |
 | 最終介入 | 前回置いた層と、その回の PR 番号 |
 
 ### 2. 分岐を割り当てる

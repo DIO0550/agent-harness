@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 分類ごとの「最後の介入以降の再発数」を数える。
-# harness-growth スキル（plugins/harness-core/skills/harness-growth/SKILL.md）の Step 1 / Step 3 の入力。
+# harness-core プラグインの `harness-growth` スキルの Step 1 / Step 3 の入力。
 #
 # 読むのは記録の次の 4 種類の行:
 #   - 分類: `<分類>`                       … 指摘 1 件
@@ -11,8 +11,13 @@
 #
 # 使い方:
 #   count.sh            分類ごとの再発数・すり抜け・通算・以降・最終介入を出す（増やす側）
+#   count.sh --ratchet  常時ロード（AGENTS.md + rules/）の行数を always-loaded-cap と突き合わせる。
+#                       一致で exit 0、超過・下回りで exit 1、always-loaded-cap が無い・数でなければ exit 2
 #   count.sh --shrink   縮める側の条件を数字で出す（Step 3 の棚卸し。--unused を含む）
 #   count.sh --unused   語彙表にあるが記録に 1 件も出ていない分類だけを出す
+#
+# --shrink / --unused は harness-core プラグインの語彙表と装置を読むので、環境変数 HARNESS_CORE_ROOT に
+# プラグインのディレクトリを渡す（未設定・空・ディレクトリでなければ exit 2）。既定でも --ratchet でも読まない。
 #
 # 出力の列:
 #   再発      最後の介入より後の記録に出た件数。2a / 2b / 2c の判断はこれで行う
@@ -24,9 +29,68 @@
 #   最終介入  最後に置いた層と、その回の PR 番号。無ければ「未介入」
 set -euo pipefail
 
+# 下の cd より前に、相対パスで渡された HARNESS_CORE_ROOT を呼び出し元の場所から読む
+core_root_is_directory=false
+[ -n "${HARNESS_CORE_ROOT:-}" ] && [ -d "$HARNESS_CORE_ROOT" ] && core_root_is_directory=true
+if [ "$core_root_is_directory" = true ]; then
+  HARNESS_CORE_ROOT="$(cd "$HARNESS_CORE_ROOT" && pwd)"
+fi
+
 cd "$(dirname "$0")"
 
-vocabulary="../../plugins/harness-core/skills/harness-record/templates/record.md"
+# 常時ロード（AGENTS.md があればそれと rules/*.md）の行数を書く。
+loaded_lines() {
+  (
+    cd ../..
+    shopt -s nullglob
+    files=(rules/*.md)
+    [ -f AGENTS.md ] && files=(AGENTS.md "${files[@]}")
+    cat "${files[@]}" /dev/null | wc -l | tr -d ' '
+  )
+}
+
+# harness/records/always-loaded-cap の上限を書く。
+#
+# @returns 無い・0 以上の整数でなければ標準エラーへ理由を書いて 2
+cap_value() {
+  local value
+  if [ ! -f always-loaded-cap ]; then
+    printf '%s\n' "harness/records/always-loaded-cap が無い" >&2
+    return 2
+  fi
+  value="$(tr -d '[:space:]' <always-loaded-cap)"
+  if ! [[ "$value" =~ ^[0-9]+$ ]]; then
+    printf 'harness/records/always-loaded-cap が整数ではない: %s\n' "$value" >&2
+    return 2
+  fi
+  printf '%s' "$value"
+}
+
+case "${1:-}" in
+  --ratchet)
+    cap="$(cap_value)" || exit 2
+    loaded="$(loaded_lines)"
+    if [ "$loaded" -gt "$cap" ]; then
+      printf '常時ロード（AGENTS.md + rules/）が上限を超えています: %s / %s 行 — 足した分と同量を削るか、判例・フックへ移す\n' \
+        "$loaded" "$cap"
+      exit 1
+    fi
+    if [ "$loaded" -lt "$cap" ]; then
+      printf '常時ロード（AGENTS.md + rules/）が上限を下回りました: %s / %s 行 — harness/records/always-loaded-cap を %s へ下げる（上げない）\n' \
+        "$loaded" "$cap" "$loaded"
+      exit 1
+    fi
+    printf '常時ロード（AGENTS.md + rules/）: %s / %s 行\n' "$loaded" "$cap"
+    exit 0
+    ;;
+  --unused | --shrink)
+    if [ "$core_root_is_directory" != true ]; then
+      printf '%s\n' "HARNESS_CORE_ROOT が無い" >&2
+      exit 2
+    fi
+    vocabulary="$HARNESS_CORE_ROOT/skills/harness-record/templates/record.md"
+    ;;
+esac
 
 # 記録が 1 本も無いうちに数えると、`pr-*.md` が展開されないまま grep へ渡って
 # 「そんなファイルは無い」とだけ出る。数えるものが無いことと、数え方が壊れていることを
@@ -57,7 +121,7 @@ unused_tags() {
 # pr-317 以前は出どころの綴りが割れている（`レビュー` / `レビュー（人間）` /
 # `レビュー（human）` / `レビュー（オーナー）` / `レビュー（Copilot）`）。過去の記録は
 # 書き換えない規約なので、読む側が古い綴りも人・bot として扱う
-# （plugins/harness-core/skills/harness-record/templates/record.md「出どころの語彙」）。
+# （harness-core プラグインの `harness-record` の `templates/record.md`「出どころの語彙」）。
 count_tag() {
   awk -v want="$2" '
     /^- 分類: `/ {
@@ -165,17 +229,20 @@ if [ "${1:-}" = "--shrink" ]; then
   printf '%s\n\n' "${unused:-     該当なし}"
 
   printf '%s\n' "3. 常時ロードの行数"
-  loaded="$(cd ../.. && wc -l rules/*.md | tail -1 | awk '{print $1}')"
-  growth="$(wc -l < ../../plugins/harness-core/skills/harness-growth/SKILL.md)"
-  printf '     %-34s %4s / %s 行%s\n' "rules/" "$loaded" 900 \
-    "$([ "$loaded" -gt 900 ] && printf ' ← 超過' || true)"
+  loaded="$(loaded_lines)"
+  if cap="$(cap_value 2>/dev/null)"; then
+    printf '     %-34s %4s / %s 行%s\n' "AGENTS.md + rules/" "$loaded" "$cap" \
+      "$([ "$loaded" -gt "$cap" ] && printf ' ← 超過' || true)"
+  else
+    printf '     %-34s %4s 行（always-loaded-cap を読めない。--ratchet が理由を出す）\n' "AGENTS.md + rules/" "$loaded"
+  fi
+  growth="$(wc -l < "$HARNESS_CORE_ROOT/skills/harness-growth/SKILL.md")"
   printf '     %-34s %4s / %s 行%s\n\n' "harness-growth/SKILL.md" "$growth" 200 \
     "$([ "$growth" -gt 200 ] && printf ' ← 超過' || true)"
 
   # 装置(スキル・エージェント)の間引き候補。記録の「## 発火」の行から数える。
   # フックはここでは数えない(予防装置は発火 0 が「効いている」でありうるため。
-  # フックの重複は節 1 と層上げの側で削る)。プラグインのスキルは発火した分しか
-  # 表に出ない(リポジトリからは一覧を数えられない)。
+  # フックの重複は節 1 と層上げの側で削る)。装置の一覧は HARNESS_CORE_ROOT の skills/ と agents/ から取る。
   printf '%s\n' "4. 装置の間引き候補（発火を計測できた記録 10 本から判断）"
   measured=0
   for record in pr-*.md; do
@@ -193,8 +260,10 @@ if [ "${1:-}" = "--shrink" ]; then
     | sort -k2 -rn
   # `investigator` / `investigation-reviewer` は `flow:investigation` でだけ起動し、その種類は PR を
   # 出さず記録が残らないので、ここに出続ける(発火 0 を退役の根拠にしない)。
-  printf '%s\n' "   計測した記録で発火 0 のリポジトリ内装置 — 退役候補:"
-  for device in ../../plugins/harness-core/skills/*/ ../../plugins/harness-core/agents/*.md; do
+  # `harness-init` も、`disable-model-invocation` で人の `/harness-init` からしか起動せず Skill ツールを
+  # 通らない(発火ログに行が書かれない)ので、同じく出続ける。
+  printf '%s\n' "   計測した記録で発火 0 の harness-core の装置 — 退役候補:"
+  for device in "$HARNESS_CORE_ROOT"/skills/*/ "$HARNESS_CORE_ROOT"/agents/*.md; do
     name="$(basename "$device" .md)"
     grep -qE "^- 発火: \`$name\`" pr-*.md || printf '     %s\n' "$name"
   done

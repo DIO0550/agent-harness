@@ -1,0 +1,261 @@
+#!/usr/bin/env bash
+#
+# `scaffold/detect.py` の判定表。一時ディレクトリにマニフェスト・lockfile・origin を組んで detect.py を当て、
+# 出力の JSON の欄が期待どおりかを 1 ケース 1 行で報告する。値は JSON の綴り（区切りの空白なし）で比べる。
+#
+# 使い方: bash plugins/harness-core/scaffold/lib/detect-cases.sh(agent-harness のリポジトリルートから)
+# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら検出が変わっている。
+#
+# 報告は `hooks/lib/case-table.sh` の `report_case`。JSON の読み取りに python3 を使う。
+set -uo pipefail
+
+lib_dir="$(cd "$(dirname "$0")" && pwd)"
+source "$lib_dir/../../hooks/lib/case-table.sh"
+detect="$lib_dir/../detect.py"
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "${work:?}"' EXIT
+
+fixture="$work/repo"
+
+# 出力の JSON から 1 つの欄を取り出す。`stacks_if_unambiguous` は ambiguous が空のときだけ stacks を、
+# 空でなければ ambiguous を返す（「このスタックで、曖昧な点が無い」を 1 つの値で見るため）。
+# `ambiguous_kinds` は ambiguous の kind だけを並べる（候補の並びまでは仕様が決めていない kind に使う）。
+projector="$(cat <<'PY'
+import json
+import sys
+
+field = sys.argv[1]
+result = json.load(sys.stdin)
+if field == "ambiguous_kinds":
+    value = [item["kind"] for item in result["ambiguous"]]
+elif field == "stacks_if_unambiguous":
+    value = result["stacks"] if result["ambiguous"] == [] else {"ambiguous": result["ambiguous"]}
+else:
+    value = result[field]
+print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+PY
+)"
+
+# 一時のリポジトリを空にして作り直す。どのケースもここから始める。
+new_fixture() {
+  rm -rf "${fixture:?}"
+  mkdir -p "$fixture"
+}
+
+# フィクスチャの中にファイルを書く（親のディレクトリも作る）。
+#
+# @param $1 フィクスチャからの相対パス
+# @param $2 中身
+put() {
+  mkdir -p "$(dirname "$fixture/$1")"
+  printf '%s\n' "$2" >"$fixture/$1"
+}
+
+# フィクスチャを git のリポジトリにし、origin を付ける（`-` なら origin を付けない）。
+#
+# @param $1 origin の URL
+with_origin() {
+  git -C "$fixture" init -q
+  [ "$1" = "-" ] || git -C "$fixture" remote add origin "$1"
+}
+
+# detect.py をフィクスチャへ当て、欄を取り出した値を書く。detect.py が 0 以外で終わったら `error(exit=N)`。
+#
+# @param $1 取り出す欄
+# @param $2 detect.py を走らせる python3 の PYTHONPATH（既定は空）
+detected() {
+  local field="$1" output status
+  output="$(PYTHONPATH="${2:-}" python3 "$detect" "$fixture" 2>/dev/null)"
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    printf 'error(exit=%s)' "$status"
+    return 0
+  fi
+  printf '%s' "$output" | python3 -c "$projector" "$field" 2>/dev/null || printf 'error(json)'
+}
+
+# 1 ケースを報告する。
+#
+# @param $1 期待
+# @param $2 取り出す欄
+# @param $3 ケースの名前
+check() {
+  report_case "$1" "$(detected "$2")" "$3"
+}
+
+cases_before=$cases_reported
+
+new_fixture
+check '[]' stacks "マニフェストが無いと stacks は空"
+
+new_fixture
+with_origin "https://gitlab.com/o/r.git"
+check 'null' github "origin が GitHub 以外なら github は null"
+
+new_fixture
+with_origin -
+check 'null' github "origin が無ければ github は null"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put node_modules/left-pad/package.json '{"name":"left-pad"}'
+check '[]' ambiguous "node_modules の下の package.json は入れ子に数えない"
+
+new_fixture
+put Cargo.toml $'[workspace]\nmembers = ["crates/*"]'
+put crates/a/Cargo.toml $'[package]\nname = "a"'
+check '[]' ambiguous "cargo の workspace.members に当たる Cargo.toml は入れ子に数えない"
+
+new_fixture
+put package.json '{}'
+put tsconfig.json '{}'
+check '["typescript"]' stacks "tsconfig.json があれば typescript"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+check '["typescript"]' stacks "devDependencies の typescript だけでも typescript"
+
+new_fixture
+put package.json '{"dependencies":{"left-pad":"1.0.0"}}'
+check '["javascript"]' stacks "typescript が無ければ javascript"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks "react の依存で react が足される"
+
+new_fixture
+put package.json '{"devDependencies":{"@storybook/react":"8.0.0","typescript":"5.0.0"}}'
+check '["storybook","typescript"]' stacks "@storybook/* だけでも storybook"
+
+new_fixture
+put Cargo.toml $'[package]\nname = "a"'
+check '["rust"]' stacks "ルートの Cargo.toml で rust"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0","@tauri-apps/api":"2.0.0"},"devDependencies":{"typescript":"5.0.0","storybook":"8.0.0"}}'
+put pnpm-workspace.yaml $'packages:\n  - \'.\''
+put pnpm-lock.yaml "lockfileVersion: '9.0'"
+put src-tauri/Cargo.toml $'[package]\nname = "app"'
+put src-tauri/tauri.conf.json '{}'
+check '["react","rust","storybook","tauri","typescript"]' stacks_if_unambiguous \
+  "design-composer の形（src-tauri の Cargo.toml + tauri.conf.json、pnpm の packages が .）は 5 スタックで ambiguous が空"
+
+new_fixture
+put package.json '{"name":"root"}'
+put pnpm-workspace.yaml $'packages:\n  - \'packages/*\''
+put packages/app/package.json '{"dependencies":{"react":"19.0.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks_if_unambiguous "pnpm の packages に当たる package.json の依存を stacks へ足し、入れ子に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put tools/x/package.json '{"name":"x"}'
+check '[{"kind":"nested-manifest","candidates":["tools/x/package.json"]}]' ambiguous "workspace 外の package.json は nested-manifest"
+
+new_fixture
+put src-tauri/Cargo.toml $'[package]\nname = "app"'
+check '[{"kind":"nested-manifest","candidates":["src-tauri/Cargo.toml"]}]' ambiguous "tauri.conf.json の無い src-tauri/Cargo.toml は入れ子"
+
+new_fixture
+put package.json '{"name":"root"}'
+put pnpm-workspace.yaml "packages: ['packages/*']"
+check '["pnpm-workspace"]' ambiguous_kinds "pnpm-workspace.yaml の packages をブロック形式で読めなければ ambiguous pnpm-workspace"
+
+new_fixture
+put package.json '{"packageManager":"yarn@4.0.0"}'
+put pnpm-lock.yaml "lockfileVersion: '9.0'"
+check '"yarn"' package_manager "packageManager 欄が lockfile より優先"
+
+new_fixture
+put package.json '{}'
+put pnpm-lock.yaml "lockfileVersion: '9.0'"
+check '"pnpm"' package_manager "lockfile が 1 種類ならそれ"
+
+new_fixture
+put package.json '{}'
+put package-lock.json '{}'
+put yarn.lock '# yarn lockfile v1'
+check '["package-manager"]' ambiguous_kinds "欄が無く lockfile が 2 種類なら ambiguous package-manager"
+
+new_fixture
+put package.json '{"scripts":{"lint":"oxlint","test:run":"vitest run","typecheck":"tsc -b"}}'
+put pnpm-lock.yaml "lockfileVersion: '9.0'"
+check '["pnpm run typecheck","pnpm run lint","pnpm run test:run"]' check_commands "typecheck・lint・test:run を pm で並べる"
+
+new_fixture
+put package.json '{"scripts":{"test":"vitest"}}'
+check '["test-script"]' ambiguous_kinds "test しか無ければ入れず ambiguous test-script"
+
+new_fixture
+put Cargo.toml $'[package]\nname = "a"'
+put Cargo.lock 'version = 4'
+check '["cargo fmt --check","cargo clippy --locked --all-targets -- -D warnings","cargo test --locked"]' check_commands \
+  "Cargo.lock があれば clippy と test に --locked"
+
+new_fixture
+put Cargo.toml $'[package]\nname = "a"'
+check '["cargo fmt --check","cargo clippy --all-targets -- -D warnings","cargo test"]' check_commands \
+  "Cargo.lock が無ければ --locked を付けない"
+
+new_fixture
+put src-tauri/Cargo.toml $'[package]\nname = "app"'
+put src-tauri/tauri.conf.json '{}'
+check '["cargo fmt --manifest-path src-tauri/Cargo.toml --check","cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings","cargo test --manifest-path src-tauri/Cargo.toml"]' check_commands \
+  "tauri の rust は --manifest-path src-tauri/Cargo.toml"
+
+new_fixture
+put package.json '{"devDependencies":'
+check '[{"kind":"unreadable-manifest","path":"package.json"}]' ambiguous "壊れたルートの package.json は ambiguous unreadable-manifest（path 付き）"
+
+new_fixture
+put Cargo.toml '[workspace'
+check '[{"kind":"unreadable-manifest","path":"Cargo.toml"}]' ambiguous "壊れたルートの Cargo.toml は ambiguous unreadable-manifest（path 付き）"
+
+new_fixture
+put package.json '{"name":"root"}'
+put pnpm-workspace.yaml $'packages:\n  - \'packages/*\''
+put packages/app/package.json '{"dependencies":'
+check '[{"kind":"unreadable-manifest","path":"packages/app/package.json"}]' ambiguous \
+  "壊れた workspace の package.json は ambiguous unreadable-manifest（path 付き）"
+
+new_fixture
+put package.json '{"name":"root","workspaces":["packages/*"]}'
+put packages/app/package.json '{"dependencies":{"react":"19.0.0"}}'
+check '["javascript","react"]' stacks_if_unambiguous "package.json の workspaces に当たる package.json の依存を stacks へ足し、入れ子に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"@tauri-apps/api":"2.0.0"}}'
+check '["javascript","tauri"]' stacks "@tauri-apps/* の依存だけでも tauri"
+
+new_fixture
+put Cargo.toml $'[package]\nname = "a"'
+put target/package/x-0.1.0/Cargo.toml $'[package]\nname = "x"'
+check '[]' ambiguous "target の下の Cargo.toml は入れ子に数えない"
+
+new_fixture
+with_origin -
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put .git/vendored/package.json '{"name":"vendored"}'
+check '[]' ambiguous ".git の下の package.json は入れ子に数えない"
+
+new_fixture
+with_origin "git@github.com:o/r.git"
+check '"o/r"' github "origin の ssh 形から owner/repo"
+
+new_fixture
+with_origin "https://github.com/o/r.git"
+check '"o/r"' github "origin の https 形（.git 付き）から owner/repo"
+
+# tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
+new_fixture
+mkdir -p "$work/no-tomllib"
+printf '%s\n' 'import sys' 'sys.modules["tomllib"] = None' >"$work/no-tomllib/sitecustomize.py"
+no_tomllib_output="$(PYTHONPATH="$work/no-tomllib" python3 "$detect" "$fixture" 2>/dev/null)"
+no_tomllib_status=$?
+no_tomllib_got="exit=$no_tomllib_status"
+stdout_written_on_exit_3=$([ "$no_tomllib_status" -eq 3 ] && [ -n "$no_tomllib_output" ] && echo yes)
+[ -z "$stdout_written_on_exit_3" ] || no_tomllib_got="${no_tomllib_got}(stdout あり)"
+report_case "exit=3" "$no_tomllib_got" "tomllib が無ければ exit 3"
+
+report_cases_ran detect "$cases_before"
+
+exit "$cases_failed"

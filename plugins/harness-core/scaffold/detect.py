@@ -1,0 +1,267 @@
+"""対象リポジトリのスタック・パッケージマネージャ・検査コマンド・曖昧な点・GitHub のリポジトリを調べ、JSON 1 つを標準出力へ書く。
+
+使い方: python3 detect.py <root>
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+try:
+    import tomllib
+except ImportError:
+    tomllib = None
+
+ManifestNames = ("package.json", "Cargo.toml")
+Lockfiles = {
+    "pnpm-lock.yaml": "pnpm",
+    "package-lock.json": "npm",
+    "yarn.lock": "yarn",
+    "bun.lockb": "bun",
+    "bun.lock": "bun",
+}
+CheckScripts = ("typecheck", "lint", "test:run")
+UnscannedDirectories = {"node_modules", "target", ".git", "dist", "build"}
+
+
+def read_json(path):
+    """JSON のマニフェストを読む。
+
+    @returns 読んだ object。ファイルが無ければ空の dict、あるのに読めない・object でなければ None
+    """
+    if not path.is_file():
+        return {}
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return manifest if isinstance(manifest, dict) else None
+
+
+def pnpm_workspace_globs(root):
+    """pnpm-workspace.yaml の `packages:` のブロック形式（`  - '<glob>'`）の glob を返す。"""
+    path = root / "pnpm-workspace.yaml"
+    if not path.is_file():
+        return []
+    globs = []
+    inside = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("packages:"):
+            inside = True
+            continue
+        if not inside:
+            continue
+        if line.strip().startswith("- "):
+            globs.append(line.strip()[2:].strip().strip("'\""))
+        elif line.strip():
+            inside = False
+    return globs
+
+
+def matching_manifests(root, globs, manifest_name):
+    """glob に当たるディレクトリの <manifest_name> を返す。glob の `.` はルート自身。"""
+    found = []
+    for pattern in globs:
+        directories = [root] if pattern in (".", "./") else root.glob(pattern)
+        found.extend(directory / manifest_name for directory in directories if (directory / manifest_name).is_file())
+    return found
+
+
+def read_toml(path):
+    """TOML のマニフェストを読む。
+
+    @returns 読んだ table。ファイルが無ければ空の dict、あるのに読めなければ None
+    """
+    if not path.is_file():
+        return {}
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+
+
+def cargo_members(cargo_manifests):
+    """読んだ Cargo.toml（{パス: 中身}）の `workspace.members` の glob に当たる Cargo.toml を返す。"""
+    found = []
+    for path, manifest in cargo_manifests.items():
+        globs = manifest.get("workspace", {}).get("members", [])
+        found.extend(matching_manifests(path.parent, globs, "Cargo.toml"))
+    return found
+
+
+def all_manifests(root):
+    """node_modules などの下を除いて、root の下の package.json と Cargo.toml を返す。"""
+    found = []
+    for directory, subdirectories, files in os.walk(root):
+        subdirectories[:] = [name for name in subdirectories if name not in UnscannedDirectories]
+        found.extend(Path(directory) / name for name in files if name in ManifestNames)
+    return found
+
+
+def package_manager_candidates(root, package):
+    """パッケージマネージャの候補を返す。`packageManager` 欄があればその 1 つ、無ければ lockfile から見つかったもの。
+
+    @param package ルートの package.json の中身
+    """
+    declared = package.get("packageManager")
+    is_declared = isinstance(declared, str) and declared != ""
+    if is_declared:
+        return [declared.split("@", 1)[0]]
+    return sorted({manager for name, manager in Lockfiles.items() if (root / name).is_file()})
+
+
+def script_commands(scripts, runner):
+    """package.json の検査のスクリプトを `<runner> run <名前>` で並べる。
+
+    @param scripts ルートの package.json の `scripts`
+    @param runner スクリプトを走らせるパッケージマネージャ
+    """
+    return [f"{runner} run {name}" for name in CheckScripts if name in scripts]
+
+
+def cargo_commands(root, cargo_roots):
+    """Cargo のルートごとに fmt・clippy・test の検査コマンドを並べる。"""
+    commands = []
+    for cargo_root in cargo_roots:
+        locked = " --locked" if (cargo_root / "Cargo.lock").is_file() else ""
+        manifest = "" if cargo_root == root else f" --manifest-path {(cargo_root / 'Cargo.toml').relative_to(root).as_posix()}"
+        commands += [
+            f"cargo fmt{manifest} --check",
+            f"cargo clippy{manifest}{locked} --all-targets -- -D warnings",
+            f"cargo test{manifest}{locked}",
+        ]
+    return commands
+
+
+def github_of(root):
+    """origin が GitHub なら `owner/repo` を返す。それ以外・origin が無ければ None。"""
+    # `git remote get-url` は url.<base>.insteadOf を当てた後の URL を返し、書かれた origin と食い違うので使わない
+    completed = subprocess.run(
+        ["git", "-C", str(root), "config", "--get", "remote.origin.url"], capture_output=True, text=True, check=False
+    )
+    matched = re.fullmatch(r"(?:git@github\.com:|https://github\.com/)([^/]+/[^/]+?)(\.git)?/?", completed.stdout.strip())
+    return matched.group(1) if matched else None
+
+
+def workspace_members(root, package, workspace_globs):
+    """pnpm-workspace.yaml の `packages` と package.json の `workspaces` の glob に当たる package.json を返す。
+
+    @param package ルートの package.json の中身
+    @param workspace_globs pnpm-workspace.yaml の `packages` の glob
+    """
+    declared = package.get("workspaces", [])
+    package_json_globs = declared if isinstance(declared, list) else []
+    return matching_manifests(root, workspace_globs + package_json_globs, "package.json")
+
+
+def cargo_roots_of(root, is_tauri):
+    """スタックとして数える Cargo.toml のあるディレクトリ（ルートと、tauri のときの src-tauri）を返す。"""
+    roots = [root] if (root / "Cargo.toml").is_file() else []
+    has_tauri_crate = is_tauri and (root / "src-tauri" / "Cargo.toml").is_file()
+    if has_tauri_crate:
+        roots.append(root / "src-tauri")
+    return roots
+
+
+def javascript_stacks(root, packages):
+    """ルートと workspace の package.json の依存から、JavaScript 側のスタックを返す。ルートの package.json が無ければ空。
+
+    @param packages ルートと workspace の package.json の中身
+    """
+    if not (root / "package.json").is_file():
+        return set()
+    dependencies = {}
+    for manifest in packages:
+        dependencies.update(manifest.get("dependencies", {}))
+        dependencies.update(manifest.get("devDependencies", {}))
+    is_typescript = (root / "tsconfig.json").is_file() or "typescript" in dependencies
+    stacks = {"typescript" if is_typescript else "javascript"}
+    if "react" in dependencies:
+        stacks.add("react")
+    uses_storybook = "storybook" in dependencies or any(name.startswith("@storybook/") for name in dependencies)
+    if uses_storybook:
+        stacks.add("storybook")
+    if any(name.startswith("@tauri-apps/") for name in dependencies):
+        stacks.add("tauri")
+    return stacks
+
+
+def nested_manifests(root, counted):
+    """スタックの判定に数えなかった package.json と Cargo.toml を、root からの相対パスで返す。
+
+    @param counted スタックの判定に数えたマニフェストのパス
+    """
+    return sorted(path.relative_to(root).as_posix() for path in all_manifests(root) if path not in counted)
+
+
+def unreadable_manifests(root, read_manifests):
+    """読もうとしたマニフェスト（{パス: 中身}）のうち、あるのに読めなかったものを ambiguous の項目で返す。"""
+    unreadable = sorted(path.relative_to(root).as_posix() for path, manifest in read_manifests.items() if manifest is None)
+    return [{"kind": "unreadable-manifest", "path": path} for path in unreadable]
+
+
+def detect(root):
+    """root を調べた結果を、出力する JSON の形の dict で返す。"""
+    is_tauri = (root / "src-tauri" / "tauri.conf.json").is_file()
+    root_package_path = root / "package.json"
+    root_package = read_json(root_package_path)
+    package = root_package or {}
+    workspace_globs = pnpm_workspace_globs(root)
+    members = {path: read_json(path) for path in workspace_members(root, package, workspace_globs)}
+    cargo_paths = [cargo_root / "Cargo.toml" for cargo_root in cargo_roots_of(root, is_tauri)]
+    cargo_manifests = {path: read_toml(path) for path in cargo_paths}
+    read_manifests = {root_package_path: root_package, **members, **cargo_manifests}
+
+    stacks = javascript_stacks(root, [package, *(member or {} for member in members.values())])
+    if is_tauri:
+        stacks.add("tauri")
+    if cargo_manifests:
+        stacks.add("rust")
+
+    ambiguous = unreadable_manifests(root, read_manifests)
+    managers = package_manager_candidates(root, package)
+    package_manager = managers[0] if len(managers) == 1 else None
+    runner = package_manager or "npm"
+    if len(managers) > 1:
+        ambiguous.append({"kind": "package-manager", "candidates": managers})
+    unreadable_workspace = (root / "pnpm-workspace.yaml").is_file() and not workspace_globs
+    if unreadable_workspace:
+        ambiguous.append({"kind": "pnpm-workspace", "candidates": ["pnpm-workspace.yaml"]})
+    scripts = package.get("scripts", {})
+    has_only_watch_test = "test" in scripts and "test:run" not in scripts
+    if has_only_watch_test:
+        ambiguous.append({"kind": "test-script", "candidates": [f"{runner} run test"]})
+    readable_cargo_manifests = {path: manifest for path, manifest in cargo_manifests.items() if manifest is not None}
+    counted = {*read_manifests, *cargo_members(readable_cargo_manifests)}
+    nested = nested_manifests(root, counted)
+    if nested:
+        ambiguous.append({"kind": "nested-manifest", "candidates": nested})
+
+    return {
+        "stacks": sorted(stacks),
+        "package_manager": package_manager,
+        "check_commands": script_commands(scripts, runner) + cargo_commands(root, [path.parent for path in cargo_paths]),
+        "ambiguous": ambiguous,
+        "github": github_of(root),
+    }
+
+
+def main(argv):
+    """<root> を調べた結果を JSON で書き、終了コードを返す（引数・root が無ければ 2、tomllib が無ければ 3）。"""
+    has_root = len(argv) == 2 and Path(argv[1]).is_dir()
+    if not has_root:
+        print("usage: detect.py <root>（root は既にあるディレクトリ）", file=sys.stderr)
+        return 2
+    if tomllib is None:
+        version = ".".join(str(part) for part in sys.version_info[:3])
+        print(f"detect.py: Python 3.11 以上が要る（tomllib を読めない。いまは {version}）", file=sys.stderr)
+        return 3
+    print(json.dumps(detect(Path(argv[1]).resolve()), ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
