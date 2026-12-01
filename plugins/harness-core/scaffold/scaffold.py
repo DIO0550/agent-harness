@@ -23,18 +23,21 @@ import sys
 from pathlib import Path
 
 PluginRoot = Path(__file__).resolve().parent.parent
+DefaultLibrary = PluginRoot / "library"
 Templates = PluginRoot / "scaffold" / "templates"
 TemplateSuffix = ".tmpl"
 EntryFile = "AGENTS.md"
 ExecutableMode = 0o755
+PrePushPath = "harness/githooks/pre-push"
 NoCheckCommands = "# 検査コマンドは無い（harness-init で検出・指定されなかった）"
 MarketplaceName = "agent-harness"
 PluginKey = "harness-core@agent-harness"
 MarketplaceSource = {"source": "github", "repo": "DIO0550/agent-harness"}
-AnswerKeys = ("summary", "stacks", "package_manager", "check_commands")
-# detect の ambiguous の kind ごとに、それを解く answers のキー
+AnswerKeys = ("summary", "stacks", "check_commands")
+StringListAnswerKeys = ("stacks", "check_commands")
+# detect の ambiguous の kind ごとに、それを解く answers のキー（ここに無い kind は answers では解けず、unresolved のまま）
 ResolvingAnswer = {
-    "package-manager": "package_manager",
+    "package-manager": "check_commands",
     "test-script": "check_commands",
     "nested-manifest": "check_commands",
     "pnpm-workspace": "check_commands",
@@ -50,18 +53,25 @@ def parse_args(argv):
         command.add_argument("root")
         command.add_argument("--detect", required=True)
         command.add_argument("--answers", required=True)
-        command.add_argument("--library")
+        command.add_argument("--library", type=Path, default=DefaultLibrary)
     check = commands.add_parser("check-library")
-    check.add_argument("library", nargs="?")
+    check.add_argument("library", nargs="?", type=Path, default=DefaultLibrary)
     return parser.parse_args(argv)
 
 
 def read_stack(stack_dir):
-    """スタックの stack.json を読む。読めなければ空の dict を返す。"""
-    try:
-        return json.loads((stack_dir / "stack.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    """スタックの stack.json を読む。
+
+    @returns 読んだ object。stack.json が無ければ空の dict、あるのに読めない・object でなければ None
+    """
+    path = stack_dir / "stack.json"
+    if not path.is_file():
         return {}
+    try:
+        stack = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return stack if isinstance(stack, dict) else None
 
 
 def library_problems(library):
@@ -73,24 +83,46 @@ def library_problems(library):
     for stack_dir in sorted(path for path in library.iterdir() if path.is_dir()):
         rules_dir = stack_dir / "rules"
         present = sorted(rule.name for rule in rules_dir.glob("*.md")) if rules_dir.is_dir() else []
-        listed = sorted(read_stack(stack_dir).get("rules", []))
-        if present != listed:
-            problems.append(f"rules-list-mismatch: {stack_dir.name}/stack.json の rules {listed} と rules/ の {present}")
         for name in present:
             owners.setdefault(name, []).append(stack_dir.name)
+        stack = read_stack(stack_dir)
+        if stack is None:
+            problems.append(f"unreadable-stack-json: {stack_dir.name}/stack.json")
+            continue
+        listed = sorted(stack.get("rules", []))
+        if present != listed:
+            problems.append(f"rules-list-mismatch: {stack_dir.name}/stack.json の rules {listed} と rules/ の {present}")
     for name, stacks in sorted(owners.items()):
         if len(stacks) > 1:
             problems.append(f"duplicate-rule-file: rules/{name}（{', '.join(stacks)}）")
     return problems
 
 
+def is_string_list(value):
+    """文字列のリストか。"""
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def is_one_line(value):
+    """空白だけでない 1 行の文字列か（前後の空白・改行は数えない）。"""
+    if not isinstance(value, str):
+        return False
+    return len(value.strip().splitlines()) == 1
+
+
 def answer_errors(answers):
-    """人の答えの誤りを返す（summary が無い・知らないキーがある）。"""
+    """人の答えの誤りを返す（object でない・summary が空白だけでない 1 行でない・stacks / check_commands が
+    文字列のリストでない・知らないキーがある）。"""
+    if not isinstance(answers, dict):
+        return ["answers: object ではない"]
     errors = []
-    summary = answers.get("summary")
-    has_summary = isinstance(summary, str) and summary.strip() != ""
-    if not has_summary:
-        errors.append("answers: summary が無い")
+    if not is_one_line(answers.get("summary")):
+        errors.append("answers: summary が空白だけでない 1 行ではない")
+    errors.extend(
+        f"answers: {key} が文字列のリストではない"
+        for key in StringListAnswerKeys
+        if key in answers and not is_string_list(answers[key])
+    )
     errors.extend(f"answers: 知らないキー {key}" for key in sorted(set(answers) - set(AnswerKeys)))
     return errors
 
@@ -100,12 +132,13 @@ def unresolved_kinds(detected, answers):
     return [item["kind"] for item in detected["ambiguous"] if ResolvingAnswer.get(item["kind"]) not in answers]
 
 
-def effective(detected, answers):
-    """detect の結果を answers で上書きした、書き出しに使う値を返す。"""
+def effective_values(detected, answers):
+    """detect の結果を answers で上書きした、書き出しに使う値を返す。answers そのもの（scaffold.json に残す）も持つ。"""
     return {
         "summary": answers["summary"].strip(),
         "stacks": answers.get("stacks", detected["stacks"]),
         "check_commands": answers.get("check_commands", detected["check_commands"]),
+        "answers": answers,
     }
 
 
@@ -156,7 +189,7 @@ def generated_files(library, values):
             continue
         path = relative[: -len(TemplateSuffix)]
         own = placeholders
-        if path.endswith("pre-push"):
+        if path == PrePushPath:
             own = {**placeholders, "check_commands": pre_push_checks(values["check_commands"])}
         files[path] = render(template.read_text(encoding="utf-8"), own).encode("utf-8")
     return files
@@ -164,7 +197,7 @@ def generated_files(library, values):
 
 def mode_of(path):
     """書き出すファイルの mode を返す。テンプレートの mode に従い、pre-push は実行できるようにする。"""
-    if path.endswith("pre-push"):
+    if path == PrePushPath:
         return ExecutableMode
     template = Templates / path
     return template.stat().st_mode & 0o777 if template.is_file() else None
@@ -213,12 +246,14 @@ def settings_entry(root):
             "enabledPlugins": {PluginKey: True},
         }
         return {"path": path, "action": "create", "reason": "", "content": settings_bytes(settings)}
+
     try:
         existing = json.loads(target.read_text(encoding="utf-8"))
     except ValueError:
         existing = None
     if not isinstance(existing, dict):
         return {"path": path, "action": "conflict", "reason": "invalid-json", "content": b""}
+
     marketplaces = existing.get("extraKnownMarketplaces", {})
     plugins = existing.get("enabledPlugins", {})
     merged = {
@@ -226,12 +261,15 @@ def settings_entry(root):
         "extraKnownMarketplaces": {**marketplaces, MarketplaceName: {"source": MarketplaceSource}},
         "enabledPlugins": {**plugins, PluginKey: True},
     }
+
     disabled = plugins.get(PluginKey, True) is not True
     if disabled:
         return {"path": path, "action": "conflict", "reason": "plugin-disabled", "content": settings_bytes(merged)}
+
     other_source = marketplaces.get(MarketplaceName, {"source": MarketplaceSource}) != {"source": MarketplaceSource}
     if other_source:
         return {"path": path, "action": "conflict", "reason": "other-marketplace-source", "content": settings_bytes(merged)}
+
     action = "same" if merged == existing else "merge"
     return {"path": path, "action": action, "reason": "", "content": settings_bytes(merged)}
 
@@ -256,7 +294,7 @@ def always_loaded_lines(root, entries):
     return total
 
 
-def scaffold_record(root, entries, answers, values):
+def scaffold_record(root, entries, values):
     """harness/scaffold.json の中身を返す。files は apply の後に生成物と同じ中身になるパスの sha256。"""
     files = {}
     for entry in entries:
@@ -265,27 +303,31 @@ def scaffold_record(root, entries, answers, values):
         content = entry["target"].encode("utf-8") if "target" in entry else resulting_bytes(root, entry)
         files[entry["path"]] = hashlib.sha256(content).hexdigest()
     plugin = json.loads((PluginRoot / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    record = {"plugin_version": plugin["version"], "answers": answers, "stacks": values["stacks"], "files": files}
+    record = {"plugin_version": plugin["version"], "answers": values["answers"], "stacks": values["stacks"], "files": files}
     return (json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
-def planned_entries(root, library, values, answers):
+def planned_entries(root, library, values):
     """書き出すパスごとの action と、書き出す中身を返す。"""
     entries = []
     for path, content in generated_files(library, values).items():
         action, reason = file_action(root, path, content)
         entries.append({"path": path, "action": action, "reason": reason, "content": content})
+
     action, reason = symlink_action(root, "CLAUDE.md", EntryFile)
     entries.append({"path": "CLAUDE.md", "action": action, "reason": reason, "target": EntryFile})
     entries.append(settings_entry(root))
+
     cap_path = "harness/records/always-loaded-cap"
     content = f"{always_loaded_lines(root, entries)}\n".encode("utf-8")
     action, reason = file_action(root, cap_path, content)
     entries.append({"path": cap_path, "action": action, "reason": reason, "content": content})
+
     record_path = "harness/scaffold.json"
-    content = scaffold_record(root, entries, answers, values)
+    content = scaffold_record(root, entries, values)
     action, reason = file_action(root, record_path, content)
     entries.append({"path": record_path, "action": action, "reason": reason, "content": content})
+
     unsupported = [
         {"path": f"library/{stack}", "action": "unsupported-stack", "reason": f"harness-core の library に {stack} が無い"}
         for stack in values["stacks"]
@@ -325,25 +367,26 @@ def main(argv):
     """サブコマンドを実行し、終了コードを返す。"""
     args = parse_args(argv)
     if args.command == "check-library":
-        problems = library_problems(Path(args.library) if args.library else PluginRoot / "library")
+        problems = library_problems(args.library)
         for problem in problems:
             print(problem)
         return 1 if problems else 0
+
     try:
         answers = json.loads(Path(args.answers).read_text(encoding="utf-8"))
         detected = json.loads(Path(args.detect).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         print(f"answers / detect を読めない: {error}", file=sys.stderr)
         return 2
-    errors = answer_errors(answers)
-    errors += [f"unresolved: {kind}" for kind in unresolved_kinds(detected, answers)]
+
+    errors = answer_errors(answers) or [f"unresolved: {kind}" for kind in unresolved_kinds(detected, answers)]
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 2
-    library = Path(args.library) if args.library else PluginRoot / "library"
-    values = effective(detected, answers)
+
+    values = effective_values(detected, answers)
     root = Path(args.root)
-    entries = planned_entries(root, library, values, answers)
+    entries = planned_entries(root, args.library, values)
     if args.command == "apply":
         write_entries(root, entries)
     if args.command == "diff":

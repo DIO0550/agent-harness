@@ -28,11 +28,17 @@ UnscannedDirectories = {"node_modules", "target", ".git", "dist", "build"}
 
 
 def read_json(path):
-    """JSON のファイルを読む。読めなければ空の dict を返す。"""
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    """JSON のマニフェストを読む。
+
+    @returns 読んだ object。ファイルが無ければ空の dict、あるのに読めない・object でなければ None
+    """
+    if not path.is_file():
         return {}
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return manifest if isinstance(manifest, dict) else None
 
 
 def pnpm_workspace_globs(root):
@@ -65,19 +71,24 @@ def matching_manifests(root, globs, manifest_name):
 
 
 def read_toml(path):
-    """TOML のファイルを読む。読めなければ空の dict を返す。"""
+    """TOML のマニフェストを読む。
+
+    @returns 読んだ table。ファイルが無ければ空の dict、あるのに読めなければ None
+    """
+    if not path.is_file():
+        return {}
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
 
 
-def cargo_members(root, cargo_roots):
-    """Cargo.toml の `workspace.members` の glob に当たる Cargo.toml を返す。"""
+def cargo_members(cargo_manifests):
+    """読んだ Cargo.toml（{パス: 中身}）の `workspace.members` の glob に当たる Cargo.toml を返す。"""
     found = []
-    for cargo_root in cargo_roots:
-        globs = read_toml(cargo_root / "Cargo.toml").get("workspace", {}).get("members", [])
-        found.extend(matching_manifests(cargo_root, globs, "Cargo.toml"))
+    for path, manifest in cargo_manifests.items():
+        globs = manifest.get("workspace", {}).get("members", [])
+        found.extend(matching_manifests(path.parent, globs, "Cargo.toml"))
     return found
 
 
@@ -90,19 +101,24 @@ def all_manifests(root):
     return found
 
 
-def package_manager_candidates(root):
-    """パッケージマネージャの候補を返す。`packageManager` 欄があればその 1 つ、無ければ lockfile から見つかったもの。"""
-    declared = read_json(root / "package.json").get("packageManager")
+def package_manager_candidates(root, package):
+    """パッケージマネージャの候補を返す。`packageManager` 欄があればその 1 つ、無ければ lockfile から見つかったもの。
+
+    @param package ルートの package.json の中身
+    """
+    declared = package.get("packageManager")
     is_declared = isinstance(declared, str) and declared != ""
     if is_declared:
         return [declared.split("@", 1)[0]]
     return sorted({manager for name, manager in Lockfiles.items() if (root / name).is_file()})
 
 
-def script_commands(root, package_manager):
-    """package.json の検査のスクリプトを `<pm> run <名前>` で並べる（pm が決まらなければ npm）。"""
-    scripts = read_json(root / "package.json").get("scripts", {})
-    runner = package_manager or "npm"
+def script_commands(scripts, runner):
+    """package.json の検査のスクリプトを `<runner> run <名前>` で並べる。
+
+    @param scripts ルートの package.json の `scripts`
+    @param runner スクリプトを走らせるパッケージマネージャ
+    """
     return [f"{runner} run {name}" for name in CheckScripts if name in scripts]
 
 
@@ -130,11 +146,15 @@ def github_of(root):
     return matched.group(1) if matched else None
 
 
-def workspace_members(root):
-    """pnpm-workspace.yaml の `packages` と package.json の `workspaces` の glob に当たる package.json を返す。"""
-    declared = read_json(root / "package.json").get("workspaces", [])
+def workspace_members(root, package, workspace_globs):
+    """pnpm-workspace.yaml の `packages` と package.json の `workspaces` の glob に当たる package.json を返す。
+
+    @param package ルートの package.json の中身
+    @param workspace_globs pnpm-workspace.yaml の `packages` の glob
+    """
+    declared = package.get("workspaces", [])
     package_json_globs = declared if isinstance(declared, list) else []
-    return matching_manifests(root, pnpm_workspace_globs(root) + package_json_globs, "package.json")
+    return matching_manifests(root, workspace_globs + package_json_globs, "package.json")
 
 
 def cargo_roots_of(root, is_tauri):
@@ -146,13 +166,15 @@ def cargo_roots_of(root, is_tauri):
     return roots
 
 
-def javascript_stacks(root, members):
-    """ルートと workspace の package.json の依存から、JavaScript 側のスタックを返す。package.json が無ければ空。"""
+def javascript_stacks(root, packages):
+    """ルートと workspace の package.json の依存から、JavaScript 側のスタックを返す。ルートの package.json が無ければ空。
+
+    @param packages ルートと workspace の package.json の中身
+    """
     if not (root / "package.json").is_file():
         return set()
     dependencies = {}
-    for path in [root / "package.json", *members]:
-        manifest = read_json(path)
+    for manifest in packages:
         dependencies.update(manifest.get("dependencies", {}))
         dependencies.update(manifest.get("devDependencies", {}))
     is_typescript = (root / "tsconfig.json").is_file() or "typescript" in dependencies
@@ -167,48 +189,61 @@ def javascript_stacks(root, members):
     return stacks
 
 
-def nested_manifests(root, members, cargo_roots):
-    """スタックの判定に数えなかった package.json と Cargo.toml を、root からの相対パスで返す。"""
-    counted = {
-        root / "package.json",
-        *members,
-        *(cargo_root / "Cargo.toml" for cargo_root in cargo_roots),
-        *cargo_members(root, cargo_roots),
-    }
+def nested_manifests(root, counted):
+    """スタックの判定に数えなかった package.json と Cargo.toml を、root からの相対パスで返す。
+
+    @param counted スタックの判定に数えたマニフェストのパス
+    """
     return sorted(path.relative_to(root).as_posix() for path in all_manifests(root) if path not in counted)
+
+
+def unreadable_manifests(root, read_manifests):
+    """読もうとしたマニフェスト（{パス: 中身}）のうち、あるのに読めなかったものを ambiguous の項目で返す。"""
+    unreadable = sorted(path.relative_to(root).as_posix() for path, manifest in read_manifests.items() if manifest is None)
+    return [{"kind": "unreadable-manifest", "path": path} for path in unreadable]
 
 
 def detect(root):
     """root を調べた結果を、出力する JSON の形の dict で返す。"""
     is_tauri = (root / "src-tauri" / "tauri.conf.json").is_file()
-    members = workspace_members(root)
-    cargo_roots = cargo_roots_of(root, is_tauri)
-    stacks = javascript_stacks(root, members)
+    root_package_path = root / "package.json"
+    root_package = read_json(root_package_path)
+    package = root_package or {}
+    workspace_globs = pnpm_workspace_globs(root)
+    members = {path: read_json(path) for path in workspace_members(root, package, workspace_globs)}
+    cargo_paths = [cargo_root / "Cargo.toml" for cargo_root in cargo_roots_of(root, is_tauri)]
+    cargo_manifests = {path: read_toml(path) for path in cargo_paths}
+    read_manifests = {root_package_path: root_package, **members, **cargo_manifests}
+
+    stacks = javascript_stacks(root, [package, *(member or {} for member in members.values())])
     if is_tauri:
         stacks.add("tauri")
-    if cargo_roots:
+    if cargo_manifests:
         stacks.add("rust")
 
-    ambiguous = []
-    managers = package_manager_candidates(root)
+    ambiguous = unreadable_manifests(root, read_manifests)
+    managers = package_manager_candidates(root, package)
     package_manager = managers[0] if len(managers) == 1 else None
+    runner = package_manager or "npm"
     if len(managers) > 1:
         ambiguous.append({"kind": "package-manager", "candidates": managers})
-    unreadable_workspace = (root / "pnpm-workspace.yaml").is_file() and not pnpm_workspace_globs(root)
+    unreadable_workspace = (root / "pnpm-workspace.yaml").is_file() and not workspace_globs
     if unreadable_workspace:
         ambiguous.append({"kind": "pnpm-workspace", "candidates": ["pnpm-workspace.yaml"]})
-    scripts = read_json(root / "package.json").get("scripts", {})
+    scripts = package.get("scripts", {})
     has_only_watch_test = "test" in scripts and "test:run" not in scripts
     if has_only_watch_test:
-        ambiguous.append({"kind": "test-script", "candidates": [f"{package_manager or 'npm'} run test"]})
-    nested = nested_manifests(root, members, cargo_roots)
+        ambiguous.append({"kind": "test-script", "candidates": [f"{runner} run test"]})
+    readable_cargo_manifests = {path: manifest for path, manifest in cargo_manifests.items() if manifest is not None}
+    counted = {*read_manifests, *cargo_members(readable_cargo_manifests)}
+    nested = nested_manifests(root, counted)
     if nested:
         ambiguous.append({"kind": "nested-manifest", "candidates": nested})
 
     return {
         "stacks": sorted(stacks),
         "package_manager": package_manager,
-        "check_commands": script_commands(root, package_manager) + cargo_commands(root, cargo_roots),
+        "check_commands": script_commands(scripts, runner) + cargo_commands(root, [path.parent for path in cargo_paths]),
         "ambiguous": ambiguous,
         "github": github_of(root),
     }

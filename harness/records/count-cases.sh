@@ -48,13 +48,26 @@ write_lines() {
 }
 
 # 一時ツリーを作り直す。どのケースもここから始める（前のケースのファイルを残さない）。
+# 引数は `<名前>=<値>` の形で 4 つとも渡す。
 #
-# @param $1 AGENTS.md の行数（`-` なら置かない）
-# @param $2 rules/sample.md の行数
-# @param $3 harness/records/always-loaded-cap に書く値（`-` なら置かない）
-# @param $4 記録の本数（各記録は `tag-used` の指摘 1 件と `used-skill` の発火 1 回を持つ）
+# @param agents AGENTS.md の行数（`-` なら置かない）
+# @param rules rules/sample.md の行数
+# @param cap harness/records/always-loaded-cap に書く値（`-` なら置かない）
+# @param records 記録の本数（各記録は `tag-used` の指摘 1 件と `used-skill` の発火 1 回を持つ）
 build_tree() {
-  local agents="$1" rules="$2" cap="$3" records="$4" i
+  local agents rules cap records argument i
+  for argument in "$@"; do
+    case "$argument" in
+      agents=*) agents="${argument#agents=}" ;;
+      rules=*) rules="${argument#rules=}" ;;
+      cap=*) cap="${argument#cap=}" ;;
+      records=*) records="${argument#records=}" ;;
+      *)
+        printf 'build_tree: 知らない引数 %s\n' "$argument" >&2
+        return 1
+        ;;
+    esac
+  done
   rm -rf "${repo:?}"
   mkdir -p "$repo/rules" "$repo/harness/records"
   cp "$records_dir/count.sh" "$repo/harness/records/count.sh"
@@ -117,40 +130,43 @@ build_plugin
 
 printf '%s\n' "--ratchet の終了コード"
 
-build_tree 2 3 5 1
+build_tree agents=2 rules=3 cap=5 records=1
 report 0 "$(exit_code_of run_count --ratchet)" "実測が cap と同じなら --ratchet は exit 0（HARNESS_CORE_ROOT 無し）"
 
-build_tree - 3 3 1
+build_tree agents=- rules=3 cap=3 records=1
 report 0 "$(exit_code_of run_count --ratchet)" "AGENTS.md が無ければ rules/ だけを数え、それが cap と同じなら exit 0"
 
-build_tree 2 3 5 1
+build_tree agents=2 rules=3 cap=5 records=1
 table_output="$(run_count)"
 table_status=$?
 table_got="$table_status"
 printf '%s\n' "$table_output" | grep -q '^再発  すり抜け' || table_got="exit=${table_status}(表が無い)"
 report 0 "$table_got" "引数なしは HARNESS_CORE_ROOT 無しで表を出して exit 0"
 
-build_tree 2 3 4 1
+build_tree agents=2 rules=3 cap=4 records=1
 report 1 "$(exit_code_of run_count --ratchet)" "常時ロードが cap を超えていれば落ちる"
 
-build_tree 2 3 6 1
+build_tree agents=2 rules=3 cap=6 records=1
 report 1 "$(exit_code_of run_count --ratchet)" "常時ロードが cap を下回っていれば落ちる"
 
-build_tree 2 3 - 1
+build_tree agents=2 rules=3 cap=- records=1
 report 2 "$(exit_code_of run_count --ratchet)" "always-loaded-cap が無ければ exit 2"
 
-build_tree 2 3 4 0
+build_tree agents=2 rules=3 cap=4 records=0
 report 1 "$(exit_code_of run_count --ratchet)" "記録が 0 本でも cap を見る"
 
-build_tree 2 3 3 1
+build_tree agents=2 rules=3 cap=abc records=1
+report 2 "$(exit_code_of run_count --ratchet)" "always-loaded-cap が整数でなければ exit 2"
+
+build_tree agents=2 rules=3 cap=3 records=1
 report 1 "$(exit_code_of run_count --ratchet)" "AGENTS.md の行数も数える"
 
 printf '\n%s\n' "--ratchet の文言"
 
-build_tree 2 3 4 1
+build_tree agents=2 rules=3 cap=4 records=1
 report present "$(presence_of '削る' "$(run_count --ratchet 2>&1)")" "超過の文言は削る側を言う"
 
-build_tree 2 3 6 1
+build_tree agents=2 rules=3 cap=6 records=1
 under_output="$(run_count --ratchet 2>&1)"
 under_got="$(presence_of 'always-loaded-cap' "$under_output")"
 [ "$(presence_of '下げる' "$under_output")" = present ] || under_got=absent
@@ -158,24 +174,28 @@ report present "$under_got" "下回りの文言は cap を実測値へ下げる�
 
 printf '\n%s\n' "HARNESS_CORE_ROOT を読む --unused / --shrink"
 
-build_tree 2 3 5 1
+build_tree agents=2 rules=3 cap=5 records=1
 report 2 "$(exit_code_of run_count --unused)" "--unused は HARNESS_CORE_ROOT が無ければ落ちる"
 
-build_tree 2 3 5 1
+build_tree agents=2 rules=3 cap=5 records=1
 report 2 "$(exit_code_of run_count_with_root "" --shrink)" "--shrink は HARNESS_CORE_ROOT が空なら落ちる"
 
 # 語彙表にあって記録に無い `tag-unused` だけが出て、記録に出ている `tag-used` は出ない
-build_tree 2 3 5 1
+build_tree agents=2 rules=3 cap=5 records=1
 unused_output="$(run_count_with_root "$plugin" --unused 2>&1)"
 unused_got="$(presence_of 'tag-unused' "$unused_output")"
 [ "$(presence_of 'tag-used' "$unused_output")" = absent ] || unused_got="present(tag-used も出た)"
 report present "$unused_got" "語彙表にあって記録に無い分類を出す"
 
-build_tree 2 3 5 1
+# run_count_with_root は対象のツリーのルートで走らせるので、そこからの相対パスで渡す
+build_tree agents=2 rules=3 cap=5 records=1
+report 0 "$(exit_code_of run_count_with_root ../plugin --unused)" "HARNESS_CORE_ROOT が相対パスでも --unused は exit 0"
+
+build_tree agents=2 rules=3 cap=5 records=1
 report present "$(presence_of '/ 5 行' "$(run_count_with_root "$plugin" --shrink 2>&1)")" "--shrink は cap を分母に出す"
 
 # 退役候補の見出しより後に、発火 0 の装置だけが並ぶ
-build_tree 2 3 5 10
+build_tree agents=2 rules=3 cap=5 records=10
 candidates="$(run_count_with_root "$plugin" --shrink 2>&1 | sed -n '/退役候補/,$p' | sed '1d')"
 retire_got=absent
 idle_listed="$(presence_of 'idle-skill' "$candidates")$(presence_of 'idle-agent' "$candidates")"

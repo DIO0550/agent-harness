@@ -92,14 +92,17 @@ put() {
   printf '%s\n' "$2" >"$repo/$1"
 }
 
-# `common` だけのフィクスチャのライブラリを作る（rules は coding.md と naming.md、判例は README と 7 本）。
+# フィクスチャのライブラリを作る。`common`（rules は coding.md と naming.md、判例は README と 7 本）と、
+# 選んだときだけ使われる `fixture-stack`（rules は fixture-stack.md）を持つ。
 build_fixture_library() {
   local name
   rm -rf "${fixture_library:?}"
-  mkdir -p "$fixture_library/common/rules" "$fixture_library/common/case-law"
+  mkdir -p "$fixture_library/common/rules" "$fixture_library/common/case-law" "$fixture_library/fixture-stack/rules"
   printf '%s\n' '{"name":"common","rules":["coding.md","naming.md"]}' >"$fixture_library/common/stack.json"
   printf '%s\n' '# コーディング規約（フィクスチャ）' >"$fixture_library/common/rules/coding.md"
   printf '%s\n' '# 命名規約（フィクスチャ）' >"$fixture_library/common/rules/naming.md"
+  printf '%s\n' '{"name":"fixture-stack","rules":["fixture-stack.md"]}' >"$fixture_library/fixture-stack/stack.json"
+  printf '%s\n' '# スタックの規約（フィクスチャ）' >"$fixture_library/fixture-stack/rules/fixture-stack.md"
   for name in README architecture coding naming planning process testing ui; do
     printf '# 判例: %s（フィクスチャ）\n' "$name" >"$fixture_library/common/case-law/$name.md"
   done
@@ -139,7 +142,7 @@ plan_exit_code() {
 # check-library の出力に出た種別を `,` で繋いで書く。何も出なければ `none`。
 #
 # @param $1 ライブラリ
-library_problems() {
+problem_kinds_of() {
   local kinds
   kinds="$(python3 "$scaffold" check-library "$1" 2>/dev/null | cut -d: -f1 | sort -u | paste -sd, -)"
   printf '%s' "${kinds:-none}"
@@ -173,6 +176,61 @@ print(json.dumps(eval(sys.argv[2]), ensure_ascii=False, separators=(",", ":"), s
 ' "$repo/.claude/settings.json" "$1" 2>/dev/null || printf 'error(json)'
 }
 
+# apply の後の AGENTS.md の `@rules/` の行が、書き出した rules/*.md と一致すればその並びを JSON で書く。
+# 食い違えば両方を書き、AGENTS.md が無ければ `absent`。
+imported_rules() {
+  [ -f "$repo/AGENTS.md" ] || {
+    printf 'absent'
+    return 0
+  }
+  python3 -c '
+import json, os, re, sys
+agents, rules = sys.argv[1:3]
+imported = sorted(re.findall(r"^- @rules/(\S+\.md)", open(agents, encoding="utf-8").read(), re.M))
+written = sorted(name for name in os.listdir(rules) if name.endswith(".md")) if os.path.isdir(rules) else []
+dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+print(dump(imported) if imported == written else f"imported={dump(imported)} written={dump(written)}")
+' "$repo/AGENTS.md" "$repo/rules"
+}
+
+# always-loaded-cap が対象リポジトリの AGENTS.md + rules/*.md の行数と一致すれば `match`、食い違えば両方を書く。
+# always-loaded-cap が無ければ `absent`。
+cap_state() {
+  local loaded cap
+  [ -f "$repo/harness/records/always-loaded-cap" ] || {
+    printf 'absent'
+    return 0
+  }
+  loaded="$(cd "$repo" && cat AGENTS.md rules/*.md 2>/dev/null | wc -l | tr -d ' ')"
+  cap="$(tr -d '[:space:]' <"$repo/harness/records/always-loaded-cap")"
+  if [ "$cap" = "$loaded" ]; then
+    printf 'match'
+  else
+    printf 'cap=%s 実測=%s' "$cap" "$loaded"
+  fi
+}
+
+# 対象リポジトリのファイルの mode を 8 進で書く（無ければ `absent`）。
+#
+# @param $1 対象リポジトリからの相対パス
+file_mode_of() {
+  if [ -f "$repo/$1" ]; then
+    stat -c '%a' "$repo/$1"
+  else
+    printf 'absent'
+  fi
+}
+
+# answers を書いて plan の終了コードを書く。
+#
+# @param $1 answers の JSON
+# @param $2 detect の JSON（既定は `base_detect`）
+plan_exit_code_with_answers() {
+  printf '%s\n' "$1" >"$answers_json"
+  printf '%s\n' "${2:-$base_detect}" >"$detect_json"
+  plan_exit_code
+}
+
 # detect.py の出力をそのまま --detect に渡す（スキルが加工せずに渡す形）。
 detect_from_repo() {
   python3 "$detect" "$repo" >"$detect_json" 2>/dev/null
@@ -202,15 +260,54 @@ printf '%s\n' '{"name":"common","rules":["coding.md"]}' >"$duplicated_library/co
 printf '%s\n' '{"name":"ts","rules":["coding.md"]}' >"$duplicated_library/ts/stack.json"
 printf '%s\n' '# common' >"$duplicated_library/common/rules/coding.md"
 printf '%s\n' '# ts' >"$duplicated_library/ts/rules/coding.md"
-report_case duplicate-rule-file "$(library_problems "$duplicated_library")" \
+report_case duplicate-rule-file "$(problem_kinds_of "$duplicated_library")" \
   "2 つのスタックに同名の rules があれば duplicate-rule-file"
 
 mismatched_library="$work/mismatched-library"
 mkdir -p "$mismatched_library/common/rules"
 printf '%s\n' '{"name":"common","rules":["coding.md","naming.md"]}' >"$mismatched_library/common/stack.json"
 printf '%s\n' '# common' >"$mismatched_library/common/rules/coding.md"
-report_case rules-list-mismatch "$(library_problems "$mismatched_library")" \
+report_case rules-list-mismatch "$(problem_kinds_of "$mismatched_library")" \
   "stack.json の rules と実ファイルが食い違えば rules-list-mismatch"
+
+unreadable_library="$work/unreadable-library"
+mkdir -p "$unreadable_library/common/rules"
+printf '%s\n' '{"name":"common","rules":' >"$unreadable_library/common/stack.json"
+printf '%s\n' '# common' >"$unreadable_library/common/rules/coding.md"
+report_case unreadable-stack-json "$(problem_kinds_of "$unreadable_library")" \
+  "stack.json が読めなければ rules-list-mismatch ではなく unreadable-stack-json"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","package_manager":"npm"}')" \
+  "answers の package_manager は知らないキーとして exit 2"
+
+new_repo
+report_case 0 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","check_commands":["npm run lint"]}' \
+  '{"stacks":[],"package_manager":null,"check_commands":[],"ambiguous":[{"kind":"package-manager","candidates":["npm","yarn"]}],"github":null}')" \
+  "ambiguous package-manager は check_commands で解ける"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ"}' \
+  '{"stacks":[],"package_manager":null,"check_commands":[],"ambiguous":[{"kind":"test-script","candidates":["npm run test"]}],"github":null}')" \
+  "ambiguous test-script を answers が解いていなければ exit 2"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ"}' \
+  '{"stacks":[],"package_manager":null,"check_commands":[],"ambiguous":[{"kind":"nested-manifest","candidates":["tools/x/package.json"]}],"github":null}')" \
+  "ambiguous nested-manifest を answers が解いていなければ exit 2"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '["テスト用のリポジトリ"]')" "answers が object でなければ exit 2"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","check_commands":"npm run lint"}')" \
+  "check_commands が文字列のリストでなければ exit 2"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"1 行目\n2 行目"}')" "summary が改行を含めば exit 2"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"   "}')" "summary が空白だけなら exit 2"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","colour":"red"}' >"$answers_json"
@@ -258,6 +355,11 @@ report_case conflict "$(planned action CLAUDE.md reason=not-symlink AGENTS.md=cr
   "CLAUDE.md が通常ファイルなら conflict（not-symlink）で AGENTS.md は create"
 
 new_repo
+put README.md '# 対象リポジトリの README'
+ln -s README.md "$repo/CLAUDE.md"
+report_case conflict "$(planned action CLAUDE.md reason=differs)" "CLAUDE.md が AGENTS.md 以外を指す symlink なら conflict（differs）"
+
+new_repo
 run_scaffold apply >/dev/null
 report_case symlink:AGENTS.md "$(link_state_of CLAUDE.md)" "apply で書いた CLAUDE.md は AGENTS.md を指す symlink"
 
@@ -290,23 +392,27 @@ put .claude/settings.json '{"extraKnownMarketplaces":{"agent-harness":{"source":
 report_case conflict "$(planned action .claude/settings.json)" "extraKnownMarketplaces.agent-harness が別の source なら conflict"
 
 new_repo
+put .claude/settings.json '{"enabledPlugins":'
+report_case conflict "$(planned action .claude/settings.json reason=invalid-json)" "settings.json が壊れていれば conflict（invalid-json）"
+
+new_repo
 printf '%s\n' '{"stacks":["haskell"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 report_case unsupported-stack "$(planned unsupported haskell)" "library に無いスタックは unsupported-stack"
 
 new_repo
 run_scaffold apply >/dev/null
-imports_got=absent
-if [ -f "$repo/AGENTS.md" ]; then
-  imports_got="$(python3 -c '
-import json, os, re, sys
-agents, rules = sys.argv[1:3]
-imported = sorted(re.findall(r"^- @rules/(\S+\.md)", open(agents, encoding="utf-8").read(), re.M))
-written = sorted(name for name in os.listdir(rules) if name.endswith(".md")) if os.path.isdir(rules) else []
-dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-print(dump(imported) if imported == written else f"imported={dump(imported)} written={dump(written)}")
-' "$repo/AGENTS.md" "$repo/rules")"
-fi
-report_case '["coding.md","naming.md"]' "$imports_got" "AGENTS.md の @rules/ の行が書き出した rules/*.md と一致"
+report_case '["coding.md","naming.md"]' "$(imported_rules)" "AGENTS.md の @rules/ の行が書き出した rules/*.md と一致"
+
+new_repo
+printf '%s\n' '{"stacks":["fixture-stack"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply >/dev/null
+report_case '["coding.md","fixture-stack.md","naming.md"]' "$(imported_rules)" \
+  "ライブラリにあるスタックを選ぶと、その rules が書き出され AGENTS.md の @rules/ にも足される"
+
+new_repo
+printf '%s\n' '{"summary":"テスト用のリポジトリ","stacks":["fixture-stack"]}' >"$answers_json"
+run_scaffold apply >/dev/null
+report_case '["coding.md","fixture-stack.md","naming.md"]' "$(imported_rules)" "answers の stacks が detect の stacks を上書きする"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","check_commands":["true check-beta","true check-alpha"]}' >"$answers_json"
@@ -374,14 +480,34 @@ report_case match "$record_got" "scaffold.json に書いたファイルの sha25
 
 new_repo
 run_scaffold apply >/dev/null
-cap_got=absent
-if [ -f "$repo/harness/records/always-loaded-cap" ]; then
-  loaded="$(cd "$repo" && cat AGENTS.md rules/*.md 2>/dev/null | wc -l | tr -d ' ')"
-  cap="$(tr -d '[:space:]' <"$repo/harness/records/always-loaded-cap")"
-  cap_got="cap=${cap} 実測=${loaded}"
-  [ "$cap" = "$loaded" ] && cap_got=match
+report_case match "$(cap_state)" "always-loaded-cap は apply 後の AGENTS.md + rules/ の行数"
+
+new_repo
+run_scaffold apply >/dev/null
+report_case 755 "$(file_mode_of harness/githooks/pre-push)" "生成した harness/githooks/pre-push は実行できる（mode 755）"
+
+new_repo
+run_scaffold apply >/dev/null
+report_case 755 "$(file_mode_of harness/records/count.sh)" "生成した harness/records/count.sh は実行できる（mode 755）"
+
+new_repo
+put rules/coding.md '# 対象リポジトリが持っていた coding.md'
+run_scaffold apply >/dev/null
+recorded_conflict=absent
+if [ -f "$repo/harness/scaffold.json" ]; then
+  recorded_conflict="$(python3 -c '
+import json, sys
+files = json.load(open(sys.argv[1], encoding="utf-8")).get("files", {})
+print("present" if "rules/coding.md" in files else "absent")
+' "$repo/harness/scaffold.json" 2>/dev/null || printf 'error(json)')"
 fi
-report_case match "$cap_got" "always-loaded-cap は apply 後の AGENTS.md + rules/ の行数"
+report_case absent "$recorded_conflict" "conflict のパスは scaffold.json の files に入らない"
+
+new_repo
+put rules/coding.md $'# 対象リポジトリが持っていた coding.md\n\n生成するものより長い'
+put rules/local.md $'# 対象リポジトリだけの規約\n\n1\n2'
+run_scaffold apply >/dev/null
+report_case match "$(cap_state)" "always-loaded-cap は conflict で残る rules と既存の rules を含めて数える"
 
 new_repo
 put rules/coding.md '# 対象リポジトリが持っていた coding.md'

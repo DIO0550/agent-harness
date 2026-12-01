@@ -15,6 +15,10 @@ disable-model-invocation: true
 
 **既存のファイルは上書きしない。** 食い違うものは差分を見せ、人が選んだ手順だけを行う。
 
+各手順のコマンドは、対象リポジトリのルートで**それぞれ単独の Bash 呼び出しとして**走らせる。シェル変数は
+呼び出しをまたいで残らないので、手順の間で受け渡すファイル(`detect.json` / `answers.json`)は固定の
+作業ディレクトリ `.git/harness-init/` に置く(作業ツリーの外なので `git status` に出ない)。
+
 ---
 
 ## Step 0: 前提を確かめる
@@ -29,18 +33,20 @@ test -f "${CLAUDE_PLUGIN_ROOT}/scaffold/detect.py" && echo ok
 ## Step 1: 作業ツリーが clean か
 
 ```bash
+test "$(git rev-parse --show-toplevel)" = "$(pwd -P)" && test -d .git && echo root-ok
 git status --porcelain
 ```
 
-出力があれば止まり、commit か stash を人に頼む。書き出したものと元からあった変更が混ざると、
-人が差分を確かめられない。
+`root-ok` が出なければ止まる(リポジトリのルートにいない・`.git` がディレクトリでない worktree などで、
+作業ディレクトリ `.git/harness-init/` を置けない)。`git status` の出力があれば止まり、commit か stash を
+人に頼む。書き出したものと元からあった変更が混ざると、人が差分を確かめられない。
 
 ## Step 2: 調べる
 
 ```bash
-work="$(mktemp -d)"
-python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/detect.py" . >"$work/detect.json"; echo "exit=$?"
-cat "$work/detect.json"
+mkdir -p .git/harness-init
+python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/detect.py" . >.git/harness-init/detect.json; echo "exit=$?"
+cat .git/harness-init/detect.json
 ```
 
 - exit 3: Python 3.11 以上が要る(`tomllib`)。標準エラーの版を人に伝えて止まる
@@ -59,14 +65,16 @@ cat "$work/detect.json"
 
 | `ambiguous` の kind | 何が曖昧か | 答えのキー |
 | --- | --- | --- |
-| `package-manager` | `packageManager` 欄が無く、lockfile が 2 種類以上ある | `package_manager` |
+| `package-manager` | `packageManager` 欄が無く、lockfile が 2 種類以上ある(検査コマンドの `<pm> run` が決まらない) | `check_commands` |
 | `test-script` | `test:run` が無く `test` だけある(watch で止まらないか分からない) | `check_commands` |
 | `nested-manifest` | workspace に数えられない `package.json` / `Cargo.toml` がある | `check_commands` |
 | `pnpm-workspace` | `pnpm-workspace.yaml` の `packages` をブロック形式で読めない | `check_commands` |
+| `unreadable-manifest` | スタックの判定に読むマニフェスト(ルート・workspace の `package.json`、ルート・`src-tauri` の `Cargo.toml`)のうち `path` のものが、あるのに読めない | 無し。人が直してから Step 2 をやり直す |
 
-答えを `"$work/answers.json"` に書く。キーは `summary`(必須)・`stacks`・`package_manager`・
-`check_commands` だけ(どれも detect の値を上書きする)。知らないキー・解いていない `ambiguous` が
-あると、次の Step のスクリプトが exit 2 で理由を出す。
+答えを `.git/harness-init/answers.json` に書く。answers は object で、キーは `summary`(必須。空白だけでない
+1 行)・`stacks`(文字列のリスト)・`check_commands`(文字列のリスト)だけ(`stacks` と `check_commands` は
+detect の値を上書きする)。形の誤り・知らないキー・解いていない `ambiguous` があると、次の Step の
+スクリプトが exit 2 で理由を出す。
 
 ## Step 4: ブランチを切る
 
@@ -75,9 +83,11 @@ cat "$work/detect.json"
 ## Step 5: 書き出す前に見る
 
 ```bash
-scaffold=(python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py")
-"${scaffold[@]}" plan . --detect "$work/detect.json" --answers "$work/answers.json"
-"${scaffold[@]}" diff . --detect "$work/detect.json" --answers "$work/answers.json"
+python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" plan . --detect .git/harness-init/detect.json --answers .git/harness-init/answers.json
+```
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" diff . --detect .git/harness-init/detect.json --answers .git/harness-init/answers.json
 ```
 
 `plan` の `actions` を表にして見せる(path / action / reason)。
@@ -104,7 +114,7 @@ scaffold=(python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py")
 ## Step 6: 書き出す
 
 ```bash
-"${scaffold[@]}" apply . --detect "$work/detect.json" --answers "$work/answers.json"
+python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" apply . --detect .git/harness-init/detect.json --answers .git/harness-init/answers.json
 ```
 
 書くのは `create` と `merge` だけ。出力の `actions` は Step 8 で渡す一覧に使う。
@@ -138,7 +148,9 @@ echo hook-canary
 4. 人の作業
    - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
      ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する
-   - Step 3 で作ると答えたなら `flow:*` の 4 つのラベルを作る
+   - Step 3 で作ると答えたなら `flow:*` の 4 つのラベルを作る。宛先は Step 2 の `detect.json` の `github`
+     (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。
+     `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く
    - 新しいセッションを開き、`.claude/settings.json` でプラグインが有効になったかを `echo hook-canary` で確かめる
    - インストールの後処理(npm の `prepare` 等)があれば、そこから `bash harness/githooks/set-hooks-path.sh` を呼ぶ
    - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)

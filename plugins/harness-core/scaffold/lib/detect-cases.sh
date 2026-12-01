@@ -203,6 +203,41 @@ check '["cargo fmt --manifest-path src-tauri/Cargo.toml --check","cargo clippy -
   "tauri の rust は --manifest-path src-tauri/Cargo.toml"
 
 new_fixture
+put package.json '{"devDependencies":'
+check '[{"kind":"unreadable-manifest","path":"package.json"}]' ambiguous "壊れたルートの package.json は ambiguous unreadable-manifest（path 付き）"
+
+new_fixture
+put Cargo.toml '[workspace'
+check '[{"kind":"unreadable-manifest","path":"Cargo.toml"}]' ambiguous "壊れたルートの Cargo.toml は ambiguous unreadable-manifest（path 付き）"
+
+new_fixture
+put package.json '{"name":"root"}'
+put pnpm-workspace.yaml $'packages:\n  - \'packages/*\''
+put packages/app/package.json '{"dependencies":'
+check '[{"kind":"unreadable-manifest","path":"packages/app/package.json"}]' ambiguous \
+  "壊れた workspace の package.json は ambiguous unreadable-manifest（path 付き）"
+
+new_fixture
+put package.json '{"name":"root","workspaces":["packages/*"]}'
+put packages/app/package.json '{"dependencies":{"react":"19.0.0"}}'
+check '["javascript","react"]' stacks_if_unambiguous "package.json の workspaces に当たる package.json の依存を stacks へ足し、入れ子に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"@tauri-apps/api":"2.0.0"}}'
+check '["javascript","tauri"]' stacks "@tauri-apps/* の依存だけでも tauri"
+
+new_fixture
+put Cargo.toml $'[package]\nname = "a"'
+put target/package/x-0.1.0/Cargo.toml $'[package]\nname = "x"'
+check '[]' ambiguous "target の下の Cargo.toml は入れ子に数えない"
+
+new_fixture
+with_origin -
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put .git/vendored/package.json '{"name":"vendored"}'
+check '[]' ambiguous ".git の下の package.json は入れ子に数えない"
+
+new_fixture
 with_origin "git@github.com:o/r.git"
 check '"o/r"' github "origin の ssh 形から owner/repo"
 

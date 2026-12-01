@@ -31,7 +31,9 @@ git config --get core.hooksPath   # → harness/githooks
 | --- | --- | --- |
 | `set-hooks-path.sh` | 手で 1 度 | `core.hooksPath` をここへ向ける。git の無い環境・git リポジトリでない場所では黙って飛ばす |
 
-**検査できるのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** アプリケーションのソースが
+**構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
+（`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/issue-flow-kind-violations.py`）は
+判定表を通して振る舞いを見るだけで、構文・lint は見ていない。アプリケーションのソースが
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
 （`rules/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
 

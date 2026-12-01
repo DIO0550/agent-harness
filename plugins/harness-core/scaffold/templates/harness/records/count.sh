@@ -260,6 +260,8 @@ if [ "${1:-}" = "--shrink" ]; then
     | sort -k2 -rn
   # `investigator` / `investigation-reviewer` は `flow:investigation` でだけ起動し、その種類は PR を
   # 出さず記録が残らないので、ここに出続ける(発火 0 を退役の根拠にしない)。
+  # `harness-init` も、`disable-model-invocation` で人の `/harness-init` からしか起動せず Skill ツールを
+  # 通らない(発火ログに行が書かれない)ので、同じく出続ける。
   printf '%s\n' "   計測した記録で発火 0 の harness-core の装置 — 退役候補:"
   for device in "$HARNESS_CORE_ROOT"/skills/*/ "$HARNESS_CORE_ROOT"/agents/*.md; do
     name="$(basename "$device" .md)"
