@@ -1,0 +1,144 @@
+---
+name: harness-init
+description: "新しいリポジトリへハーネスを入れる。スタック・構成を調べ、コードから分からないことだけを人に聞いて、AGENTS.md(CLAUDE.md はその symlink)・rules/・harness/ の骨組み・git hooks・CI・プラグインの有効化設定を書き出し、一度走らせて確かめてから渡す。「ハーネスを入れて」「harness-init」「このリポジトリにハーネスを導入して」といった依頼で、人が /harness-init で起動する。既に入っているリポジトリの更新には使わない。"
+disable-model-invocation: true
+---
+
+# ハーネスを入れる
+
+対象リポジトリに `harness/flow/harness-init.md` があれば先に読み、そこが足す・置き換える手順に従う。食い違えば `harness/flow/` が勝つ(決まりと理由は `${CLAUDE_PLUGIN_ROOT}/README.md`)。
+
+決まった部分(検出・書き出し・食い違いの判定)は `${CLAUDE_PLUGIN_ROOT}/scaffold/` のスクリプトが持つ。
+**このスキルが持つのは、人に聞くこと・食い違いを人に渡すこと・一度走らせて確かめることだけ。**
+スクリプトの出力を手で書き換えない・書き出すファイルを手で作らない(書き出したものの sha256 を
+`harness/scaffold.json` に残し、後の更新がそれを読むため)。
+
+**既存のファイルは上書きしない。** 食い違うものは差分を見せ、人が選んだ手順だけを行う。
+
+---
+
+## Step 0: 前提を確かめる
+
+```bash
+test -f "${CLAUDE_PLUGIN_ROOT}/scaffold/detect.py" && echo ok
+```
+
+`ok` が出なければ止まる(`${CLAUDE_PLUGIN_ROOT}` が置き換わっていない・プラグインが古い)。
+空のまま先へ進むと、スクリプトのパスが `/scaffold/detect.py` になって別の失敗に見える。
+
+## Step 1: 作業ツリーが clean か
+
+```bash
+git status --porcelain
+```
+
+出力があれば止まり、commit か stash を人に頼む。書き出したものと元からあった変更が混ざると、
+人が差分を確かめられない。
+
+## Step 2: 調べる
+
+```bash
+work="$(mktemp -d)"
+python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/detect.py" . >"$work/detect.json"; echo "exit=$?"
+cat "$work/detect.json"
+```
+
+- exit 3: Python 3.11 以上が要る(`tomllib`)。標準エラーの版を人に伝えて止まる
+- exit 0: `stacks` / `package_manager` / `check_commands` / `ambiguous` / `github` を読む。
+  **`detect.json` は加工せずに Step 5 へ渡す**(上書きは answers で行う)
+
+## Step 3: 聞く(1 回にまとめる)
+
+コードから分からないことだけを、1 つのメッセージで聞く。
+
+1. **何を作るリポジトリか、1 行**(`summary`。必須)
+2. `ambiguous` の各項目(下の表の答えのキーで受ける)
+3. `check_commands` がこれでよいか(push 前に走らせる検査。足す・外すなら答えで置き換える)
+4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:refactor` / `flow:investigation`)を
+   作るか(作るのは Step 8 で人が行う)
+
+| `ambiguous` の kind | 何が曖昧か | 答えのキー |
+| --- | --- | --- |
+| `package-manager` | `packageManager` 欄が無く、lockfile が 2 種類以上ある | `package_manager` |
+| `test-script` | `test:run` が無く `test` だけある(watch で止まらないか分からない) | `check_commands` |
+| `nested-manifest` | workspace に数えられない `package.json` / `Cargo.toml` がある | `check_commands` |
+| `pnpm-workspace` | `pnpm-workspace.yaml` の `packages` をブロック形式で読めない | `check_commands` |
+
+答えを `"$work/answers.json"` に書く。キーは `summary`(必須)・`stacks`・`package_manager`・
+`check_commands` だけ(どれも detect の値を上書きする)。知らないキー・解いていない `ambiguous` が
+あると、次の Step のスクリプトが exit 2 で理由を出す。
+
+## Step 4: ブランチを切る
+
+保護ブランチ(`main` など)の上なら `harness-init` 用のブランチを切る。
+
+## Step 5: 書き出す前に見る
+
+```bash
+scaffold=(python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py")
+"${scaffold[@]}" plan . --detect "$work/detect.json" --answers "$work/answers.json"
+"${scaffold[@]}" diff . --detect "$work/detect.json" --answers "$work/answers.json"
+```
+
+`plan` の `actions` を表にして見せる(path / action / reason)。
+
+| action | 意味 |
+| --- | --- |
+| `create` | 無いので書き出す |
+| `same` | 既に同じ中身がある。何もしない |
+| `merge` | `.claude/settings.json` に元のキーを残してプラグインの 2 つのキーを足す |
+| `conflict` | 既に違う中身がある。**書き出さない** |
+| `unsupported-stack` | そのスタックの規範がまだライブラリに無い。共通の規範だけを置く |
+
+`conflict` があれば `diff` の出力を貼り、パスごとに人に選んでもらう。エージェントが行うのは人が選んだ
+手順だけ。終わったら `plan` を取り直し、`conflict` が残っていない(または残すと人が決めた)ことを
+確かめてから Step 6 へ進む。
+
+| conflict のパス | 選んでもらうこと |
+| --- | --- |
+| `AGENTS.md` | 生成した中身の `@rules/` の行と節を既存の `AGENTS.md` へ手で足す(**足さないと `rules/` がロードされない**) |
+| `CLAUDE.md`(reason `not-symlink`) | 中身を `AGENTS.md` へ移してから、`CLAUDE.md` を `AGENTS.md` への symlink に置き換える |
+| `.claude/settings.json` | 該当キー(`enabledPlugins` / `extraKnownMarketplaces.agent-harness`)を人が直す |
+| `rules/` ほか | 既存を残すか、生成したもので置き換えるか |
+
+## Step 6: 書き出す
+
+```bash
+"${scaffold[@]}" apply . --detect "$work/detect.json" --answers "$work/answers.json"
+```
+
+書くのは `create` と `merge` だけ。出力の `actions` は Step 8 で渡す一覧に使う。
+
+## Step 7: 一度走らせる
+
+次をすべて走らせ、終了コードと出力の末尾を控える。1 つでも 0 以外なら、直すか人に渡すかを決めるまで
+Step 8 へ進まない。
+
+```bash
+bash harness/githooks/set-hooks-path.sh
+bash harness/githooks/pre-push
+bash harness/records/count.sh
+bash harness/records/count.sh --ratchet
+bash harness/records/count-cases.sh
+command -v jq >/dev/null && bash .github/scripts/check-pr-closing-issue-cases.sh
+echo hook-canary
+```
+
+- `pre-push` の「<コマンド> が無いため飛ばします」は、その検査が走らなかったことを示す。渡すときに書く
+- `echo hook-canary` は、プラグインのフックが発火するセッションなら拒否される。拒否されなければ、
+  プラグインがまだ効いていない(Step 8 の「新しいセッション」)
+
+## Step 8: 渡す
+
+次を 1 つのメッセージで渡す。commit と PR は `commit` / `pull-request` スキルで行う(人が頼んだとき)。
+
+1. `apply` の `actions` を action ごとにまとめた一覧(`create` / `merge` / `same` / `conflict`)
+2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)
+3. Step 7 の各コマンドの終了コードと、飛ばした検査
+4. 人の作業
+   - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
+     ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する
+   - Step 3 で作ると答えたなら `flow:*` の 4 つのラベルを作る
+   - 新しいセッションを開き、`.claude/settings.json` でプラグインが有効になったかを `echo hook-canary` で確かめる
+   - インストールの後処理(npm の `prepare` 等)があれば、そこから `bash harness/githooks/set-hooks-path.sh` を呼ぶ
+   - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)

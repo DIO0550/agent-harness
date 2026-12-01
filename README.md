@@ -5,9 +5,9 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 [design-composer](https://github.com/DIO0550/design-composer) で育てたハーネスから、
 **言語・スタックに依らない仕組みだけ**を取り出したもの。
 
-**このリポジトリ自身は `AGENTS.md` / `CLAUDE.md` を持たない。** 他のリポジトリと合わせて
-使う前提で、常時ロードの入口は**取り込む側**が持つ。ここが配るのは `rules/` 以下の規範と、
-進め方（スキル・エージェント・フック）を入れた `harness-core` プラグインだけ。
+ここが配るのは、進め方（スキル・エージェント・フック）と、新しいリポジトリへ規範・判例・検査の
+骨組みを書き出す `harness-init` を入れた `harness-core` プラグイン。このリポジトリ自身の
+`AGENTS.md`（`CLAUDE.md` はその symlink）も、`harness-init` の書き出しを自分自身に当てて作った。
 
 ## 使い方
 
@@ -39,25 +39,19 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 中身・スキルとエージェントの起動のしかた・取り込む側に要るものは
 [`plugins/harness-core/README.md`](plugins/harness-core/README.md)。
 
-### 規範（`rules/`）
+### 新しいリポジトリへ入れる（`harness-init`）
 
-このリポジトリをクローンし、取り込む側の `AGENTS.md` / `CLAUDE.md` から `rules/` を
-`@` import する。
+プラグインを有効にしたセッションで `/harness-init` を実行する。スタック・パッケージマネージャ・検査
+コマンドを調べ（`plugins/harness-core/scaffold/detect.py`）、コードから分からないこと（何を作るかの 1 行・
+曖昧な点）だけを聞いて、次を書き出す（`plugins/harness-core/scaffold/scaffold.py`）。既存のファイルは
+上書きせず、食い違うものは差分を見せて人に選んでもらう。
 
-```markdown
-## 規約一覧(常時ロード)
+- `AGENTS.md`（`CLAUDE.md` はその symlink）— 規約一覧の `@rules/` の import と、検査コマンド
+- `rules/`（共通 + スタック別）・`harness/case-law/`・`harness/records/`（`count.sh` と `always-loaded-cap`）
+- `harness/githooks/pre-push`・`.github/`（CI・Issue テンプレート）・`.claude/settings.json`（プラグインの有効化）
 
-- @agent-harness/rules/process.md — 規範と判例の分け方・実装の進め方・タスクの分割・Issue の閉じ方・規約の更新
-- @agent-harness/rules/coding.md — イミュータブル・関数のシグネチャ・コメント(doc と Why / Why not)・規約の適用範囲
-- @agent-harness/rules/naming.md — 命名(名前と実体の一致・汎用語の禁止・ファイル名)
-- @agent-harness/rules/testing.md — テスト配置・テストの書き方(ネスト禁止)
-```
-
-`@` import のパスは、クローンした場所に合わせて読み替える（上の例は取り込む側の
-リポジトリ直下へ `agent-harness/` として置いた場合）。
-
-`harness/` `.github/` の中身は**このリポジトリのルート基準の相対パス**で互いを
-参照している。クローンした位置をルートとして扱うこと。
+書き出したあと、配線・push 前検査・常時ロードの上限を一度走らせて確かめてから渡す。手順は
+[`plugins/harness-core/skills/harness-init/SKILL.md`](plugins/harness-core/skills/harness-init/SKILL.md)。
 
 agent-harness 自身の開発セッションでは、`.claude/settings.json` がこのリポジトリ（`./`）を
 マーケットプレイスとして登録し、`harness-core` を有効にする。取り込む側と同じくプラグインから効く。
@@ -72,14 +66,15 @@ echo hook-canary                          # フックが発火する環境かを
 
 | 置き場所 | 中身 |
 | --- | --- |
-| [`rules/`](rules/) | 規範。取り込む側が常時ロードする（合計 900 行が上限） |
+| [`rules/`](rules/) | 規範。`AGENTS.md` から常時ロードする（上限は `harness/records/always-loaded-cap`。`count.sh --ratchet` が突き合わせる） |
 | [`harness/case-law/`](harness/case-law/) | 判例。常時ロードしない。迷ったとき・指摘を受けたときだけ読む |
 | [`harness/records/`](harness/records/) | マージ後の評価記録。`count.sh` が分類ごとの再発数を数える |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | マーケットプレイスの定義（`harness-core` を載せる） |
-| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `claim-verification` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
+| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `claim-verification` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
 | [`plugins/harness-core/agents/`](plugins/harness-core/agents/) | 計画・実装・調査の担い手（`planner` / `implementer` / `investigator`）と検証の観点（`plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter`） |
 | [`plugins/harness-core/hooks/`](plugins/harness-core/hooks/) | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` |
+| [`plugins/harness-core/scaffold/`](plugins/harness-core/scaffold/) / [`library/`](plugins/harness-core/library/) | `harness-init` の検出・書き出しとテンプレート / スタック別の規範（共通は `library/common/`） |
 | [`.github/`](.github/) | 無条件に効く検査（層 1）と、Epic・実装・バグ・調査の Issue テンプレート |
 
 ## 仕組み
@@ -104,8 +99,12 @@ echo hook-canary                          # フックが発火する環境かを
 
 ```bash
 bash harness/records/count.sh             # 分類ごとの再発数を数える
-bash harness/records/count.sh --shrink    # 縮める候補を出す（harness-growth の Step 3）
-wc -l rules/*.md                          # 常時ロードの行数（上限 900）
+bash harness/records/count.sh --ratchet   # 常時ロード（AGENTS.md + rules/）の行数と上限を突き合わせる
+HARNESS_CORE_ROOT=plugins/harness-core bash harness/records/count.sh --shrink   # 縮める候補を出す（harness-growth の Step 3）
+bash harness/records/count-cases.sh       # 記録の集計の判定表
+bash plugins/harness-core/scaffold/lib/detect-cases.sh    # harness-init の検出の判定表
+bash plugins/harness-core/scaffold/lib/scaffold-cases.sh  # harness-init の書き出しの判定表
+bash plugins/harness-core/scaffold/lib/drift-cases.sh     # harness-init の写しと原本の照合の判定表
 bash plugins/harness-core/hooks/lib/canary-cases.sh    # カナリアの判定表
 bash plugins/harness-core/hooks/lib/run-without-install-cases.sh   # 取ってきて即実行するコマンドの判定表
 bash plugins/harness-core/hooks/lib/verification-agent-cases.sh    # 実行中フラグの判定表

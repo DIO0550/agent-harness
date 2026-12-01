@@ -2,15 +2,14 @@
 
 `rules/` から切り出した**実例**の置き場。規範と判例の分け方は `rules/process.md`「規範と判例を分ける」。
 
-**いまここにある実例は、すべて移植元（design-composer）で起きたもの。** このリポジトリで
-起きた実例はまだ 1 件も無い。`TypographyToken` `denyingIpc` のような、このリポジトリに
-存在しないシンボル名が出てくるのはそのため。読むときは形だけを取る。
+**はじめに置いてある実例は、harness-core プラグインが名指す節を別のリポジトリの判例から写したもの。**
+このリポジトリに存在しないシンボル名が出てくるのはそのため。読むときは形だけを取る。
+このリポジトリの判例は、このリポジトリの記録から `harness-growth` が育てる。
 
 ## なぜ分けるか
 
 **判例は毎回増え、規範は増えない。** 同じファイルに置くと総量が単調増加し、常時ロードされる
-`rules/` が膨らみ続ける。移植元では、分ける直前の `rules/` が 1,065 行あり、うち NG/OK 表・
-実シンボルの名指し・PR 番号への言及が 4 割近くを占めていた。
+`rules/` が膨らみ続ける。
 
 もう 1 つの理由は**リポジトリ特化**。上のようなそのリポジトリにしか無い名前が規約本文に
 混ざると、規約が「別のリポジトリへ持っていけないもの」になる(判断軸は `rules/process.md`)。
@@ -26,7 +25,7 @@
 
 ## 誰が書くか
 
-**判断を書くのは `harness-growth` だけ**（`plugins/harness-core/skills/harness-growth/`）。判断は、起きたこと・
+**判断を書くのは harness-core プラグインの `harness-growth` だけ**。判断は、起きたこと・
 NG / OK の形・判定の分かれ目・機械化できるかの結論を指す。記録から判例へ昇格させるのは
 介入の一形態なので、`harness-record` は触らない（規範も変えないので、下の写し・参照の直しも起きない）。
 
@@ -42,8 +41,7 @@ NG / OK の形・判定の分かれ目・機械化できるかの結論を指す
 
 判例ファイルと記録（`harness/case-law/` の各判例と `harness/records/`）の外にある文書の、既存の文・
 節名・語の意味を変える／消す回は、判例に残るその写し・参照を**同じ PR で**直す。規範の役を持つこの
-README 自身も対象に含める。移植元（design-composer #938）で規範を変えた際、判例が追いつかないまま
-マージされ、#952 まで食い違いが残った。
+README 自身も対象に含める。同じ PR で直さないと、判例が追いつかないままマージされて食い違いが残る。
 
 1. **探す。** 変える前の文から 10 字ほどの句を取り、`grep -rn '<句>' harness/case-law/` で引く。
    判例は全角括弧で写し、途中で折り返すので、括弧・`**`・行末をまたがない位置で切る。節名を
@@ -59,18 +57,16 @@ README 自身も対象に含める。移植元（design-composer #938）で規�
 
 規範から判例へ移した文（`harness-growth`「Step 3: 棚卸し」）は写しではない（移した先が原本）。
 
-フックにしないのは、規範から判例へ移した文と意味を変えた文が字面では区別できないから。移植元で、
-判例ができて以降 `rules/` を触ったマージ 29 本で再生すると（変えた規範の文と判例の行の 20 字以上の
-一致で数えた）12 本で当たり、追随が要ったのは 1 本だけだった。
+フックにしないのは、規範から判例へ移した文と意味を変えた文が字面では区別できないから。
 
 ## ファイルの対応
 
 | 判例 | 対応する規範 |
 | --- | --- |
-| [architecture.md](architecture.md) | **まだ無い**（移植元の `rules/architecture.md` はフォルダ構成そのものを規定していて持ってこられなかった。このリポジトリの構成が決まったら立てる） |
-| [coding.md](coding.md) | `rules/coding.md`（TypeScript 固有の節は規範側に無い。判例の側には残っている） |
+| [architecture.md](architecture.md) | `rules/` のスタック別のファイルのうち構成を規定するもの（無ければ、このリポジトリの構成が決まったら立てる） |
+| [coding.md](coding.md) | `rules/coding.md` と、`rules/` のスタック別のファイル |
 | [naming.md](naming.md) | `rules/naming.md` |
 | [testing.md](testing.md) | `rules/testing.md` |
-| [ui.md](ui.md) | **まだ無い**（移植元の `rules/ui-verification.md` は Storybook / Playwright 前提。UI を持つまで規範側は立てない） |
-| [planning.md](planning.md) | `implementation-flow` フェーズ 3〜4（規範は `plugins/harness-core/agents/plan-reviewer.md`） |
-| [process.md](process.md) | `rules/process.md` と `plugins/harness-core/skills/` 各スキル（サブエージェント・フック環境・規約の書き換え） |
+| [ui.md](ui.md) | UI の表示確認の規範（UI を持つまで規範側は立てない） |
+| [planning.md](planning.md) | `implementation-flow` フェーズ 3〜4（規範は harness-core プラグインの `plan-reviewer`） |
+| [process.md](process.md) | `rules/process.md` と harness-core プラグインの各スキル（サブエージェント・フック環境・規約の書き換え） |

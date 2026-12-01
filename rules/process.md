@@ -17,32 +17,30 @@
 
 ## 常時ロードには上限がある
 
-**`rules/` の合計を 900 行以内に保つ。** これを超えたら、足す前に同量を削る
+**`AGENTS.md` + `rules/` の合計は `harness/records/always-loaded-cap` を超えない。** 足すなら同量を削る
 (削り先が出せないなら、その追加は `rules/` ではなく判例・観点・フックのどれかに置く)。
+上限は縮めたときに下げるだけで上げない。
 
-- 数え方: `wc -l rules/*.md`
-- 取り込む側が自分の入口ファイル(`AGENTS.md` 等)へ書いた分は、その側で別に数える。
-  ここが見るのは `rules/` だけ
+- 数え方: `bash harness/records/count.sh --ratchet`(pre-push と CI が実行し、実測と上限がずれていれば落ちる)
 - 閾値に達してから棚卸しするのではなく、**追加のたびに払う**。閾値方式は「超えるまで増え続ける」
   ことを許すので、超えた時点で必ず大きな棚卸しが要る
 - 上限そのものの見直しは `harness-growth` の Step 3
 
 ## 実装の進め方
 
-実装は `implementation-flow` スキルの手順で進める(`plugins/harness-core/skills/implementation-flow/`)。
+実装は harness-core プラグインの `implementation-flow` スキルの手順で進める。
 ゴールの確定 → タスクの分割 → 計画 → **計画の検証(`plan-reviewer`)** → 実装 →
 **実装の検証(`implementation-reviewer`)** → PR → マージ後の追記、までが1セット。
 
-検証の観点は `plugins/harness-core/agents/` のサブエージェントが持つ。ここにも他の `rules/` にも置かないのは、
+検証の観点は harness-core プラグインのサブエージェントが持つ。ここにも他の `rules/` にも置かないのは、
 **検証のときにしか要らないものを常時ロードへ入れないため**。
 
 **計画・却下した案・その理由は、すべて Issue に追記する。** Issue は判断の履歴で、PR 本文に
 書いても Issue からは省かない。採用した案だけを残すと、後で同じ案が再浮上した
 ときに前回やめた理由が失われる。
 
-マージ後は `harness-record` スキルでその回の評価を記録する
-(`plugins/harness-core/skills/harness-record/`)。記録を数えて規約やフックへ手を入れるのは
-`harness-growth` スキル(`plugins/harness-core/skills/harness-growth/`)で、別の機会に行う。
+マージ後は harness-core プラグインの `harness-record` スキルでその回の評価を記録する。
+記録を数えて規約やフックへ手を入れるのは `harness-growth` スキルで、別の機会に行う。
 
 ## タスクの分割
 
@@ -86,7 +84,7 @@
 スキルが記録を1ファイル追加する)。数えるのは `harness/records/count.sh`。
 **通算ではなく「最後の介入以降の再発数」で見る**(通算は単調増加するので、介入が効いたかを
 表さない)。同じ層で再発したら層を1つ上げる。手順は
-`plugins/harness-core/skills/harness-growth/SKILL.md`「Step 1」「Step 2」。
+harness-core プラグインの `harness-growth` スキル「Step 1」「Step 2」。
 
 **規約に足すときは、同じファイルが既に持っている記述・例と突き合わせる**
 (`分類: rules-consistency`。判定文が規約自身の例で逆の答えを出した / 前の節と矛盾した /

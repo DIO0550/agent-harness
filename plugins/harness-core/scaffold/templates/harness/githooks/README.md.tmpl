@@ -1,0 +1,57 @@
+# harness/githooks — 実行環境に依存しない push 前検査
+
+git ネイティブのフック置き場。`core.hooksPath` をここへ向けると、CLI・IDE・素の git の
+どれから push しても同じ検査が走る。
+
+## 配線
+
+```bash
+bash harness/githooks/set-hooks-path.sh
+
+# 配線されているかの確認
+git config --get core.hooksPath   # → harness/githooks
+```
+
+インストールの後処理（npm / pnpm の `prepare` など）があれば、そこから `set-hooks-path.sh` を呼んで
+自動で配線する。無ければクローンのあと手で 1 度実行する。
+
+**手で実行する形は穴になる。** リモート実行環境（Claude Code on the web など）は毎回クローンから
+やり直すので、実行し忘れると Claude Code のフックが読まれない環境と重なって **層 2 と層 3 が同時に
+抜け、CI だけが残る。**
+
+## 何が走るか
+
+| フック | 検査 |
+| --- | --- |
+| `pre-push` | シェルスクリプトの構文（`bash -n`）/ 常時ロードの行数の上限（`harness/records/count.sh --ratchet`）/ 記録の集計の判定表（`harness/records/count-cases.sh`）/ 閉じる Issue の検査の判定表（`.github/scripts/check-pr-closing-issue-cases.sh`。jq が要る）/ このリポジトリのスタックの検査（下） |
+
+スタックの検査（harness-init が書き出したときのもの。足すときは `pre-push` の末尾へ `run_check '<コマンド>'` を足す）:
+
+```bash
+{{check_commands}}
+```
+
+ツールが無い環境では、それを使う検査だけを「<コマンド> が無いため飛ばします」と出して通す。
+検査できないことを理由に push を止めても検査の質は上がらないため。
+
+| スクリプト | 呼ばれ方 | 内容 |
+| --- | --- | --- |
+| `set-hooks-path.sh` | インストールの後処理か、手で 1 度 | `core.hooksPath` をここへ向ける。git の無い環境・git リポジトリでない場所では黙って飛ばす |
+
+## なぜ git 側にも置くのか
+
+**Claude Code のフックは発火しない実行環境がある。** しかも**フェイルオープンかつサイレント**なので、
+通ったのか検査されなかったのかが区別できない。
+
+| # | 層 | 効く範囲 | タイミング |
+| --- | --- | --- | --- |
+| 1 | CI（`.github/workflows/`） | 無条件 | push の後 |
+| 2 | git hooks（ここ） | クライアント非依存 | push の前 |
+| 3 | Claude Code hooks（harness-core プラグイン） | 配線が読まれたセッションのみ | 編集・コマンドの直前 |
+| 4 | skill / rules | お願いベース | 読まれたとき |
+
+## 動作確認
+
+```bash
+bash harness/githooks/pre-push
+```

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#
+# push 前の検査（git ネイティブのフック）。Claude Code の配線に依存しない最終網。
+#
+# 配線: bash harness/githooks/set-hooks-path.sh（git config core.hooksPath harness/githooks）
+#
+# ツールが無い環境では、そのツールを使う検査だけを飛ばして通す
+# （検査できないことを理由に止めても検査の質は上がらないため）。
+set -e
+
+cd "$(git rev-parse --show-toplevel)"
+
+# 検査コマンドを 1 つ走らせる。先頭の語のコマンドが無ければ、そう出して飛ばす。
+#
+# @param $1 検査コマンド
+run_check() {
+  local tool="${1%% *}"
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "pre-push: $tool が無いため飛ばします"
+    return 0
+  fi
+  echo "pre-push: $1"
+  bash -c "$1"
+}
+
+# 1 つずつ独立に実行する。&& で連ねると途中の出力が流れて末尾しか見えない。
+
+echo "pre-push: シェルスクリプトの構文"
+while IFS= read -r script; do
+  bash -n "$script"
+done < <(git ls-files '*.sh' 'harness/githooks/pre-push')
+
+echo "pre-push: 常時ロードの行数の上限"
+bash harness/records/count.sh --ratchet
+
+echo "pre-push: 記録の集計の判定表"
+bash harness/records/count-cases.sh
+
+if command -v jq >/dev/null 2>&1; then
+  echo "pre-push: 閉じる Issue の検査の判定表"
+  bash .github/scripts/check-pr-closing-issue-cases.sh
+else
+  echo "pre-push: jq が無いため閉じる Issue の検査の判定表は飛ばします"
+fi
+
+# このリポジトリのスタックの検査（harness-init が検出し、人が確かめたもの）
+{{check_commands}}

@@ -21,7 +21,7 @@ description: "harness/records/ に溜まった記録を harness-counter サブ�
 
 ```bash
 bash harness/records/count.sh            # 分類ごとの再発数（増やす側の入力）
-bash harness/records/count.sh --shrink   # 縮める側の入力（Step 3。--unused を含む）
+HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}" bash harness/records/count.sh --shrink   # 縮める側の入力（Step 3。--unused を含む）
 ```
 
 **2 つとも必ず走らせる。** 縮める側を数字で出していなかった間、`rules/` が正味マイナスになったコミットは全履歴で 0 件だった。**数字が出ない条件は満たされていても発火しない。**
@@ -92,10 +92,10 @@ bash harness/records/count.sh --shrink   # 縮める側の入力（Step 3。--un
 
 ### 2a-2. 常時ロードの予算
 
-**`rules/` の合計は 900 行以内**(`rules/process.md`「常時ロードには上限がある」)。
+**常時ロード(`AGENTS.md` + `rules/`)の上限は `harness/records/always-loaded-cap`**(`rules/process.md`「常時ロードには上限がある」)。
 
 ```bash
-wc -l rules/*.md | tail -1
+bash harness/records/count.sh --ratchet
 ```
 
 超えるなら、**足す前に同量の削り先を出す**。出せないなら、その追加は `rules/` ではなく判例(`harness/case-law/`)・観点・フックのどれかに置く。
@@ -146,7 +146,7 @@ wc -l rules/*.md | tail -1
 | — | 2b / 2c / `なし` 10 件に該当がある | Step 2 の該当規則を実行する |
 | 1 | 「以降」10 本以上で「再発」0 の分類 | **その対策より下の層に残る同内容の記述を削る**(効いている証拠が出たので二重に持つ理由が無い)。層=rules は下の層が無いので、実例・経緯を判例へ落とせるかを見る |
 | 2 | 未使用の分類 | その分類が対応する `rules/` の節を**縮める候補**にする(下記) |
-| 3 | `rules/` が 900 行超 | 判例へ落とせる記述(実例・固有名・PR 番号)を `harness/case-law/` へ移す。移すものが無ければ、フック / CI で強制済みの節を参照 1 行へ縮める |
+| 3 | `--ratchet` が超過 | 判例へ落とせる記述(実例・固有名・PR 番号)を `harness/case-law/` へ移す。移すものが無ければ、フック / CI で強制済みの節を参照 1 行へ縮める |
 | 3 | このファイル(`SKILL.md`)が 200 行超 | 判例(件数・経緯)を `harness/case-law/` への参照 1 行に置き換える。移すものが無ければ、この文書自身の重複・wrap を削る |
 | 4 | 発火の計測 10 本以上で発火 0 の装置(スキル・エージェント。Skill ツールを通らない起動のスキルは数えられない → `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「カバー範囲と残る穴」) | **退役候補**。装置ごと消すか、呼ばれ損ね(description のトリガー文言が悪い)を直すかを選び、理由を書く。発火 0 は「不要」と「呼ばれ損ね」の 2 通りで、どちらかは中身を読んで判断する |
 
@@ -175,7 +175,7 @@ Step 2・3 の改善を 1 本の PR にする。
 - **縮めただけの回も PR を出す。** 増やす側に該当が無くても、Step 3 に該当があればそれがその回の成果になる(削った節と、削ってよいと判断した根拠を書く)
 - **改善が無い回は PR を出さない。** 出すものが無いのは正常な結果
 - フックを足した回は配線が揃っていることを確かめる(片方だけだと動かない / 誰も知らない)
-- `rules/` を触った回は `wc -l rules/*.md` の合計を PR 本文に書く
+- `rules/` を触った回は `--ratchet` の出力を PR 本文に書く
 - 記録ファイルに触るのは `対策済` の行の追加と、2c / 逃し弁での語彙表の更新だけ。**新しい記録は作らない**(→ `harness-record`)
 
 ---

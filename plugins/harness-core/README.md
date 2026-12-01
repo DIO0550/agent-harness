@@ -7,9 +7,10 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 
 | 置き場所 | 中身 | 起動のしかた |
 | --- | --- | --- |
-| `skills/` | `implementation-flow` / `harness-record` / `harness-growth` / `claim-verification` / `commit` / `pull-request` | 素の名前でも `harness-core:<名前>` でも起動できる |
+| `skills/` | `implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `claim-verification` / `commit` / `pull-request` | 素の名前でも `harness-core:<名前>` でも起動できる |
 | `agents/` | `planner` / `implementer` / `investigator` / `plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter` | `harness-core:<名前>` でしか起動できない |
 | `hooks/` | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` | プラグインを有効にしたリポジトリのセッションで発火する |
+| `scaffold/` `library/` | `harness-init` が対象リポジトリを調べて書き出すための `detect.py` / `scaffold.py`・テンプレートと、スタック別の規範の集まり | `harness-init` のスキルから呼ぶ（判定表は `scaffold/lib/`） |
 
 フックの入力には呼ばれた綴りのまま（`harness-core:planner` など）載る。そのため発火ログと実行中の印を書くフック
 （`record-firings.sh` / `track-verification-agent-activity.sh`）は `harness-core:` を外した素の名前で書き、
@@ -19,13 +20,14 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 ## 対象リポジトリに要るもの
 
 スキル・エージェント・フックは、プラグインを有効にしたリポジトリ（以下、対象リポジトリ）のルートから
-次を読む。
+次を読む。新しいリポジトリでは `harness-init` が書き出す（`.claude/` のテンプレート 2 つを除く）。
 
-- `rules/`（`process.md` ほか）と `harness/case-law/` — 規範と判例
-- `harness/records/` と `harness/records/count.sh` — マージ後の記録と、その集計
+- `AGENTS.md`（`CLAUDE.md` はその symlink）・`rules/`（`process.md` ほか）と `harness/case-law/` — 入口・規範と判例
+- `harness/records/` と `harness/records/count.sh`・`harness/records/always-loaded-cap` — マージ後の記録と、その集計・常時ロードの上限
 - `harness/githooks/pre-push` — push 前検査
-- `.claude/.commit-template.yml` / `.claude/.pr-template.yml` — `commit` / `pull-request` が読むテンプレート
-- `.github/workflows/pr-closing-issue.yml` — 閉じる Issue を持たない PR を落とす検査
+- `.claude/.commit-template.yml` / `.claude/.pr-template.yml` — `commit` / `pull-request` が読むテンプレート。無ければスキルの既定
+- `.github/workflows/pr-closing-issue.yml` / `.github/workflows/harness.yml` — 閉じる Issue を持たない PR を落とす検査と、常時ロードの上限・記録の集計の判定表
+- `harness/scaffold.json` — `harness-init` が書き出したときの答えとファイルの sha256
 
 リポジトリのルート・origin・ブランチを要るフック（`block-parent-session-edit.sh` / `block-issue-without-flow-kind.sh` /
 `session-url-notice.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
