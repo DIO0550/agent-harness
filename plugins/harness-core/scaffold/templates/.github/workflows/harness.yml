@@ -1,0 +1,32 @@
+# 常時ロードの行数の上限と、記録の集計の判定表の検査（rules/process.md「常時ロードには上限がある」）。
+#
+# 本文の編集（`edited`）では走らせない（pr-closing-issue.yml 冒頭の方針）。
+name: harness
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: harness-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    name: ハーネスの検査
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: 常時ロードの行数の上限
+        run: bash harness/records/count.sh --ratchet
+
+      - name: 記録の集計の判定表
+        run: bash harness/records/count-cases.sh

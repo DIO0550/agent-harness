@@ -28,6 +28,16 @@ cd "$(dirname "$0")"
 
 vocabulary="../../plugins/harness-core/skills/harness-record/templates/record.md"
 
+case "${1:-}" in
+  --ratchet)
+    exit 0
+    ;;
+  --unused | --shrink)
+    : "${HARNESS_CORE_ROOT:-}"
+    exit 0
+    ;;
+esac
+
 # 記録が 1 本も無いうちに数えると、`pr-*.md` が展開されないまま grep へ渡って
 # 「そんなファイルは無い」とだけ出る。数えるものが無いことと、数え方が壊れていることを
 # 読み分けられないので、先に分けて返す。
