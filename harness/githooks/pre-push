@@ -58,6 +58,12 @@ if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   echo "pre-push: Issue の作業の種類の判定表"
   bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh
 
+  echo "pre-push: Issue の assign の拒否の判定表"
+  bash plugins/harness-core/hooks/lib/issue-assign-cases.sh
+
+  echo "pre-push: Issue コメントの書式の判定表"
+  bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
+
   echo "pre-push: git add -A の拒否の判定表"
   bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
 

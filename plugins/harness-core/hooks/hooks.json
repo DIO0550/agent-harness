@@ -73,6 +73,19 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/block-issue-without-flow-kind.sh\""
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/block-issue-assign.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__github__add_issue_comment|mcp__github__update_issue_comment",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/block-issue-comment-format.sh\""
           }
         ]
       }

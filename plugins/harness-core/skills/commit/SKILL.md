@@ -64,12 +64,12 @@ allowed-tools: Bash(git add *), Bash(git commit *), Bash(git status), Bash(git d
 3. `skip_when` に該当すれば1段階下げる（タイポ・フォーマッタの自動修正・生成物の更新・WIPなど）
 4. 確定した mode の `modes` に並ぶセクションを、`sections[].title` の見出しで出力する
 
-| mode | 既定のセクション |
+| mode | 既定のセクション(出力順) |
 |:-|:-|
 | `off` | 本文なし |
 | `minimal` | 採用理由 |
 | `standard` | 背景 / 採用理由 / 影響とトレードオフ |
-| `detailed` | + 代替案 / 参考 |
+| `detailed` | 背景 / 採用理由 / 代替案 / 影響とトレードオフ / 参考 |
 
 `off` を除く全 mode で、セクションの前に見出しなしの変更内容の要約（箇条書き）を置く。
 
@@ -90,7 +90,7 @@ allowed-tools: Bash(git add *), Bash(git commit *), Bash(git status), Bash(git d
 ```
 
 - subject と本文の間は空行1行
-- 見出しは `<見出し>:` を単独行に置く。**行頭 `#` は使わない**（git がコメント行として除去し、本文が黙って欠落するため）
+- 見出しは `<見出し>:` を単独行に置く。**行頭 `#` は使わない**（エディタ経由の編集や `--cleanup=strip` のときに git がコメント行として除去しうるため）
 - 本文は72桁前後で折り返す
 - 見出し文字列はテンプレートの `sections[].title` に揃える（`git log --grep` の検索性が表記の統一に依存するため）
 
@@ -139,7 +139,7 @@ mode別の記述例・NG例・履歴の追い方は `references/decision-record.
 
 ### 禁止コマンド
 
-`git add .` / `git add --all` / `git add -A` は使用禁止。意図しないファイル（.env 等）の混入を防ぐため、ファイルは個別に指定する。
+`git add .` / `git add --all` / `git add -A` / `git add -a` は使用禁止。意図しないファイル（.env 等）の混入を防ぐため、ファイルは個別に指定する。
 
 ### 禁止メッセージ
 
