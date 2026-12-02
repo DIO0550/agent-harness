@@ -7,7 +7,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 
 | 置き場所 | 中身 | 起動のしかた |
 | --- | --- | --- |
-| `skills/` | `implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `claim-verification` / `commit` / `pull-request` | 素の名前でも `harness-core:<名前>` でも起動できる |
+| `skills/` | `implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `claim-verification` / `grill` / `why` / `commit` / `pull-request` | 素の名前でも `harness-core:<名前>` でも起動できる |
 | `agents/` | `planner` / `implementer` / `investigator` / `plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter` | `harness-core:<名前>` でしか起動できない |
 | `hooks/` | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` | プラグインを有効にしたリポジトリのセッションで発火する |
 | `scaffold/` `library/` | `harness-init` が対象リポジトリを調べて書き出すための `detect.py` / `scaffold.py`・テンプレートと、スタック別の規範の集まり | `harness-init` のスキルから呼ぶ（判定表は `scaffold/lib/`） |

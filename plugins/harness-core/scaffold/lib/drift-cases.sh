@@ -45,10 +45,11 @@ for path in \
   .github/scripts/check-pr-closing-issue-cases.sh \
   .github/workflows/pr-closing-issue.yml \
   .github/workflows/harness.yml \
-  .github/ISSUE_TEMPLATE/bug.yml \
+  .github/ISSUE_TEMPLATE/bugfix.yml \
   .github/ISSUE_TEMPLATE/epic.yml \
-  .github/ISSUE_TEMPLATE/implementation.yml \
-  .github/ISSUE_TEMPLATE/investigation.yml; do
+  .github/ISSUE_TEMPLATE/feature.yml \
+  .github/ISSUE_TEMPLATE/investigation.yml \
+  .github/ISSUE_TEMPLATE/refactor.yml; do
   report_case same "$(sameness_of "$repo_root/$path" "$templates/$path")" "scaffold/templates/$path は agent-harness の $path と同一"
 done
 

@@ -29,12 +29,12 @@
 
 **NG:**
 ```
-🐛 [Bug fix]: 修正
+🐛 [Bug Fix]: 修正
 ```
 
 **OK:**
 ```
-🐛 [Bug fix]: Firefox環境でのプロフィール画像アップロード失敗をFormDataのboundary設定漏れで修正
+🐛 [Bug Fix]: Firefox環境でのプロフィール画像アップロード失敗をFormDataのboundary設定漏れで修正
 ```
 
 ### リファクタリング
@@ -53,12 +53,12 @@
 
 **NG:**
 ```
-📖 [Doc]: README更新
+📝 [Doc]: README更新
 ```
 
 **OK:**
 ```
-📖 [Doc]: 開発環境セットアップ手順にNode 20要件とキャッシュクリア手順を追記
+📝 [Doc]: 開発環境セットアップ手順にNode 20要件とキャッシュクリア手順を追記
 ```
 
 ## Issue連携の例

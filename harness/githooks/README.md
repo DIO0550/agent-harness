@@ -25,14 +25,14 @@ git config --get core.hooksPath   # → harness/githooks
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計・検出器・フックの配線・harness-init の判定表 / マニフェスト | `bash -n`・`shellcheck`・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`plugins/harness-core/hooks/lib/canary-cases.sh`・`plugins/harness-core/hooks/lib/run-without-install-cases.sh`・`plugins/harness-core/hooks/lib/verification-agent-cases.sh`・`plugins/harness-core/hooks/lib/parent-session-edit-cases.sh`・`plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh`・`plugins/harness-core/hooks/lib/git-add-all-cases.sh`・`plugins/harness-core/hooks/lib/commit-md-heading-cases.sh`・`plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh`・`plugins/harness-core/hooks/lib/hooks-wiring-cases.sh`・`.github/scripts/check-pr-closing-issue-cases.sh`・`plugins/harness-core/scaffold/lib/detect-cases.sh`・`plugins/harness-core/scaffold/lib/scaffold-cases.sh`・`plugins/harness-core/scaffold/lib/drift-cases.sh`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計・検出器・フックの配線・harness-init の判定表 / マニフェスト | `bash -n`・`shellcheck`・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`plugins/harness-core/hooks/lib/canary-cases.sh`・`plugins/harness-core/hooks/lib/run-without-install-cases.sh`・`plugins/harness-core/hooks/lib/verification-agent-cases.sh`・`plugins/harness-core/hooks/lib/parent-session-edit-cases.sh`・`plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh`・`plugins/harness-core/hooks/lib/issue-assign-cases.sh`・`plugins/harness-core/hooks/lib/issue-comment-format-cases.sh`・`plugins/harness-core/hooks/lib/git-add-all-cases.sh`・`plugins/harness-core/hooks/lib/commit-md-heading-cases.sh`・`plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh`・`plugins/harness-core/hooks/lib/hooks-wiring-cases.sh`・`.github/scripts/check-pr-closing-issue-cases.sh`・`plugins/harness-core/scaffold/lib/detect-cases.sh`・`plugins/harness-core/scaffold/lib/scaffold-cases.sh`・`plugins/harness-core/scaffold/lib/drift-cases.sh`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
 | `set-hooks-path.sh` | 手で 1 度 | `core.hooksPath` をここへ向ける。git の無い環境・git リポジトリでない場所では黙って飛ばす |
 
 **構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
-（`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/issue-flow-kind-violations.py`）は
+（`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`）は
 判定表を通して振る舞いを見るだけで、構文・lint は見ていない。アプリケーションのソースが
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
 （`rules/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。

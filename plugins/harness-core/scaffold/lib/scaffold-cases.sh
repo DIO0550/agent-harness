@@ -328,8 +328,8 @@ print(json.dumps(sorted(sys.argv[1:]), ensure_ascii=False, separators=(",", ":")
   harness/githooks/pre-push harness/githooks/set-hooks-path.sh harness/githooks/README.md \
   .github/workflows/pr-closing-issue.yml .github/workflows/harness.yml \
   .github/scripts/check-pr-closing-issue.sh .github/scripts/check-pr-closing-issue-cases.sh \
-  .github/ISSUE_TEMPLATE/bug.yml .github/ISSUE_TEMPLATE/epic.yml .github/ISSUE_TEMPLATE/implementation.yml \
-  .github/ISSUE_TEMPLATE/investigation.yml .claude/settings.json harness/scaffold.json)"
+  .github/ISSUE_TEMPLATE/bugfix.yml .github/ISSUE_TEMPLATE/epic.yml .github/ISSUE_TEMPLATE/feature.yml \
+  .github/ISSUE_TEMPLATE/investigation.yml .github/ISSUE_TEMPLATE/refactor.yml .claude/settings.json harness/scaffold.json)"
 report_case "$expected_paths" "$(planned create-paths)" "空のリポジトリではすべて create"
 
 new_repo

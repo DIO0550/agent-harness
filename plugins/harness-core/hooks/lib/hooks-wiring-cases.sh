@@ -32,6 +32,8 @@ PreToolUse|Task|Agent|track-verification-agent-activity.sh
 PreToolUse|Edit|Write|block-parent-session-edit.sh
 PreToolUse|Edit|Write|MultiEdit|NotebookEdit|block-protected-branch-edit.sh
 PreToolUse|Bash|mcp__github__issue_write|block-issue-without-flow-kind.sh
+PreToolUse|Bash|mcp__github__issue_write|block-issue-assign.sh
+PreToolUse|Bash|mcp__github__add_issue_comment|mcp__github__update_issue_comment|block-issue-comment-format.sh
 PostToolUse|Bash|mcp__github__merge_pull_request|post-merge-review.sh
 PostToolUse|Skill|Task|Agent|record-firings.sh
 PostToolUse|Task|Agent|track-verification-agent-activity.sh

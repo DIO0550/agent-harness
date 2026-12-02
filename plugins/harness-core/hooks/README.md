@@ -11,14 +11,16 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | スクリプト | イベント | 内容 |
 | --- | --- | --- |
 | `hook-canary.sh` | `PreToolUse` (Bash) | **カナリア**。`echo hook-canary` を必ず deny する。フックが発火する環境かを確かめるためだけのもの |
-| `session-url-notice.sh` | `SessionStart` | **セッション URL の提示**。Issue へ残すよう促し、assignee は付けさせない(rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」) |
+| `session-url-notice.sh` | `SessionStart` | **セッション URL の提示**。Issue へ残すよう促し、assignee は付けさせない(rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。ブランチ名から読める Issue 番号を出し、着手前に既存のコメント・assignees・同じ Issue を閉じる open の PR を確かめさせる(重複着手の防止) |
 | `record-firings.sh` | `SessionStart` / `PostToolUse` (Skill/Task/Agent) | **スキル・サブエージェントの発火ログ**。`harness-record` の「発火」欄の材料。`block-parent-session-edit.sh` も implementation-flow の中かどうかを決めるために読む |
 | `post-merge-review.sh` | `PostToolUse` (Bash / merge) | **マージ後の 3 つ**を提示する(Issue への追記 / 続きの Issue / `harness-record`) |
 | `track-verification-agent-activity.sh` | `PreToolUse` + `PostToolUse` (Task/Agent) | **作業ツリーを書き換えるサブエージェントの実行中フラグ**。`plan-reviewer` / `implementation-reviewer` / `implementer` の開始・終了をセッション別・種類別のマーカーで数える。この 3 つの起動のうち、**`run_in_background: true` を明示したものは拒否する**(背景で起動すると印が起動の直後に消えるため。フックの冒頭) |
 | `block-git-during-verification-agent.sh` | `PreToolUse` (Bash) | 上のマーカーがある間、`git add` / `commit` / `push` を拒否する。古いマーカーは無視する(種類ごとに有効期間が違う。値と理由はフックの本文)。拒否文に印のディレクトリを出す |
 | `block-parent-session-edit.sh` | `PreToolUse` (Edit/Write) | **implementation-flow の中の親セッションの編集を拒否**(`implementation-flow`「役割の分担」)。入力に `agent_id` の無い(親の)Edit / Write で、リポジトリの中のファイルを指し、発火ログの最後の区切りが flow の中なら deny する。区切りになる起動と通す入力はフックの冒頭 |
 | `block-run-without-install.sh` | `PreToolUse` (Bash) | **インストールせずに取ってきて実行するコマンドの禁止**。`npx` / `bunx` / `uvx` / `pnpm dlx` / `yarn dlx` / `pipx run` / `npm exec` / `npm create` / `pnpm create` / `yarn create`、および引数がリモートのときの `go run` / `deno run` を拒否する |
-| `block-issue-without-flow-kind.sh` | `PreToolUse` (Bash / `mcp__github__issue_write`) | **作業の種類を決めていない Issue の作成を拒否**(`implementation-flow` フェーズ 1「種類の確定」の 4)。作成とみなす形・通す条件・行の書式は `lib/issue-flow-kind-violations.py` の docstring と定数が持つ。python3 が使えなければ通し、検出器が異常終了したら deny する |
+| `block-issue-without-flow-kind.sh` | `PreToolUse` (Bash / `mcp__github__issue_write`) | **作業の種類を決めていない Issue と、本文の共通節(ゴール / 完了の確かめ方 / 拠り所 / 決めてよい範囲)が揃っていない Issue の作成を拒否**(`implementation-flow` フェーズ 1「種類の確定」の 4)。作成とみなす形・通す条件・行の書式は `lib/issue-flow-kind-violations.py` の docstring と定数が持つ。python3 が使えなければ通し、検出器が異常終了したら deny する |
+| `block-issue-assign.sh` | `PreToolUse` (Bash / `mcp__github__issue_write`) | **自リポジトリの Issue に assignee を付ける呼び出しを拒否**(rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。assign とみなす形は `lib/issue-assign-violations.py` の docstring が持つ。python3 が使えなければ通し、検出器が異常終了したら deny する |
+| `block-issue-comment-format.sh` | `PreToolUse` (Bash / `mcp__github__add_issue_comment` / `mcp__github__update_issue_comment`) | **自リポジトリの Issue コメントの先頭 2 行(見出しとセッション URL)を検査**し、`implementation-flow` の `issue-comment-format.md` の書式と対象を外れたら拒否する。python3 が使えなければ通し、検出器が異常終了したら deny する |
 | `block-git-add-all.sh` | `PreToolUse` (Bash) | **一括ステージングの禁止**(規範は `commit` スキル「禁止事項」)。`git add -A` / `--all` / `.` / `-a` を拒否する。ヒアドキュメントの本文と引用符の中(コマンド置換を含まないもの)は見ない |
 | `block-commit-md-heading.sh` | `PreToolUse` (Bash) | **コミット本文の行頭 `#` の禁止**(規範は `commit` スキルの本文の「書式」)。引用符の外に `git commit` があれば、ヒアドキュメントの本文(無ければコマンド全体)の行頭 `#` を拒否する |
 | `block-protected-branch-edit.sh` | `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit) | **保護ブランチでの編集の禁止**。フックの作業ディレクトリのブランチが保護ブランチ(一覧はフックの `protected_branches`)なら拒否する。入力は読まず、どのツールで止めるかは matcher が決める |
@@ -51,6 +53,10 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/issue-flow-kind-violations.py` | `block-issue-without-flow-kind.sh` | Issue を作る呼び出しが作業の種類を決めているかを見る検出器。Bash は bash と同じ規則で字句に分けてから読む。種別の一覧と意味、行の書式は検出器の docstring と定数が持つ |
 | `lib/issue-flow-kind-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表。検出器の表は python3 を 1 回だけ起動して検出器を import し、ケースごとに判定の関数を呼ぶ。フックの表はフックを一時ディレクトリへ写し、検出器を CLI として走らせて deny / pass と拒否文の並びを確かめる。検出器の種別と docstring の一覧の一致も見る |
 | `lib/issue-flow-kind-real-gh-cases.sh` | 手で実行する(「動作確認」) | 検出器が通す作成を、実物の bash と gh で走らせる判定表。入力は `issue-flow-kind-cases.sh` の検出器の表(`miss` 以外の `bash` 形)と、送るものを変える指定を 1 つ足した形。gh は手元のダミーのサーバーへ向け、検出器が pass なのに自リポジトリへ `flow:*` も宣言の行も無い作成を送ったら NG。gh と openssl が要り、1 回 14 秒ほどかかる(実測)ので push 前検査には入れない。検出器か `issue-flow-kind-cases.sh` を触ったら走らせる |
+| `lib/issue-assign-violations.py` | `block-issue-assign.sh` | Issue に assignee を付ける呼び出しの検出器。Bash の字句分割は `issue-flow-kind-violations.py` を import して共有する。assign とみなす形は docstring が持つ |
+| `lib/issue-assign-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表(deny / pass / miss)。一時リポジトリの origin を自リポジトリとして渡す |
+| `lib/issue-comment-format-violations.py` | `block-issue-comment-format.sh` | 自リポジトリの Issue コメントの書式の検出器。Bash の字句分割は `issue-flow-kind-violations.py` と共有し、書式不正のときだけ、Issue と PR で共有される経路について番号が Issue かを照会して区別する |
+| `lib/issue-comment-format-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表。GitHub への照会は `sitecustomize.py` の合成応答へ向け、ネットワークを使わない |
 | `lib/issue-flow-kind-fixtures.sh` | 上の判定表 2 本 | 2 本が共有する前提(自リポジトリの origin・提案の行・本文のファイルを置く `place_files`) |
 | `lib/command-literals.sh` | `block-git-add-all.sh` / `block-commit-md-heading.sh` が `source` する | コマンド文字列から、すべてのヒアドキュメントの本文を出す `heredoc_bodies` と、本文と引用符の中を除いて 1 行にする `command_line_outside_literals`。awk(POSIX の機能だけ)と sed で近似し、字句解析は持たない。**フック本体の部品を共有しない決まりの例外**(理由はファイルの冒頭) |
 | `lib/git-add-all-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-git-add-all.sh` の判定表(deny / pass / miss) |
@@ -88,6 +94,8 @@ git のイベントに対応物が無い。
 | `block-parent-session-edit.sh`(セッション中の行為の禁止) | **無し**。誰が編集したか(親かサブエージェントか)はコミットに残らない。発火する環境でも残る穴は下 |
 | `post-merge-review.sh`(マージ後の提示) | **無し**。提示するだけでブロックしないので、落ちても穴は開かない |
 | `block-issue-without-flow-kind.sh`(セッション中の行為の禁止) | **無し**。Issue の作成は push と関係なく起き、リポジトリに痕跡が残らない |
+| `block-issue-assign.sh`(セッション中の行為の禁止) | **無し**。Issue の操作は push と関係なく起き、リポジトリに痕跡が残らない |
+| `block-issue-comment-format.sh`(投稿の検査) | **無し**。判定表は層 2 でも走るが、実際の投稿は検査しない |
 | `block-git-add-all.sh`(セッション中の行為の禁止) | **無し**。どのコマンドでステージしたかはコミットに残らない |
 | `block-commit-md-heading.sh`(コミット本文の検査) | **無し**。ただし本文はコミットに残るので、push 前・CI へ移せる(まだ移していない) |
 | `block-protected-branch-edit.sh`(セッション中の行為の禁止) | **無し**。取り込む側が GitHub のブランチ保護を掛けていれば、push の時点では止まる |
@@ -131,8 +139,8 @@ git のイベントに対応物が無い。
 ### 「代替不能」が実際に不発だったとき、手動で肩代わりする
 
 `block-git-during-verification-agent.sh` / `block-run-without-install.sh` / `block-parent-session-edit.sh` /
-`block-issue-without-flow-kind.sh` / `block-git-add-all.sh` / `block-commit-md-heading.sh` /
-`block-protected-branch-edit.sh` は上の表のとおり CI の代替が**無し**。
+`block-issue-without-flow-kind.sh` / `block-issue-assign.sh` / `block-issue-comment-format.sh` /
+`block-git-add-all.sh` / `block-commit-md-heading.sh` / `block-protected-branch-edit.sh` は上の表のとおり CI の代替が**無し**。
 カナリア(次項)で不発が確定したら、「記録のみ」で終わらせず、そのフックが止めるはずだった
 操作を手動で確認する(`分類: hook-environment-guard-miss`)。
 
@@ -142,6 +150,8 @@ git のイベントに対応物が無い。
 | `block-parent-session-edit.sh` | このセッションの親の Edit / Write の履歴を見直し、implementation-flow の中でリポジトリの中のファイルを編集していないか確認する |
 | `block-run-without-install.sh` | **セッションの Bash 実行履歴を遡る。** 実行した跡はリポジトリに残らないので、見られるのは履歴だけ。`npx` 等を実行していたら、それが持ち込んだファイルが作業ツリーに無いかを `git status` で確かめる |
 | `block-issue-without-flow-kind.sh` | このセッションで作った Issue に、`flow:*` ラベル 1 つか、本文の提案の行・通さない行があるか確かめる。無ければ `implementation-flow` フェーズ 1「種類の確定」の 4 で決めて付ける |
+| `block-issue-assign.sh` | このセッションで触った Issue の assignees に、自分で付けたものが無いか確かめる。あれば外す |
+| `block-issue-comment-format.sh` | このセッションで自リポジトリの Issue に書いたコメントの先頭 2 行を、`implementation-flow` の `issue-comment-format.md` の書式と照合する |
 | `block-git-add-all.sh` | このセッションで作ったコミットを `git show --stat <コミット>` で見て、意図しないファイル(`.env`・生成物など)が入っていないか確かめる |
 | `block-commit-md-heading.sh` | `git log origin/main..HEAD --format=%B \| grep -n '^#'` が何も出さないこと |
 | `block-protected-branch-edit.sh` | `git branch --show-current` が保護ブランチでなく、`git log origin/main..main` が何も出さないこと |
@@ -234,6 +244,10 @@ bash plugins/harness-core/hooks/lib/parent-session-edit-cases.sh
 bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh
 bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases.sh
 
+# Issue の assign の拒否と、Issue コメントの書式の判定表
+bash plugins/harness-core/hooks/lib/issue-assign-cases.sh
+bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
+
 # git 操作の 3 本の判定表。deny の行を Bash で直接打つと配線したあとのフック自身に止められるので、
 # 確かめるときは判定表を走らせる
 bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
@@ -249,7 +263,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}' | bash plug
 
 ## 関連するスキル
 
-- `../skills/implementation-flow/` — フェーズ 7 で push の前にカナリアを実行する。「役割の分担」の親の編集の禁止を `block-parent-session-edit.sh` が、「種類の確定」の 4 を `block-issue-without-flow-kind.sh` が強制する
+- `../skills/implementation-flow/` — フェーズ 7 で push の前にカナリアを実行する。「役割の分担」の親の編集の禁止を `block-parent-session-edit.sh` が、「種類の確定」の 4 を `block-issue-without-flow-kind.sh` が、経過コメントの書式(`issue-comment-format.md`)を `block-issue-comment-format.sh` が強制する
 - `../skills/commit/` — コミットメッセージの書き方と分割。`block-git-add-all.sh` / `block-commit-md-heading.sh` が対応する規範
 - `../skills/pull-request/` — PR 本文の書き方(対象リポジトリの `.claude/.pr-template.yml` に従う)
 - `../skills/harness-record/` — `record-firings.sh` のログを「発火」欄の材料として読む

@@ -71,7 +71,7 @@ echo hook-canary                          # フックが発火する環境かを
 | [`harness/records/`](harness/records/) | マージ後の評価記録。`count.sh` が分類ごとの再発数を数える |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | マーケットプレイスの定義（`harness-core` を載せる） |
-| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `claim-verification` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
+| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `claim-verification` / `grill` / `why` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
 | [`plugins/harness-core/agents/`](plugins/harness-core/agents/) | 計画・実装・調査の担い手（`planner` / `implementer` / `investigator`）と検証の観点（`plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter`） |
 | [`plugins/harness-core/hooks/`](plugins/harness-core/hooks/) | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` |
 | [`plugins/harness-core/scaffold/`](plugins/harness-core/scaffold/) / [`library/`](plugins/harness-core/library/) | `harness-init` の検出・書き出しとテンプレート / スタック別の規範（共通は `library/common/`） |
@@ -110,6 +110,8 @@ bash plugins/harness-core/hooks/lib/run-without-install-cases.sh   # 取って�
 bash plugins/harness-core/hooks/lib/verification-agent-cases.sh    # 実行中フラグの判定表
 bash plugins/harness-core/hooks/lib/parent-session-edit-cases.sh   # 親セッションの編集の拒否の判定表
 bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh       # Issue の作業の種類の判定表
+bash plugins/harness-core/hooks/lib/issue-assign-cases.sh          # Issue の assign の拒否の判定表
+bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh  # Issue コメントの書式の判定表
 bash plugins/harness-core/hooks/lib/git-add-all-cases.sh           # git add -A の拒否の判定表
 bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh     # コミット本文の行頭 # の拒否の判定表
 bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh # 保護ブランチの編集の拒否の判定表

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# セッション URL の提示: セッションの開始時に、そのセッションの URL と
-# 「Issue に紐づく作業ならその Issue へコメントする」ことを AI へ渡す SessionStart フック。
+# セッション URL の提示: セッションの開始時に、URL と Issue の手掛かり、着手前の確認先を AI へ渡す
+# SessionStart フック。
 #
 # 対応する規約: rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」
 #
@@ -12,16 +12,15 @@
 #
 # **対象の Issue 番号までは決められない。** ブランチ名が `claude/issue-<N>-...` の形なら
 # そこから引けるが、`claude/epic-fermi-8egj5r` のような自動生成名で起動するセッションも
-# あり、そちらは痕跡が残らない。番号を引けたときだけ添え、引けなければ「紐づく Issue が
-# あれば」の形で渡して、対象の特定は自分のプロンプトを読める AI 側に委ねる。
+# あり、そちらは痕跡が残らない。番号を引けたときだけ添え、引けなければ依頼内容から特定する
+# よう案内して、対象の特定は自分のプロンプトを読める AI 側に委ねる。
 #
 # フックから直接コメントを投げない。投げるには対象の Issue 番号が要るが、
 # 上のとおりフックからは確実に決められない。宛先を間違えたコメントは消しても通知が残る。
 #
-# **外部コマンドに依存しない。** SessionStart の失敗はフェイルオープンかつサイレントで、
+# **JSON の組み立てに jq を使わない。** SessionStart の失敗はフェイルオープンかつサイレントで、
 # 「渡されなかった」ことに誰も気づけない(hook-canary.sh と同じ理由)。jq が無い環境で
-# 黙って落ちると、まさに防ぎたい「URL が残らない」状態に戻るため、判定も出力も
-# bash の組み込みだけで完結させる。
+# 黙って落ちると、まさに防ぎたい「URL が残らない」状態に戻るため。
 set -uo pipefail
 
 # 標準入力の SessionStart ペイロードは読み捨てる。使う値(URL の素とブランチ)は
@@ -50,18 +49,16 @@ if [[ "$branch" =~ $issue_branch_pattern ]]; then
 fi
 
 if [ -n "$issue_number" ]; then
-  target="ブランチ ${branch} から、対象は #${issue_number} と読める。"
+  target="ブランチ名から、対象は #${issue_number} と読める。"
 else
-  target="紐づく Issue があれば(自分が受け取った依頼を読んで判断すること)、"
+  target="紐づく Issue は受け取った依頼から判断すること。"
 fi
 
-# 出力は JSON。message には二重引用符・バックスラッシュ・生の改行を入れない
-# (jq を使わずに組み立てるため。改行は \n のまま JSON のエスケープとして渡す)。
-#
-# assignee は付けさせない。着手の印は URL のコメントが担い、assign はそれを起点に起動するルーティンへ
-# 任せる合図として残す(移植元では全セッションが同じアカウントで書き、assignee では誰が着手したかを
-# 見分けられなかった。rules/process.md の同じ節)。
-message="このセッションの URL は ${session_url}。${target}着手した時点でその Issue へこの URL をコメントし、assignee は付けないこと(rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。\\n同じ URL のコメントが既にあれば足さない。判断待ちで止まるときは、選択肢と根拠を書いたコメントに改めて併記する。"
+# 出力は JSON。message には二重引用符・バックスラッシュ・生の改行を入れない(jq を使わずに組み立てるため)。
+# 埋める可変部分は、形を検証した URL と Issue 番号だけにする(ブランチ名は引用符を含みうるので埋めない)。
+# 止める判定と問い合わせ方は通知に写さず、implementation-flow の共通手順へ委ねる(写すと片方だけ古くなる)。
+# assignee を付けないことは rules/process.md の同じ節が持ち、block-issue-assign.sh が止める。
+message="このセッションの URL は ${session_url}。${target}着手前に、その Issue の既存コメント・assignees・同じ Issue を閉じる open の PR を確認し、着手したらこの URL を載せた着手のコメントを残すこと。停止の判定と問い合わせ方は harness-core:implementation-flow スキルの「止める条件」と「フェーズ 1」に従う。経過コメントの書式は同じスキルの issue-comment-format.md を参照する。"
 
 cat <<JSON
 {
