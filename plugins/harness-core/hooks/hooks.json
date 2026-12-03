@@ -68,6 +68,15 @@
         ]
       },
       {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/block-code-style-violation.sh\""
+          }
+        ]
+      },
+      {
         "matcher": "Bash|mcp__github__issue_write",
         "hooks": [
           {

@@ -31,6 +31,7 @@
 |---|---|
 | `{hasChildren && isExpanded ? <NodeList /> : null}` | `const showsChildren = hasChildren && isExpanded;` を経由する |
 | `if (key === e.key && ctrl === e.ctrlKey && shift === e.shiftKey)` | 条件ごとに変数へ分け、最後に連言にする |
+| `const size = small ? 1 : medium ? 2 : 3` | `if` と早期 return の関数へ分けるか、対応表から引く |
 
 **条件が 2 つ以上要る理由がコードから読み取れないなら、変数のそばにコメントで残す。**
 「子を持たない行は畳めないので `isExpanded` が常に true になり、それだけでは空の `<ul>` が出る」
@@ -76,6 +77,7 @@
 
 ## ファイル名
 
-- `resolve-prop-definition.ts` のような**関数名のファイル名**は付けない
+- 規範は「ファイル名を関数名にしない」から「1 ファイル 1 関数で関数名 = ファイル名」へ反転した(agent-harness #34)。
+  `resolve-prop-definition.ts` は、関数 `resolvePropDefinition` を 1 つだけ置くなら正しい名前
 - `use-editor-reducer` / `use-xxx-context` のような**React の API 名**をモジュール名にしない。
   器を差し替えたら名前が嘘になる。状態を持つなら `use-editor-state`
