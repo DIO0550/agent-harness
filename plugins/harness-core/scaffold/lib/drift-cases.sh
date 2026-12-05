@@ -40,6 +40,7 @@ cases_before=$cases_reported
 for path in \
   harness/records/count.sh \
   harness/records/count-cases.sh \
+  harness/records/frontmatter-cases.txt \
   harness/records/README.md \
   harness/githooks/set-hooks-path.sh \
   .github/scripts/check-pr-closing-issue.sh \
