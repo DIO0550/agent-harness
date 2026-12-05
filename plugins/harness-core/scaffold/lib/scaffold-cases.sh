@@ -97,13 +97,22 @@ put() {
   printf '%s\n' "$2" >"$repo/$1"
 }
 
-# frontmatter-cases.txt の 1 件の本文を書く。見出しに crlf がある件は各行の末尾に CR を付ける。
+# frontmatter-cases.txt の 1 件の本文を書く。見出しに crlf / crcrlf がある件は各行の末尾に CR を 1 つ / 2 つ付ける。
+#
+# templates の count-cases.sh にも同じ形で 2 つの関数があるが、共通化しない。count-cases.sh は対象リポジトリへ
+# 単独で写され、そこにはこのファイルもプラグインの lib も無いため。
 #
 # @param $1 件の名前
 frontmatter_case() {
   awk -v want="$1" '
-    /^=== / { inside = ($3 == want); crlf = ($4 == "crlf"); next }
-    inside { printf "%s%s\n", $0, (crlf ? "\r" : "") }
+    /^=== / {
+      inside = ($3 == want)
+      ending = ""
+      if ($4 == "crlf") ending = "\r"
+      if ($4 == "crcrlf") ending = "\r\r"
+      next
+    }
+    inside { printf "%s%s\n", $0, ending }
   ' "$frontmatter_cases"
 }
 
@@ -204,8 +213,8 @@ print(json.dumps(eval(sys.argv[2]), ensure_ascii=False, separators=(",", ":"), s
 ' "$repo/.claude/settings.json" "$1" 2>/dev/null || printf 'error(json)'
 }
 
-# apply の後の AGENTS.md の `@rules/` の行が、書き出した rules/*.md と一致すればその並びを JSON で書く。
-# 食い違えば両方を書き、AGENTS.md が無ければ `absent`。
+# apply の後の AGENTS.md の `@rules/` の行に並ぶ規約と、rules/ の直下にある .md（下のフォルダは見ない）を、
+# どちらも整列した JSON で `imported=<並び> written=<並び>` と書く。AGENTS.md が無ければ `absent`。
 imported_rules() {
   [ -f "$repo/AGENTS.md" ] || {
     printf 'absent'
@@ -217,7 +226,7 @@ agents, rules = sys.argv[1:3]
 imported = sorted(re.findall(r"^- @rules/(\S+\.md)", open(agents, encoding="utf-8").read(), re.M))
 written = sorted(name for name in os.listdir(rules) if name.endswith(".md")) if os.path.isdir(rules) else []
 dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-print(dump(imported) if imported == written else f"imported={dump(imported)} written={dump(written)}")
+print(f"imported={dump(imported)} written={dump(written)}")
 ' "$repo/AGENTS.md" "$repo/rules"
 }
 
@@ -250,9 +259,10 @@ written_cap() {
 # apply の後の always-loaded-cap が、対象リポジトリに何も無いときの値（`bare_cap`）より何行増えたかを書く。
 # どちらかの always-loaded-cap が無ければ `absent`。
 cap_increase() {
-  local cap
+  local cap either_cap_missing=false
   cap="$(written_cap)"
-  if [ "$cap" = absent ] || [ "$bare_cap" = absent ]; then
+  { [ "$cap" = absent ] || [ "$bare_cap" = absent ]; } && either_cap_missing=true
+  if [ "$either_cap_missing" = true ]; then
     printf 'absent'
     return 0
   fi
@@ -450,18 +460,21 @@ report_case unsupported-stack "$(planned unsupported haskell)" "library に無�
 
 new_repo
 run_scaffold apply >/dev/null
-report_case '["coding.md","naming.md"]' "$(imported_rules)" "AGENTS.md の @rules/ の行が書き出した paths の無い rules と一致"
+report_case 'imported=["coding.md","naming.md"] written=["coding.md","naming.md"]' "$(imported_rules)" \
+  "AGENTS.md の @rules/ の行が、書き出した rules/ の直下の規約と一致"
 
 new_repo
 printf '%s\n' '{"stacks":["fixture-stack"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply >/dev/null
-report_case '["coding.md","fixture-stack.md","naming.md"]' "$(imported_rules)" \
+report_case 'imported=["coding.md","fixture-stack.md","naming.md"] written=["coding.md","fixture-stack.md","naming.md"]' \
+  "$(imported_rules)" \
   "ライブラリにあるスタックを選ぶと、その rules が書き出され、paths の無い rules は AGENTS.md の @rules/ にも足される"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","stacks":["fixture-stack"]}' >"$answers_json"
 run_scaffold apply >/dev/null
-report_case '["coding.md","fixture-stack.md","naming.md"]' "$(imported_rules)" "answers の stacks が detect の stacks を上書きし、その paths の無い rules が @rules/ に入る"
+report_case 'imported=["coding.md","fixture-stack.md","naming.md"] written=["coding.md","fixture-stack.md","naming.md"]' \
+  "$(imported_rules)" "answers の stacks が detect の stacks を上書きし、その paths の無い rules が @rules/ に入る"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","check_commands":["true check-beta","true check-alpha"]}' >"$answers_json"
@@ -557,6 +570,12 @@ put rules/coding.md $'# 対象リポジトリが持っていた coding.md\n\n生
 put rules/local.md $'# 対象リポジトリだけの規約\n\n1\n2'
 run_scaffold apply >/dev/null
 report_case match "$(cap_state)" "always-loaded-cap は conflict で残る rules と既存の rules を含めても、生成した count.sh --ratchet と一致"
+
+new_repo
+frontmatter_case list >"$repo/AGENTS.md"
+run_scaffold apply >/dev/null
+report_case match "$(cap_state)" \
+  "既存の AGENTS.md が paths: を持つ frontmatter で始まっても常時ロードに数え、生成した count.sh --ratchet と一致"
 
 new_repo
 put rules/coding.md '# 対象リポジトリが持っていた coding.md'

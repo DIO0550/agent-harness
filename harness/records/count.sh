@@ -42,7 +42,7 @@ cd "$(dirname "$0")"
 # 規約の行数か、paths: を持つ規約のパスを書く。
 #
 # paths: を持つのは、先頭行が `---` で、閉じる `---` より前の小文字の `paths:` が、同じ行に空でも `[]` でもない値か
-# `-` で始まる続きの行を持つ規約（行末の CR は見ない）。harness-core プラグインの scaffold の is_path_scoped.py と同じ判定。
+# `-` で始まる続きの行を持つ規約（行末の CR はいくつ重なっても見ない）。harness-core プラグインの scaffold の is_path_scoped.py と同じ判定。
 #
 # @param $1 `always`（既定）は常時ロード（AGENTS.md があればそれと paths: の無い rules/**/*.md）の行数、
 #           `scoped` は paths: を持つ rules/**/*.md の行数、`scoped-paths` はそのパスを 1 行に 1 つ
@@ -55,7 +55,7 @@ loaded_lines() {
     while IFS= read -r -d '' file; do
       if awk '
         BEGIN { scoped = 0 }
-        { sub(/\r$/, "") }
+        { sub(/\r+$/, "") }
         FNR == 1 { if ($0 != "---") exit; next }
         $0 == "---" { scoped = valued; exit }
         /^paths:/ {
@@ -74,7 +74,7 @@ loaded_lines() {
       else
         always_files+=("$file")
       fi
-    done < <([ -d rules ] && find rules -name '*.md' \( -type f -o -type l \) -print0 | sort -z)
+    done < <([ -d rules ] && find -H rules -name '*.md' \( -type f -o -type l \) -print0 | sort -z)
     [ -f AGENTS.md ] && always_files=(AGENTS.md "${always_files[@]}")
     case "$mode" in
       scoped-paths) printf '%s\n' "${scoped_files[@]}" | sed '/^$/d' ;;

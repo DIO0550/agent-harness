@@ -23,6 +23,9 @@ import shlex
 import sys
 from pathlib import Path
 
+# 下の import がプラグインの作業ツリーに __pycache__ を書き、git status に出るのを止める
+sys.dont_write_bytecode = True
+
 from is_path_scoped import is_path_scoped
 
 PluginRoot = Path(__file__).resolve().parent.parent

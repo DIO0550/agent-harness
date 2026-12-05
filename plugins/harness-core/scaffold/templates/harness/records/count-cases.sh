@@ -47,13 +47,19 @@ write_lines() {
   done
 }
 
-# frontmatter-cases.txt の 1 件の本文を書く。見出しに crlf がある件は各行の末尾に CR を付ける。
+# frontmatter-cases.txt の 1 件の本文を書く。見出しに crlf / crcrlf がある件は各行の末尾に CR を 1 つ / 2 つ付ける。
 #
 # @param $1 件の名前
 frontmatter_case() {
   awk -v want="$1" '
-    /^=== / { inside = ($3 == want); crlf = ($4 == "crlf"); next }
-    inside { printf "%s%s\n", $0, (crlf ? "\r" : "") }
+    /^=== / {
+      inside = ($3 == want)
+      ending = ""
+      if ($4 == "crlf") ending = "\r"
+      if ($4 == "crcrlf") ending = "\r\r"
+      next
+    }
+    inside { printf "%s%s\n", $0, ending }
   ' "$records_dir/frontmatter-cases.txt"
 }
 
@@ -74,7 +80,8 @@ frontmatter_case_lines() {
 # .claude/rules を置く。
 #
 # @param $1 置き方（`yes` は ../rules への symlink、`no` は置かない、`other` は別のディレクトリへの symlink、
-#           `text` は中身 1 行のテキスト、`file` は実ディレクトリの中に rules/extra.md へのファイル単位の symlink）
+#           `text` は中身 1 行のテキスト、`file` は実ディレクトリの中に rules/extra.md へのファイル単位の symlink、
+#           `copy` は実ディレクトリの中に rules/extra.md と同じ中身の別のファイル）
 place_claude_rules() {
   [ "$1" = no ] && return 0
   mkdir -p "$repo/.claude"
@@ -88,6 +95,10 @@ place_claude_rules() {
     file)
       mkdir -p "$repo/.claude/rules"
       ln -s ../../rules/extra.md "$repo/.claude/rules/extra.md"
+      ;;
+    copy)
+      mkdir -p "$repo/.claude/rules"
+      cp "$repo/rules/extra.md" "$repo/.claude/rules/extra.md"
       ;;
     *)
       printf 'build_tree: 知らない link の値 %s\n' "$1" >&2
@@ -106,8 +117,10 @@ place_claude_rules() {
 # @param extra rules/extra.md に置く frontmatter-cases.txt の件の名前
 # @param link .claude/rules の置き方（place_claude_rules の値）
 # @param nested rules/sub/n.md の行数
+# @param linked rules/linked.md に置く、rules/ の外のファイルへの symlink の先の行数
+# @param rules_link `yes` なら rules/ を、中身を移した別のディレクトリへの symlink にする
 build_tree() {
-  local agents rules cap records extra="" link=no nested="" argument i
+  local agents rules cap records extra="" link=no nested="" linked="" rules_link=no argument i
   for argument in "$@"; do
     case "$argument" in
       agents=*) agents="${argument#agents=}" ;;
@@ -117,6 +130,8 @@ build_tree() {
       extra=*) extra="${argument#extra=}" ;;
       link=*) link="${argument#link=}" ;;
       nested=*) nested="${argument#nested=}" ;;
+      linked=*) linked="${argument#linked=}" ;;
+      rules_link=*) rules_link="${argument#rules_link=}" ;;
       *)
         printf 'build_tree: 知らない引数 %s\n' "$argument" >&2
         return 1
@@ -132,6 +147,15 @@ build_tree() {
   if [ -n "$nested" ]; then
     mkdir -p "$repo/rules/sub"
     write_lines "$repo/rules/sub/n.md" "$nested"
+  fi
+  if [ -n "$linked" ]; then
+    mkdir -p "$repo/shared"
+    write_lines "$repo/shared/linked.md" "$linked"
+    ln -s ../shared/linked.md "$repo/rules/linked.md"
+  fi
+  if [ "$rules_link" = yes ]; then
+    mv "$repo/rules" "$repo/rules-target"
+    ln -s rules-target "$repo/rules"
   fi
   place_claude_rules "$link" || return 1
   [ "$cap" = "-" ] || printf '%s\n' "$cap" >"$repo/harness/records/always-loaded-cap"
@@ -238,6 +262,12 @@ printf '\n%s\n' "paths: を持つ規約と .claude/rules"
 build_tree agents=2 rules=3 nested=4 cap=5 records=1
 report 1 "$(exit_code_of run_count --ratchet)" "rules/ の下のフォルダの .md も常時ロードに数える"
 
+build_tree agents=2 rules=3 rules_link=yes cap=5 records=1
+report 0 "$(exit_code_of run_count --ratchet)" "rules/ 自体が symlink でも、その先の .md を常時ロードに数える"
+
+build_tree agents=2 rules=3 linked=4 cap=9 records=1
+report 0 "$(exit_code_of run_count --ratchet)" "rules/ の下の symlink の .md も常時ロードに数える"
+
 for name in $(frontmatter_case_names scoped); do
   build_tree agents=2 rules=3 extra="$name" link=yes cap=5 records=1
   report 0 "$(exit_code_of run_count --ratchet)" "frontmatter $name の paths: を持つ規約は常時ロードに数えない"
@@ -260,6 +290,10 @@ report 2 "$(exit_code_of run_count --ratchet)" ".claude/rules が rules/ では�
 
 build_tree agents=2 rules=3 extra=list link=text cap="$all_counted" records=1
 report 2 "$(exit_code_of run_count --ratchet)" ".claude/rules が中身 1 行のテキストなら exit 2"
+
+build_tree agents=2 rules=3 extra=list link=copy cap=5 records=1
+report 2 "$(exit_code_of run_count --ratchet)" \
+  ".claude/rules の下に paths: を持つ規約と同じ名前・同じ中身の別のファイルがあるだけなら exit 2"
 
 build_tree agents=2 rules=3 extra=list link=file cap=5 records=1
 report 0 "$(exit_code_of run_count --ratchet)" \

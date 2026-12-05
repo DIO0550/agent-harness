@@ -108,7 +108,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" diff . --detect .git/harnes
 | --- | --- |
 | `AGENTS.md` | 生成した中身の `@rules/` の行と節を既存の `AGENTS.md` へ手で足す(**足さないと `rules/` がロードされない**) |
 | `CLAUDE.md`(reason `not-symlink`) | 中身を `AGENTS.md` へ移してから、`CLAUDE.md` を `AGENTS.md` への symlink に置き換える |
-| `.claude/rules`(reason `not-symlink`) | 次のどちらか。(1) 既存の中身を `rules/` へ移し、`.claude/rules` を `../rules` への symlink に置き換える(推奨)。(2) 既存を残し、paths 付きの各規約について `ln -s ../../rules/<名前>.md .claude/rules/<名前>.md` を置く。どちらも ratchet の `-ef` の照合を通る。どちらも選ばないと、ratchet が exit 2 で止める |
+| `.claude/rules`(reason `not-symlink`) | 次のどちらか。(1) 既存の中身を `rules/` へ移し、`.claude/rules` を `../rules` への symlink に置き換える(推奨)。(2) 既存を残し、paths 付きの各規約について `ln -s ../../rules/<名前>.md .claude/rules/<名前>.md` を置く。入れ子の規約は階層 1 つごとに `../` を 1 つ足す(`rules/sub/x.md` なら `ln -s ../../../rules/sub/x.md .claude/rules/sub/x.md`)。(2) を選べるのは、既存の `.claude/rules` に paths の無い規約が無いときだけ(あると Claude Code が常に読むのに ratchet が数えない)。あれば (1)。どちらも ratchet の `-ef` の照合を通る。paths 付きの規約があるときにどちらも選ばないと、ratchet が exit 2 で止める |
+| `.claude/rules`(reason `differs`) | 別の場所を指す symlink。指す先に規約があれば `rules/` へ移してから、`.claude/rules` を `../rules` への symlink に張り直す |
 | `.claude/settings.json` | 該当キー(`enabledPlugins` / `extraKnownMarketplaces.agent-harness`)を人が直す |
 | `rules/` ほか | 既存を残すか、生成したもので置き換えるか |
 
