@@ -1,0 +1,236 @@
+'use strict';
+/**
+ * `block-code-style-violation.sh` の検出器。標準入力の PreToolUse の入力(Edit / Write / MultiEdit)から書き換え後の
+ * TypeScript / JavaScript の内容を組み、その編集で増えた次の違反を 1 件 1 行で標準出力へ書く。
+ *
+ * | 報告の見出し | 違反 | 規範 |
+ * | --- | --- | --- |
+ * | `[combined-if-condition]` | `if` の条件に `&&` / `||` で組んだ式をそのまま置いた | rules/naming.md「条件を組んだ式に名前を付ける」 |
+ * | `[combined-ternary]` | 三項演算子の中(条件・2 つの枝)に三項演算子を置いた | 同上 |
+ * | `[one-function-per-file]` | トップレベルの関数が 2 つ以上ある、または関数名がファイル名と違う | rules/naming.md「ファイル名」 |
+ *
+ * 終了コード: 0 = 増えた違反が無い・対象外のファイル / 1 = 違反を報告した / 3 = 構文解析器(`typescript` の
+ * コンパイラ API)が見つからない。それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
+ *
+ * 書き換え前から在った違反は数えない。既存の違反を抱えたファイルが、無関係な編集で止まらないようにするため。
+ * 違反は規則と(空白を詰めた)式の綴りで突き合わせるので、同じ綴りの違反を書き換え前と同じ数だけ持つ編集は通る。
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ParserUnavailable = 3;
+
+/**
+ * 1 ファイルの書き換えで増えた違反を、報告の本文と終了コードにして返す。
+ *
+ * @param hookInput PreToolUse の入力
+ * @param env 環境変数(`CLAUDE_PROJECT_DIR` から `typescript` を探す)
+ * @returns `report` は報告の本文(違反が無ければ空)、`exitCode` は上の終了コード
+ */
+function codeStyleViolations(hookInput, env) {
+  const NoViolation = { report: '', exitCode: 0 };
+  const ScriptKindByExtension = {
+    '.ts': 'TS', '.mts': 'TS', '.cts': 'TS', '.tsx': 'TSX',
+    '.js': 'JSX', '.mjs': 'JSX', '.cjs': 'JSX', '.jsx': 'JSX',
+  };
+  // 1 ファイル 1 関数は、関数を束ねるのが役目のファイル(公開 API の index・テスト・型宣言・ストーリー・設定)を除く。
+  const OneFunctionExemptions = [
+    /(^|\/)index\.[^/]+$/, /\.d\.[cm]?ts$/, /\.(test|spec|stories|config)\.[^/]+$/, /(^|\/)__tests__\//,
+  ];
+  const toolInput = hookInput.tool_input ?? {};
+  const filePath = path.resolve(hookInput.cwd ?? process.cwd(), String(toolInput.file_path ?? ''));
+  const scriptKindName = ScriptKindByExtension[path.extname(filePath)];
+  if (scriptKindName === undefined) return NoViolation;
+
+  const ts = loadTypeScript();
+  if (ts === undefined) return { report: '', exitCode: ParserUnavailable };
+
+  const LogicalOperators = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken]);
+  const current = readCurrent();
+  const edited = contentAfterEdit(current);
+  if (edited === undefined) return NoViolation;
+
+  const previous = current === undefined ? [] : violationsIn(current);
+  const added = addedViolations(violationsIn(edited), previous);
+  if (added.length === 0) return NoViolation;
+  const lines = added.map(violation => `[${violation.rule}] ${filePath}:${violation.line}: ${violation.message}`);
+  return { report: `${lines.join('\n')}\n`, exitCode: 1 };
+
+  /**
+   * 対象リポジトリ(編集先のフォルダから上、`CLAUDE_PROJECT_DIR`、作業ディレクトリ)と `NODE_PATH` から
+   * `typescript` を読み込む。
+   *
+   * @returns 見つからない・`createSourceFile` を持たない(コンパイラ API の無い 7 系など)なら undefined
+   */
+  function loadTypeScript() {
+    const searchPaths = [path.dirname(filePath), env.CLAUDE_PROJECT_DIR, process.cwd()].filter(Boolean);
+    const resolved = [{ paths: searchPaths }, undefined].map(tryResolve).find(found => found !== undefined);
+    if (resolved === undefined) return undefined;
+    const loaded = require(resolved);
+    return typeof loaded.createSourceFile === 'function' ? loaded : undefined;
+  }
+
+  /**
+   * @param options `require.resolve` へ渡す探索の指定
+   * @returns 見つからなければ undefined
+   */
+  function tryResolve(options) {
+    try {
+      return require.resolve('typescript', options);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** @returns 書き換え前の内容。ファイルがまだ無ければ undefined */
+  function readCurrent() {
+    try {
+      return fs.readFileSync(filePath, 'utf8');
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * @param text 書き換え前の内容
+   * @returns 書き換え後の内容。置き換え元が見つからない(ツールのほうが失敗する)なら undefined
+   */
+  function contentAfterEdit(text) {
+    if (typeof toolInput.content === 'string') return toolInput.content;
+    const edits = Array.isArray(toolInput.edits) ? toolInput.edits : [toolInput];
+    return edits.reduce(applyEdit, text);
+  }
+
+  /**
+   * @param text 適用前の内容(前の置き換えが失敗していれば undefined)
+   * @param edit `old_string` / `new_string` / `replace_all` を持つ置き換え 1 件
+   * @returns 適用後の内容。`text` が undefined か、`old_string` が見つからなければ undefined
+   */
+  function applyEdit(text, edit) {
+    if (text === undefined) return undefined;
+    const oldString = String(edit.old_string ?? '');
+    const newString = String(edit.new_string ?? '');
+    if (!text.includes(oldString)) return undefined;
+    if (edit.replace_all === true) return text.split(oldString).join(newString);
+    return text.replace(oldString, () => newString);
+  }
+
+  /**
+   * @param text ファイルの内容
+   * @returns 違反の一覧(`rule` / `line` / `message` と、書き換え前後の突き合わせに使う `key`)
+   */
+  function violationsIn(text) {
+    const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true, ts.ScriptKind[scriptKindName]);
+    const nodes = nodesUnder(source, () => true);
+    const conditionViolations = nodes.filter(ts.isIfStatement).filter(combinesConditions).map(combinedIfViolation);
+    const ternaryViolations = nodes.filter(ts.isConditionalExpression).filter(isInsideTernary).map(combinedTernaryViolation);
+    return [...conditionViolations, ...ternaryViolations, ...functionPerFileViolations(source)];
+  }
+
+  /**
+   * @param root 走査の起点(結果に含めない)
+   * @param shouldEnter その節の子孫まで降りるか
+   * @returns `root` の子孫を行きがけ順に並べたもの
+   */
+  function nodesUnder(root, shouldEnter) {
+    const children = [];
+    ts.forEachChild(root, child => {
+      children.push(child);
+    });
+    return children.flatMap(child => [child, ...(shouldEnter(child) ? nodesUnder(child, shouldEnter) : [])]);
+  }
+
+  /** @returns `if` の条件が、関数をまたがずに `&&` / `||` を含むか */
+  function combinesConditions(statement) {
+    const conditionNodes = [statement.expression, ...nodesUnder(statement.expression, node => !ts.isFunctionLike(node))];
+    return conditionNodes.some(node => ts.isBinaryExpression(node) && LogicalOperators.has(node.operatorToken.kind));
+  }
+
+  /** @returns 祖先に三項演算子があるか(条件型 `A extends B ? C : D` は別の構文なので数えない) */
+  function isInsideTernary(expression) {
+    return ancestorsOf(expression).some(ts.isConditionalExpression);
+  }
+
+  function ancestorsOf(node) {
+    return node.parent === undefined ? [] : [node.parent, ...ancestorsOf(node.parent)];
+  }
+
+  function combinedIfViolation(statement) {
+    const condition = flattened(statement.expression.getText());
+    return violationAt(statement.expression, 'combined-if-condition', `if (${condition}) — 条件を名前の付いた変数へ入れる`);
+  }
+
+  function combinedTernaryViolation(expression) {
+    const ternary = flattened(expression.getText());
+    return violationAt(expression, 'combined-ternary', `${ternary} — 三項演算子の中に三項演算子を置かない`);
+  }
+
+  /**
+   * @param source 構文木
+   * @returns トップレベルの関数のうち、名前がファイル名と違うもの(例外のファイルは空)
+   */
+  function functionPerFileViolations(source) {
+    const isExempt = OneFunctionExemptions.some(pattern => pattern.test(filePath.split(path.sep).join('/')));
+    if (isExempt) return [];
+    const fileName = comparableName(path.basename(filePath, path.extname(filePath)));
+    const mismatched = source.statements.flatMap(topLevelFunctions).filter(({ name }) => name !== undefined)
+      .filter(({ name }) => comparableName(name) !== fileName);
+    return mismatched.map(({ node, name }) =>
+      violationAt(node, 'one-function-per-file', `${name} — 1 ファイルの関数は 1 つで、関数名 = ファイル名にする`));
+  }
+
+  /**
+   * @param statement トップレベルの文
+   * @returns その文が置く関数(`name` が undefined なのは無名の default export。ファイルの関数として数えない)。
+   *          本体の無いオーバーロード・`declare` と、呼び出しで包んだ関数(`memo(() => …)`)は含めない
+   */
+  function topLevelFunctions(statement) {
+    if (ts.isFunctionDeclaration(statement)) {
+      return statement.body === undefined ? [] : [{ node: statement, name: statement.name?.text }];
+    }
+    if (ts.isVariableStatement(statement)) {
+      return statement.declarationList.declarations.filter(declaresFunction)
+        .map(declaration => ({ node: declaration, name: declaration.name.getText() }));
+    }
+    return [];
+  }
+
+  function declaresFunction(declaration) {
+    const initializer = declaration.initializer && ts.skipOuterExpressions(declaration.initializer);
+    return initializer !== undefined && ts.isFunctionLike(initializer);
+  }
+
+  /** @returns 大文字・小文字と区切り(`-` / `_` / `.`)を無視して比べられる綴り(`use-foo` と `useFoo` を同じにする) */
+  function comparableName(name) {
+    return name.toLowerCase().replace(/[-_.]/g, '');
+  }
+
+  function flattened(text) {
+    return text.replace(/\s+/g, ' ');
+  }
+
+  function violationAt(node, rule, message) {
+    const line = node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1;
+    return { rule, line, message, key: `${rule}\u0000${message}` };
+  }
+
+  /**
+   * @param after 書き換え後の違反
+   * @param before 書き換え前の違反
+   * @returns `after` のうち、同じ `key` の違反を `before` が持つ数を超えた分
+   */
+  function addedViolations(after, before) {
+    const remaining = new Map();
+    before.forEach(violation => remaining.set(violation.key, (remaining.get(violation.key) ?? 0) + 1));
+    return after.filter(violation => {
+      const count = remaining.get(violation.key) ?? 0;
+      remaining.set(violation.key, count - 1);
+      return count <= 0;
+    });
+  }
+}
+
+const result = codeStyleViolations(JSON.parse(fs.readFileSync(0, 'utf8')), process.env);
+process.stdout.write(result.report);
+process.exitCode = result.exitCode;

@@ -24,9 +24,10 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `block-git-add-all.sh` | `PreToolUse` (Bash) | **一括ステージングの禁止**(規範は `commit` スキル「禁止事項」)。`git add -A` / `--all` / `.` / `-a` を拒否する。ヒアドキュメントの本文と引用符の中(コマンド置換を含まないもの)は見ない |
 | `block-commit-md-heading.sh` | `PreToolUse` (Bash) | **コミット本文の行頭 `#` の禁止**(規範は `commit` スキルの本文の「書式」)。引用符の外に `git commit` があれば、ヒアドキュメントの本文(無ければコマンド全体)の行頭 `#` を拒否する |
 | `block-protected-branch-edit.sh` | `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit) | **保護ブランチでの編集の禁止**。フックの作業ディレクトリのブランチが保護ブランチ(一覧はフックの `protected_branches`)なら拒否する。入力は読まず、どのツールで止めるかは matcher が決める |
+| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS の編集が持ち込むコード規約の違反を拒否**(rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違えるの 3 つ。**書き換え前から在った違反は数えない**。構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通し、検出器が異常終了したら deny する |
 
 **移植元の検査フック（lint / typecheck / doc コメント / テスト規約 / import 規約 / 判別子の
-直読み / lint 抑制の禁止）は持ってきていない。** どれも TypeScript のソースと pnpm を
+直読み / lint 抑制の禁止）は持ってきていない。**(`block-code-style-violation.sh` は移植ではなく、agent-harness で新しく足した規約の検査) どれも TypeScript のソースと pnpm を
 前提にしていて、このリポジトリには対象が無い。ソースが入ったら、その言語の検査を
 **まず層 1・層 2 へ**置き（下の「強制力の序列」）、ここにはその共有版を足す。
 
@@ -62,6 +63,8 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/git-add-all-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-git-add-all.sh` の判定表(deny / pass / miss) |
 | `lib/commit-md-heading-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-commit-md-heading.sh` の判定表(deny / pass / miss / overdeny) |
 | `lib/protected-branch-edit-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-protected-branch-edit.sh` の判定表。一時リポジトリでブランチ・detached HEAD・作業ディレクトリを変えて deny / pass / miss / overdeny を確かめる |
+| `lib/code-style-violations.cjs` | `block-code-style-violation.sh` | コード規約の違反の検出器。書き換え後の内容を組み、`typescript` のコンパイラ API で構文木にして、書き換え前より増えた違反だけを報告する。違反の種類・1 ファイル 1 関数の例外・終了コードは doc と定数が持つ |
+| `lib/code-style-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表(deny / pass / miss)。Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無いの経路を見る。`typescript` は `npm root -g` から読み、node か `typescript` が無ければ飛ばしたと出す |
 
 ## 強制力の序列 — フックが発火しない実行環境がある
 
@@ -99,6 +102,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh`(セッション中の行為の禁止) | **無し**。どのコマンドでステージしたかはコミットに残らない |
 | `block-commit-md-heading.sh`(コミット本文の検査) | **無し**。ただし本文はコミットに残るので、push 前・CI へ移せる(まだ移していない) |
 | `block-protected-branch-edit.sh`(セッション中の行為の禁止) | **無し**。取り込む側が GitHub のブランチ保護を掛けていれば、push の時点では止まる |
+| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等)か push 前の検査へ移せる。スタック別ルール集(#27)で lint 設定を配るときに層 1・2 へ上げる |
 
 `block-parent-session-edit.sh` が発火する環境でも残る穴は 5 つ。
 
@@ -124,6 +128,16 @@ git のイベントに対応物が無い。
 | 区別しない | 対話中かどうか、ラベルを人が選んだかどうかは見ない(「種類の確定」の 4 の (a)・(b) の使い分けは拒否文の案内に頼る) |
 | MCP の発火 | `mcp__github__issue_write` で PreToolUse が発火するかは、移植元でも本物のセッションで確かめていない |
 
+`block-code-style-violation.sh` が発火する環境でも残る穴は次のとおり。取りこぼす形は判定表 `lib/code-style-cases.sh` が `miss` で固定している。
+
+| 残る穴 | 内容 |
+| --- | --- |
+| 見る構文の範囲 | 組んだ条件は `if` の条件だけを見る(`while`・三項演算子の条件・JSX の `{a && b && <X />}` は見ない。規範が `if` だけを名指すため)。条件の中のコールバックの中は数えない |
+| 関数として数える形 | `function` 宣言と、アロー関数・関数式を(括弧・`as`・`satisfies` を外して)直接入れた `const` / `let` だけ。`memo(() => …)` のように呼び出しで包んだもの・クラス・オブジェクトのメソッドは数えない |
+| 構文解析器が無い | 対象リポジトリに `typescript` が無い(依存を入れる前のクローンを含む)・コンパイラ API を持たない 7 系だけが入っているときは、何も見ずに通す |
+| 対象の言語 | 規範は言語を問わないが、フックが見るのは TS / JS だけ(構文解析器に対象リポジトリの `typescript` を使うため)。他の言語の編集は通す |
+| Bash 経由の書き換え | `sed -i` やリダイレクトでの書き換えは見ない(matcher が編集ツールだけのため) |
+
 `block-git-add-all.sh` / `block-commit-md-heading.sh` / `block-protected-branch-edit.sh` が発火する環境でも残る穴は
 次のとおり。取りこぼす形は各判定表が `miss` で、止めすぎる形は `overdeny` で固定している。
 
@@ -140,7 +154,7 @@ git のイベントに対応物が無い。
 
 `block-git-during-verification-agent.sh` / `block-run-without-install.sh` / `block-parent-session-edit.sh` /
 `block-issue-without-flow-kind.sh` / `block-issue-assign.sh` / `block-issue-comment-format.sh` /
-`block-git-add-all.sh` / `block-commit-md-heading.sh` / `block-protected-branch-edit.sh` は上の表のとおり CI の代替が**無し**。
+`block-git-add-all.sh` / `block-commit-md-heading.sh` / `block-protected-branch-edit.sh` / `block-code-style-violation.sh` は上の表のとおり CI の代替が**無し**。
 カナリア(次項)で不発が確定したら、「記録のみ」で終わらせず、そのフックが止めるはずだった
 操作を手動で確認する(`分類: hook-environment-guard-miss`)。
 
@@ -155,6 +169,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh` | このセッションで作ったコミットを `git show --stat <コミット>` で見て、意図しないファイル(`.env`・生成物など)が入っていないか確かめる |
 | `block-commit-md-heading.sh` | `git log origin/main..HEAD --format=%B \| grep -n '^#'` が何も出さないこと |
 | `block-protected-branch-edit.sh` | `git branch --show-current` が保護ブランチでなく、`git log origin/main..main` が何も出さないこと |
+| `block-code-style-violation.sh` | `git diff origin/main...HEAD` で足した TS / JS の行に、`if` の条件の `&&` / `\|\|`・三項演算子の入れ子・2 つ目のトップレベルの関数が無いか見る(判定表の入力の形でフックへ流してもよい) |
 
 `session-url-notice.sh` の不発は対応不要(上の表のとおり、失っても情報が 1 つ足りないだけで
 ガードは破れない)。
@@ -253,6 +268,9 @@ bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
 bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
 bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh
 bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
+
+# TS / JS のコード規約の判定表(node と typescript が要る。無ければ飛ばしたと出す)
+bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
 # 個々のフックへ JSON を直接流す
 echo '{"tool_input":{"command":"echo hook-canary"}}' | bash plugins/harness-core/hooks/hook-canary.sh

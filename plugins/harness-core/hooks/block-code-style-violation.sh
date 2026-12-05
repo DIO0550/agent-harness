@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+#
+# TypeScript / JavaScript のファイルへの Edit / Write / MultiEdit が、次の違反を新しく持ち込むなら拒否する PreToolUse フック
+# (rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」)。
+#
+# - `if` の条件に `&&` / `||` で組んだ式をそのまま置く
+# - 三項演算子の中に三項演算子を置く(入れ子・連鎖)
+# - トップレベルの関数を 2 つ以上置く・関数名をファイル名と違う名前にする
+#
+# 何を違反とみなすか・どのファイルを 1 ファイル 1 関数から外すかは、検出器 lib/code-style-violations.cjs の doc と
+# 定数だけが持つ。ここは入力を渡して、報告を deny の JSON にするだけ。
+#
+# 構文解析には対象リポジトリに入っている `typescript` を使う。node が使えない・`typescript` が見つからないなら通し、
+# 検出器が異常終了したら止める(`block-issue-assign.sh` と同じ非対称)。
+#
+# 他のフックと部品を共有しない(hooks/README.md「配線」の `lib/case-table.sh` の行)。
+set -uo pipefail
+
+hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+detector="$hook_dir/lib/code-style-violations.cjs"
+
+# 検出器を走らせ、最後まで走ったなら標準出力をそのまま書く。
+#
+# 検出器は違反を見つけたときだけ `[` で始まる報告の行を出して exit 1 で終わる。node は捕まえていない例外でも
+# exit 1 で終わるので、報告の行を出さずに 1 で終わったものを「走り切れなかった」とする。
+#
+# @returns 0 で終わった・報告の行を出して 1 で終わったなら 0、構文解析器が見つからない(exit 3)なら 3、それ以外は 1
+detector_report() {
+  local output status=0
+  output="$(node "$detector")" || status=$?
+  [ "$status" -eq 3 ] && return 3
+  [ "$status" -eq 0 ] && return 0
+  [ "$status" -eq 1 ] || return 1
+  grep -q '^\[' <<<"$output" || return 1
+  printf '%s' "$output"
+}
+
+# deny の JSON を標準出力へ書く。jq の無い環境でも組めるよう、検出器と同じ node で組む。
+#
+# $1 deny の理由
+print_deny() {
+  printf '%s' "$1" | node -e '
+const reason = require("node:fs").readFileSync(0, "utf8");
+const output = { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason };
+console.log(JSON.stringify({ hookSpecificOutput: output }));
+'
+}
+
+input="$(cat)"
+
+# 対象の拡張子でなければ node を起動しない。綴りの一覧は検出器の `ScriptKindByExtension` より広くてよい(検出器が絞る)。
+script_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?[jt]s|[jt]sx)"'
+[[ "$input" =~ $script_path_pattern ]] || exit 0
+
+node -e '' >/dev/null 2>&1 || exit 0
+
+status=0
+report="$(printf '%s' "$input" | detector_report 2>/dev/null)" || status=$?
+[ "$status" -eq 3 ] && exit 0
+if [ "$status" -ne 0 ]; then
+  print_deny "コード規約の検査(${detector})が異常終了したため、検査できませんでした。検査していない編集を通さないよう止めました。
+
+標準入力にこの呼び出しの PreToolUse の JSON を渡して \`node ${detector}\` を走らせ、検出器が落ちた原因を直してください。"
+  exit 0
+fi
+grep -q '^\[' <<<"$report" || exit 0
+
+print_deny "この編集はコード規約の違反を新しく持ち込むため、止めました(書き換え前から在った違反は数えていません)。
+
+${report}
+
+直し方:
+- combined-if-condition: 組んだ条件を、何を判定しているかを表す名前の変数へ入れてから \`if\` に置く
+- combined-ternary: 2 つ目の分岐は \`if\` / 早期 return / 名前を付けた変数へ分ける
+- one-function-per-file: 関数ごとにファイルを分け、ファイル名を関数名にする(例外は検出器の \`OneFunctionExemptions\`)
+
+規範は rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」。"
