@@ -1,3 +1,8 @@
+---
+paths:
+  - "**/*.stories.*"
+  - ".storybook/**"
+---
 # Storybook の規約
 
 Storybook の規範。共通の規範（`rules/coding.md` ほか）に足すもの。

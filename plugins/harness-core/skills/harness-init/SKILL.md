@@ -108,6 +108,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" diff . --detect .git/harnes
 | --- | --- |
 | `AGENTS.md` | 生成した中身の `@rules/` の行と節を既存の `AGENTS.md` へ手で足す(**足さないと `rules/` がロードされない**) |
 | `CLAUDE.md`(reason `not-symlink`) | 中身を `AGENTS.md` へ移してから、`CLAUDE.md` を `AGENTS.md` への symlink に置き換える |
+| `.claude/rules`(reason `not-symlink`) | 次のどちらか。(1) 既存の中身を `rules/` へ移し、`.claude/rules` を `../rules` への symlink に置き換える(推奨)。(2) 既存を残し、paths 付きの各規約について `ln -s ../../rules/<名前>.md .claude/rules/<名前>.md` を置く。どちらも ratchet の `-ef` の照合を通る。どちらも選ばないと、ratchet が exit 2 で止める |
 | `.claude/settings.json` | 該当キー(`enabledPlugins` / `extraKnownMarketplaces.agent-harness`)を人が直す |
 | `rules/` ほか | 既存を残すか、生成したもので置き換えるか |
 
@@ -153,4 +154,4 @@ echo hook-canary
      `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く
    - 新しいセッションを開き、`.claude/settings.json` でプラグインが有効になったかを `echo hook-canary` で確かめる
    - インストールの後処理(npm の `prepare` 等)があれば、そこから `bash harness/githooks/set-hooks-path.sh` を呼ぶ
-   - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)
+   - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)。`.claude/rules` も symlink で、無いと paths 付きの規約が読まれず、ratchet が exit 2

@@ -1,3 +1,7 @@
+---
+paths:
+  - "**/*.{ts,tsx,mts,cts}"
+---
 # TypeScript の規約
 
 TypeScript の規範。共通の規範（`rules/coding.md` ほか）に足すもの。

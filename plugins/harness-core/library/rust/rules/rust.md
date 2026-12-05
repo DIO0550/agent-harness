@@ -1,3 +1,9 @@
+---
+paths:
+  - "**/*.rs"
+  - "**/Cargo.toml"
+  - "**/clippy.toml"
+---
 # Rust の規約
 
 Rust の規範。共通の規範（`rules/coding.md` ほか）に足すもの。

@@ -8,6 +8,7 @@
 
 plan / apply は `{"actions": [{"path", "action", "reason"}]}` を書く（action は create / same / conflict /
 merge / unsupported-stack）。apply が書くのは create と merge だけで、既存のファイルを上書きしない。
+`.claude/rules` は `rules/` への symlink として書き、`paths:` を持つ規約は AGENTS.md の `@rules/` に並べずここから読み込ませる。
 diff は conflict の各パスについて、既存（a/）と生成したもの（b/）の unified diff を書く。
 check-library はライブラリの誤りを `<種別>: <場所>` で 1 行ずつ書いて exit 1、無ければ何も書かず exit 0。
 answers の誤り・detect の ambiguous を answers が解いていない（`unresolved: <kind>`）ときは exit 2。
@@ -22,11 +23,15 @@ import shlex
 import sys
 from pathlib import Path
 
+from is_path_scoped import is_path_scoped
+
 PluginRoot = Path(__file__).resolve().parent.parent
 DefaultLibrary = PluginRoot / "library"
 Templates = PluginRoot / "scaffold" / "templates"
 TemplateSuffix = ".tmpl"
 EntryFile = "AGENTS.md"
+ScopedRulesLink = ".claude/rules"
+ScopedRulesTarget = "../rules"
 ExecutableMode = 0o755
 PrePushPath = "harness/githooks/pre-push"
 NoCheckCommands = "# 検査コマンドは無い（harness-init で検出・指定されなかった）"
@@ -82,7 +87,7 @@ def library_problems(library):
         problems.append(f"missing-common: {library}/common")
     for stack_dir in sorted(path for path in library.iterdir() if path.is_dir()):
         rules_dir = stack_dir / "rules"
-        present = sorted(rule.name for rule in rules_dir.glob("*.md")) if rules_dir.is_dir() else []
+        present = sorted(rule.relative_to(rules_dir).as_posix() for rule in rules_dir.rglob("*.md")) if rules_dir.is_dir() else []
         for name in present:
             owners.setdefault(name, []).append(stack_dir.name)
         stack = read_stack(stack_dir)
@@ -147,12 +152,12 @@ def selected_stacks(library, stacks):
     return [library / "common", *(library / stack for stack in stacks if (library / stack).is_dir())]
 
 
-def placeholder_values(values, rule_names):
+def placeholder_values(values, imported_rule_names):
     """テンプレートの `{{…}}` に入れる文字列を返す。"""
     return {
         "summary": values["summary"],
         "stacks": "、".join(values["stacks"]) or "（検出したスタックは無い）",
-        "rules_imports": "\n".join(f"- @rules/{name}" for name in rule_names),
+        "rules_imports": "\n".join(f"- @rules/{name}" for name in imported_rule_names),
         "check_commands": "\n".join(values["check_commands"]) or NoCheckCommands,
     }
 
@@ -172,16 +177,20 @@ def render(text, values):
 
 
 def generated_files(library, values):
-    """書き出すファイルを {パス: 中身(bytes)} で返す（CLAUDE.md・settings.json・always-loaded-cap・scaffold.json を除く）。"""
+    """書き出すファイルを {パス: 中身(bytes)} で返す（CLAUDE.md・.claude/rules・settings.json・always-loaded-cap・scaffold.json を除く）。"""
     files = {}
-    rule_names = []
+    imported_rule_names = []
     for stack_dir in selected_stacks(library, values["stacks"]):
-        for rule in sorted((stack_dir / "rules").glob("*.md")):
-            files[f"rules/{rule.name}"] = rule.read_bytes()
-            rule_names.append(rule.name)
+        rules_dir = stack_dir / "rules"
+        for rule in sorted(rules_dir.rglob("*.md")):
+            name = rule.relative_to(rules_dir).as_posix()
+            content = rule.read_bytes()
+            files[f"rules/{name}"] = content
+            if not is_path_scoped(content):
+                imported_rule_names.append(name)
     for case in sorted((library / "common" / "case-law").glob("*.md")):
         files[f"harness/case-law/{case.name}"] = case.read_bytes()
-    placeholders = placeholder_values(values, rule_names)
+    placeholders = placeholder_values(values, imported_rule_names)
     for template in sorted(path for path in Templates.rglob("*") if path.is_file()):
         relative = template.relative_to(Templates).as_posix()
         if not relative.endswith(TemplateSuffix):
@@ -283,14 +292,17 @@ def resulting_bytes(root, entry):
 
 
 def always_loaded_lines(root, entries):
-    """apply の後の AGENTS.md + rules/*.md の行数を返す。"""
+    """apply の後の AGENTS.md と、paths: の無い rules/**/*.md の行数を返す。"""
     resulting = {entry["path"]: resulting_bytes(root, entry) for entry in entries if "target" not in entry}
-    existing_rules = [f"rules/{path.name}" for path in (root / "rules").glob("*.md") if path.is_file()]
+    rules_dir = root / "rules"
+    existing_rules = [f"rules/{path.relative_to(rules_dir).as_posix()}" for path in rules_dir.rglob("*.md") if path.is_file()]
     paths = {EntryFile, *existing_rules, *(path for path in resulting if path.startswith("rules/"))}
     total = 0
     for path in paths:
-        content = resulting[path] if path in resulting else (root / path).read_bytes()
-        total += (content or b"").count(b"\n")
+        content = (resulting[path] if path in resulting else (root / path).read_bytes()) or b""
+        if path != EntryFile and is_path_scoped(content):
+            continue
+        total += content.count(b"\n")
     return total
 
 
@@ -316,6 +328,8 @@ def planned_entries(root, library, values):
 
     action, reason = symlink_action(root, "CLAUDE.md", EntryFile)
     entries.append({"path": "CLAUDE.md", "action": action, "reason": reason, "target": EntryFile})
+    action, reason = symlink_action(root, ScopedRulesLink, ScopedRulesTarget)
+    entries.append({"path": ScopedRulesLink, "action": action, "reason": reason, "target": ScopedRulesTarget})
     entries.append(settings_entry(root))
 
     cap_path = "harness/records/always-loaded-cap"

@@ -1,3 +1,7 @@
+---
+paths:
+  - "**/*.{tsx,jsx}"
+---
 # React の規約
 
 React の規範。共通の規範（`rules/coding.md` ほか）に足すもの。

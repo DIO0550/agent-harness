@@ -17,8 +17,8 @@
 
 ## 常時ロードには上限がある
 
-**`AGENTS.md` + `rules/` の合計は `harness/records/always-loaded-cap` を超えない。** 足すなら同量を削る
-(削り先が出せないなら、その追加は `rules/` ではなく判例・観点・フックのどれかに置く)。
+**`AGENTS.md` と `paths:` の無い `rules/` の合計は `harness/records/always-loaded-cap` を超えない。** 足すなら同量を削る
+(削り先が出せないなら判例・観点・フックへ置く。`paths:` を付けて外へ出すのは、glob がその規範の要るファイルだけに合うとき)。
 上限は縮めたときに下げるだけで上げない。
 
 - 数え方: `bash harness/records/count.sh --ratchet`(pre-push と CI が実行し、実測と上限がずれていれば落ちる)
