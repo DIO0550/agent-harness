@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # `scaffold/templates/` と `library/common/` の写しが、agent-harness の原本と食い違っていないかの判定表。
-# あわせて、対象リポジトリへ書き出す範囲に agent-harness・移植元の固有の綴りが残っていないかを数える。
+# あわせて、対象リポジトリへ書き出す範囲（各スタックの rules を含む）に agent-harness・移植元の固有の綴りが
+# 残っていないかを数える。
 #
 # 使い方: bash plugins/harness-core/scaffold/lib/drift-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら写しと原本がずれている。
@@ -148,11 +149,31 @@ report_case 0 "$named_missing" "プラグインが名指す判例の見出し（
 #
 # @param $@ grep に渡す綴りと追加のオプション
 written_lines_with() {
-  grep -r "$@" "$templates" "$library/rules" "$library/case-law/README.md" | wc -l | tr -d ' '
+  grep -r "$@" "$templates" "$plugin_root"/library/*/rules "$library/case-law/README.md" | wc -l | tr -d ' '
 }
 
-report_case 0 "$(written_lines_with -F 'plugins/harness-core')" "plugins/harness-core の綴りが無い"
-report_case 0 "$(written_lines_with -i -F 'design-composer')" "design-composer が無い"
+written_range="書き出す範囲（templates・各スタックの rules・case-law/README）"
+report_case 0 "$(written_lines_with -F 'plugins/harness-core')" "${written_range}に plugins/harness-core が無い"
+report_case 0 "$(written_lines_with -i -F 'design-composer')" "${written_range}に design-composer が無い"
+report_case 0 "$(written_lines_with -i -F 'tightrope')" "${written_range}に tightrope が無い"
+report_case 0 "$(written_lines_with -i -F 'd-market')" "${written_range}に d-market が無い"
+
+# common 以外のスタックの rules で、判例を名指す行の数。スタックのフォルダが無ければ 0。
+stack_rules_lines_naming_case_law() {
+  local rules_dir
+  local stack_rules=()
+  for rules_dir in "$plugin_root"/library/*/rules; do
+    [ "$rules_dir" = "$library/rules" ] && continue
+    [ -d "$rules_dir" ] && stack_rules+=("$rules_dir")
+  done
+  if [ "${#stack_rules[@]}" -eq 0 ]; then
+    printf '0'
+    return 0
+  fi
+  grep -r '判例\|case-law' "${stack_rules[@]}" | wc -l | tr -d ' '
+}
+
+report_case 0 "$(stack_rules_lines_naming_case_law)" "common 以外のスタックの rules に判例の名指し（判例・case-law）が無い"
 
 report_cases_ran drift "$cases_before"
 
