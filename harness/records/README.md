@@ -25,7 +25,7 @@ HARNESS_CORE_ROOT=<harness-core のディレクトリ> bash harness/records/coun
 ```
 
 既定では分類ごとに「**最後の介入以降**の再発数」「そのうち人・bot まで届いた件数(すり抜け)」
-「通算」「介入後の記録の本数」「前回置いた層」を出す。`--ratchet` は `AGENTS.md` + `rules/` の
+「通算」「介入後の記録の本数」「前回置いた層」を出す。`--ratchet` は `AGENTS.md` と `paths:` の無い `rules/` の
 行数を `always-loaded-cap` と突き合わせる(pre-push と CI が実行する)。`--shrink` / `--unused` は
 プラグインの語彙表と装置を読むので `HARNESS_CORE_ROOT` が要る(スキルからは
 `HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}"` を付けて呼ぶ)。

@@ -14,11 +14,13 @@ library/<スタック>/
 - `rules` は `rules/` にある `.md` の名前と過不足なく揃える（`scaffold.py check-library` が `rules-list-mismatch` を出す）
 - `rules/` のファイル名はスタックをまたいで重ねない（同じく `duplicate-rule-file`）
 - `common` だけは `rules/` に 4 本を持ち、`case-law/` も持つ
+- スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` には付けない（付けるかは #41 で決める）
 
 ## 選ばれ方
 
 `scaffold.py` は `common` と、detect の `stacks`（answers に `stacks` があればそちら）のうちこのフォルダがあるスタックを選ぶ。
-選んだスタックの `rules/*.md` を対象リポジトリの `rules/` へ書き出し、`AGENTS.md` の `@rules/` に `common`、`stacks` の順で並べる。
+選んだスタックの `rules/**/*.md` を対象リポジトリの `rules/` へ書き出す。`AGENTS.md` の `@rules/` に `common`、`stacks` の順で並ぶのは `paths:` の無いものだけで、
+`paths:` のあるものは `.claude/rules`（`rules/` への symlink）から読み込まれる。
 フォルダが無いスタックは `unsupported-stack` になり、そのスタックについては共通の規範だけが置かれる。
 
 ## 判断の軸
@@ -35,3 +37,4 @@ library/<スタック>/
 4. **判例とリポジトリの名前を書かない。** スタックの rules は判例を持たず、特定のリポジトリの外でも意味が通る形にする
 5. **1 スタック 1 本、`<スタック>.md`**
 6. **javascript はフォルダを置かない。** 元にできる JavaScript の規範が無い（detect が返しても `unsupported-stack` になる）
+7. **スタックの規約は `paths:` でそのスタックのファイル（設定ファイルを含む）に絞る。** 設定ファイルは本文が名指すものだけを入れる

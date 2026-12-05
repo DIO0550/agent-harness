@@ -11,8 +11,9 @@
 #
 # 使い方:
 #   count.sh            分類ごとの再発数・すり抜け・通算・以降・最終介入を出す（増やす側）
-#   count.sh --ratchet  常時ロード（AGENTS.md + rules/）の行数を always-loaded-cap と突き合わせる。
-#                       一致で exit 0、超過・下回りで exit 1、always-loaded-cap が無い・数でなければ exit 2
+#   count.sh --ratchet  常時ロード（AGENTS.md + paths の無い rules/）の行数を always-loaded-cap と突き合わせる。
+#                       一致で exit 0、超過・下回りで exit 1、always-loaded-cap が無い・数でない・
+#                       paths: を持つ rules/ のファイルが .claude/rules の下の同じパスと同じファイルでなければ exit 2
 #   count.sh --shrink   縮める側の条件を数字で出す（Step 3 の棚卸し。--unused を含む）
 #   count.sh --unused   語彙表にあるが記録に 1 件も出ていない分類だけを出す
 #
@@ -38,14 +39,48 @@ fi
 
 cd "$(dirname "$0")"
 
-# 常時ロード（AGENTS.md があればそれと rules/*.md）の行数を書く。
+# 規約の行数か、paths: を持つ規約のパスを書く。
+#
+# paths: を持つのは、先頭行が `---` で、閉じる `---` より前の小文字の `paths:` が、同じ行に空でも `[]` でもない値か
+# `-` で始まる続きの行を持つ規約（行末の CR はいくつ重なっても見ない）。harness-core プラグインの scaffold の is_path_scoped.py と同じ判定。
+#
+# @param $1 `always`（既定）は常時ロード（AGENTS.md があればそれと paths: の無い rules/**/*.md）の行数、
+#           `scoped` は paths: を持つ rules/**/*.md の行数、`scoped-paths` はそのパスを 1 行に 1 つ
 loaded_lines() {
+  local mode="${1:-always}"
   (
     cd ../..
-    shopt -s nullglob
-    files=(rules/*.md)
-    [ -f AGENTS.md ] && files=(AGENTS.md "${files[@]}")
-    cat "${files[@]}" /dev/null | wc -l | tr -d ' '
+    always_files=()
+    scoped_files=()
+    while IFS= read -r -d '' file; do
+      if awk '
+        BEGIN { scoped = 0 }
+        { sub(/\r+$/, "") }
+        FNR == 1 { if ($0 != "---") exit; next }
+        $0 == "---" { scoped = valued; exit }
+        /^paths:/ {
+          value = $0
+          sub(/^paths:[ \t]*/, "", value)
+          sub(/[ \t]+$/, "", value)
+          if (value != "" && value != "[]") valued = 1
+          listing = (value == "")
+          next
+        }
+        listing && /^[ \t]*-([ \t]|$)/ { valued = 1; next }
+        /^[^ \t]/ { listing = 0 }
+        END { exit !scoped }
+      ' "$file"; then
+        scoped_files+=("$file")
+      else
+        always_files+=("$file")
+      fi
+    done < <([ -d rules ] && find -H rules -name '*.md' \( -type f -o -type l \) -print0 | sort -z)
+    [ -f AGENTS.md ] && always_files=(AGENTS.md "${always_files[@]}")
+    case "$mode" in
+      scoped-paths) printf '%s\n' "${scoped_files[@]}" | sed '/^$/d' ;;
+      scoped) cat "${scoped_files[@]}" /dev/null | wc -l | tr -d ' ' ;;
+      *) cat "${always_files[@]}" /dev/null | wc -l | tr -d ' ' ;;
+    esac
   )
 }
 
@@ -69,18 +104,27 @@ cap_value() {
 case "${1:-}" in
   --ratchet)
     cap="$(cap_value)" || exit 2
+    while IFS= read -r scoped_path; do
+      [ -n "$scoped_path" ] || continue
+      [ "../../.claude/${scoped_path}" -ef "../../${scoped_path}" ] && continue
+      printf '%s は paths: を持つのに .claude/rules から読めない — .claude/rules を ../rules への symlink にする（Windows では git config core.symlinks true でクローンし直す）\n' \
+        "$scoped_path" >&2
+      exit 2
+    done <<EOF
+$(loaded_lines scoped-paths)
+EOF
     loaded="$(loaded_lines)"
     if [ "$loaded" -gt "$cap" ]; then
-      printf '常時ロード（AGENTS.md + rules/）が上限を超えています: %s / %s 行 — 足した分と同量を削るか、判例・フックへ移す\n' \
+      printf '常時ロード（AGENTS.md + paths の無い rules/）が上限を超えています: %s / %s 行 — 足した分と同量を削るか、判例・フックへ移す\n' \
         "$loaded" "$cap"
       exit 1
     fi
     if [ "$loaded" -lt "$cap" ]; then
-      printf '常時ロード（AGENTS.md + rules/）が上限を下回りました: %s / %s 行 — harness/records/always-loaded-cap を %s へ下げる（上げない）\n' \
+      printf '常時ロード（AGENTS.md + paths の無い rules/）が上限を下回りました: %s / %s 行 — harness/records/always-loaded-cap を %s へ下げる（上げない）\n' \
         "$loaded" "$cap" "$loaded"
       exit 1
     fi
-    printf '常時ロード（AGENTS.md + rules/）: %s / %s 行\n' "$loaded" "$cap"
+    printf '常時ロード（AGENTS.md + paths の無い rules/）: %s / %s 行\n' "$loaded" "$cap"
     exit 0
     ;;
   --unused | --shrink)
@@ -231,11 +275,12 @@ if [ "${1:-}" = "--shrink" ]; then
   printf '%s\n' "3. 常時ロードの行数"
   loaded="$(loaded_lines)"
   if cap="$(cap_value 2>/dev/null)"; then
-    printf '     %-34s %4s / %s 行%s\n' "AGENTS.md + rules/" "$loaded" "$cap" \
+    printf '     %-34s %4s / %s 行%s\n' "AGENTS.md + paths の無い rules/" "$loaded" "$cap" \
       "$([ "$loaded" -gt "$cap" ] && printf ' ← 超過' || true)"
   else
-    printf '     %-34s %4s 行（always-loaded-cap を読めない。--ratchet が理由を出す）\n' "AGENTS.md + rules/" "$loaded"
+    printf '     %-34s %4s 行（always-loaded-cap を読めない。--ratchet が理由を出す）\n' "AGENTS.md + paths の無い rules/" "$loaded"
   fi
+  printf '     %-34s %4s 行\n' "paths 付きの rules/" "$(loaded_lines scoped)"
   growth="$(wc -l < "$HARNESS_CORE_ROOT/skills/harness-growth/SKILL.md")"
   printf '     %-34s %4s / %s 行%s\n\n' "harness-growth/SKILL.md" "$growth" 200 \
     "$([ "$growth" -gt 200 ] && printf ' ← 超過' || true)"

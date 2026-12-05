@@ -22,6 +22,7 @@ tools: Read, Grep, Glob, Bash
 - `rules/coding.md` — 失敗を握りつぶさない・コメント(doc と Why / Why not)・規約の適用範囲
 - `rules/naming.md` — 名前と実体を一致させる・内容を表さない汎用語を使わない
 - `rules/testing.md` — assert は「落ちうるか」と「1 つの仕様か」で見る
+- `rules/` の他の `.md`（スタック別。`paths:` で読み込みが絞られる）も開く
 - `harness/case-law/coding.md` / `naming.md` / `testing.md` / `ui.md` — 過去に踏んだ実例
 
 **判断基準は `rules/`、実例は `harness/case-law/`。**

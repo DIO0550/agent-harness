@@ -1,3 +1,8 @@
+---
+paths:
+  - "src-tauri/**"
+  - "**/*.{ts,tsx,js,jsx}"
+---
 # Tauri の規約
 
 Tauri の規範。共通の規範（`rules/coding.md` ほか）に足すもの。

@@ -24,6 +24,7 @@ tools: Read, Grep, Glob, Bash
 - `rules/coding.md` — イミュータブル・関数のシグネチャ・コメント・規約の適用範囲
 - `rules/naming.md` — 名前と実体の一致
 - `rules/testing.md` — 振る舞いのテスト・配置と命名
+- `rules/` の他の `.md`（スタック別。`paths:` で読み込みが絞られる）も開く
 - `harness/case-law/planning.md` — 計画で過去に踏んだ実例
 - `harness/case-law/<該当する規約と同名>.md` — その観点で過去に踏んだ実例
 

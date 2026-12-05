@@ -19,6 +19,7 @@ plugin_root="$(cd "$lib_dir/../.." && pwd)"
 scaffold="$plugin_root/scaffold/scaffold.py"
 detect="$plugin_root/scaffold/detect.py"
 real_library="$plugin_root/library"
+frontmatter_cases="$plugin_root/scaffold/templates/harness/records/frontmatter-cases.txt"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
@@ -96,17 +97,49 @@ put() {
   printf '%s\n' "$2" >"$repo/$1"
 }
 
+# frontmatter-cases.txt の 1 件の本文を書く。見出しに crlf / crcrlf がある件は各行の末尾に CR を 1 つ / 2 つ付ける。
+#
+# templates の count-cases.sh にも同じ形で 2 つの関数があるが、共通化しない。count-cases.sh は対象リポジトリへ
+# 単独で写され、そこにはこのファイルもプラグインの lib も無いため。
+#
+# @param $1 件の名前
+frontmatter_case() {
+  awk -v want="$1" '
+    /^=== / {
+      inside = ($3 == want)
+      ending = ""
+      if ($4 == "crlf") ending = "\r"
+      if ($4 == "crcrlf") ending = "\r\r"
+      next
+    }
+    inside { printf "%s%s\n", $0, ending }
+  ' "$frontmatter_cases"
+}
+
+# frontmatter-cases.txt の件のうち、種別が合うものの名前を 1 行に 1 つ書く。
+#
+# @param $1 種別（`scoped` / `always`）
+frontmatter_case_names() {
+  awk -v want="$1" '/^=== / && $2 == want { print $3 }' "$frontmatter_cases"
+}
+
 # フィクスチャのライブラリを作る。`common`（rules は coding.md と naming.md、判例は README と 7 本）と、
-# 選んだときだけ使われる `fixture-stack`（rules は fixture-stack.md）を持つ。
+# 選んだときだけ使われる `fixture-stack`（rules は fixture-stack.md）・`scoped-stack`（rules は `paths:` を持つ
+# scoped-stack.md）・`nested-stack`（rules は入れ子の sub/nested.md）を持つ。
 build_fixture_library() {
   local name
   rm -rf "${fixture_library:?}"
-  mkdir -p "$fixture_library/common/rules" "$fixture_library/common/case-law" "$fixture_library/fixture-stack/rules"
+  mkdir -p "$fixture_library/common/rules" "$fixture_library/common/case-law" "$fixture_library/fixture-stack/rules" \
+    "$fixture_library/scoped-stack/rules" "$fixture_library/nested-stack/rules/sub"
   printf '%s\n' '{"name":"common","rules":["coding.md","naming.md"]}' >"$fixture_library/common/stack.json"
   printf '%s\n' '# コーディング規約（フィクスチャ）' >"$fixture_library/common/rules/coding.md"
   printf '%s\n' '# 命名規約（フィクスチャ）' >"$fixture_library/common/rules/naming.md"
   printf '%s\n' '{"name":"fixture-stack","rules":["fixture-stack.md"]}' >"$fixture_library/fixture-stack/stack.json"
   printf '%s\n' '# スタックの規約（フィクスチャ）' >"$fixture_library/fixture-stack/rules/fixture-stack.md"
+  printf '%s\n' '{"name":"scoped-stack","rules":["scoped-stack.md"]}' >"$fixture_library/scoped-stack/stack.json"
+  frontmatter_case list >"$fixture_library/scoped-stack/rules/scoped-stack.md"
+  printf '%s\n' '{"name":"nested-stack","rules":["sub/nested.md"]}' >"$fixture_library/nested-stack/stack.json"
+  printf '%s\n' '# 入れ子の規約（フィクスチャ）' >"$fixture_library/nested-stack/rules/sub/nested.md"
   for name in README architecture coding naming planning process testing ui; do
     printf '# 判例: %s（フィクスチャ）\n' "$name" >"$fixture_library/common/case-law/$name.md"
   done
@@ -180,8 +213,8 @@ print(json.dumps(eval(sys.argv[2]), ensure_ascii=False, separators=(",", ":"), s
 ' "$repo/.claude/settings.json" "$1" 2>/dev/null || printf 'error(json)'
 }
 
-# apply の後の AGENTS.md の `@rules/` の行が、書き出した rules/*.md と一致すればその並びを JSON で書く。
-# 食い違えば両方を書き、AGENTS.md が無ければ `absent`。
+# apply の後の AGENTS.md の `@rules/` の行に並ぶ規約と、rules/ の直下にある .md（下のフォルダは見ない）を、
+# どちらも整列した JSON で `imported=<並び> written=<並び>` と書く。AGENTS.md が無ければ `absent`。
 imported_rules() {
   [ -f "$repo/AGENTS.md" ] || {
     printf 'absent'
@@ -193,25 +226,47 @@ agents, rules = sys.argv[1:3]
 imported = sorted(re.findall(r"^- @rules/(\S+\.md)", open(agents, encoding="utf-8").read(), re.M))
 written = sorted(name for name in os.listdir(rules) if name.endswith(".md")) if os.path.isdir(rules) else []
 dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-print(dump(imported) if imported == written else f"imported={dump(imported)} written={dump(written)}")
+print(f"imported={dump(imported)} written={dump(written)}")
 ' "$repo/AGENTS.md" "$repo/rules"
 }
 
-# always-loaded-cap が対象リポジトリの AGENTS.md + rules/*.md の行数と一致すれば `match`、食い違えば両方を書く。
-# always-loaded-cap が無ければ `absent`。
+# always-loaded-cap を、対象リポジトリに生成した harness/records/count.sh --ratchet に当てる。
+# exit 0 なら `match`、そうでなければ `exit=<終了コード>`。always-loaded-cap が無ければ `absent`。
 cap_state() {
-  local loaded cap
+  local status
   [ -f "$repo/harness/records/always-loaded-cap" ] || {
     printf 'absent'
     return 0
   }
-  loaded="$(cd "$repo" && cat AGENTS.md rules/*.md 2>/dev/null | wc -l | tr -d ' ')"
-  cap="$(tr -d '[:space:]' <"$repo/harness/records/always-loaded-cap")"
-  if [ "$cap" = "$loaded" ]; then
+  (cd "$repo" && bash harness/records/count.sh --ratchet >/dev/null 2>&1)
+  status=$?
+  if [ "$status" -eq 0 ]; then
     printf 'match'
   else
-    printf 'cap=%s 実測=%s' "$cap" "$loaded"
+    printf 'exit=%s' "$status"
   fi
+}
+
+# apply の後の always-loaded-cap の値を書く（無ければ `absent`）。
+written_cap() {
+  if [ -f "$repo/harness/records/always-loaded-cap" ]; then
+    tr -d '[:space:]' <"$repo/harness/records/always-loaded-cap"
+  else
+    printf 'absent'
+  fi
+}
+
+# apply の後の always-loaded-cap が、対象リポジトリに何も無いときの値（`bare_cap`）より何行増えたかを書く。
+# どちらかの always-loaded-cap が無ければ `absent`。
+cap_increase() {
+  local cap either_cap_missing=false
+  cap="$(written_cap)"
+  { [ "$cap" = absent ] || [ "$bare_cap" = absent ]; } && either_cap_missing=true
+  if [ "$either_cap_missing" = true ]; then
+    printf 'absent'
+    return 0
+  fi
+  printf '%s' "$((cap - bare_cap))"
 }
 
 # 対象リポジトリのファイルの mode を 8 進で書く（無ければ `absent`）。
@@ -325,10 +380,10 @@ new_repo
 expected_paths="$(python3 -c '
 import json, sys
 print(json.dumps(sorted(sys.argv[1:]), ensure_ascii=False, separators=(",", ":")))
-' AGENTS.md CLAUDE.md rules/coding.md rules/naming.md \
+' AGENTS.md CLAUDE.md .claude/rules rules/coding.md rules/naming.md \
   harness/case-law/README.md harness/case-law/architecture.md harness/case-law/coding.md harness/case-law/naming.md \
   harness/case-law/planning.md harness/case-law/process.md harness/case-law/testing.md harness/case-law/ui.md \
-  harness/records/README.md harness/records/count.sh harness/records/count-cases.sh harness/records/always-loaded-cap \
+  harness/records/README.md harness/records/count.sh harness/records/count-cases.sh harness/records/frontmatter-cases.txt harness/records/always-loaded-cap \
   harness/githooks/pre-push harness/githooks/set-hooks-path.sh harness/githooks/README.md \
   .github/workflows/pr-closing-issue.yml .github/workflows/harness.yml \
   .github/scripts/check-pr-closing-issue.sh .github/scripts/check-pr-closing-issue-cases.sh \
@@ -405,18 +460,21 @@ report_case unsupported-stack "$(planned unsupported haskell)" "library に無�
 
 new_repo
 run_scaffold apply >/dev/null
-report_case '["coding.md","naming.md"]' "$(imported_rules)" "AGENTS.md の @rules/ の行が書き出した rules/*.md と一致"
+report_case 'imported=["coding.md","naming.md"] written=["coding.md","naming.md"]' "$(imported_rules)" \
+  "AGENTS.md の @rules/ の行が、書き出した rules/ の直下の規約と一致"
 
 new_repo
 printf '%s\n' '{"stacks":["fixture-stack"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply >/dev/null
-report_case '["coding.md","fixture-stack.md","naming.md"]' "$(imported_rules)" \
-  "ライブラリにあるスタックを選ぶと、その rules が書き出され AGENTS.md の @rules/ にも足される"
+report_case 'imported=["coding.md","fixture-stack.md","naming.md"] written=["coding.md","fixture-stack.md","naming.md"]' \
+  "$(imported_rules)" \
+  "ライブラリにあるスタックを選ぶと、その rules が書き出され、paths の無い rules は AGENTS.md の @rules/ にも足される"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","stacks":["fixture-stack"]}' >"$answers_json"
 run_scaffold apply >/dev/null
-report_case '["coding.md","fixture-stack.md","naming.md"]' "$(imported_rules)" "answers の stacks が detect の stacks を上書きする"
+report_case 'imported=["coding.md","fixture-stack.md","naming.md"] written=["coding.md","fixture-stack.md","naming.md"]' \
+  "$(imported_rules)" "answers の stacks が detect の stacks を上書きし、その paths の無い rules が @rules/ に入る"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","check_commands":["true check-beta","true check-alpha"]}' >"$answers_json"
@@ -484,7 +542,7 @@ report_case match "$record_got" "scaffold.json に書いたファイルの sha25
 
 new_repo
 run_scaffold apply >/dev/null
-report_case match "$(cap_state)" "always-loaded-cap は apply 後の AGENTS.md + rules/ の行数"
+report_case match "$(cap_state)" "always-loaded-cap は apply 後に生成した count.sh --ratchet と一致"
 
 new_repo
 run_scaffold apply >/dev/null
@@ -511,7 +569,13 @@ new_repo
 put rules/coding.md $'# 対象リポジトリが持っていた coding.md\n\n生成するものより長い'
 put rules/local.md $'# 対象リポジトリだけの規約\n\n1\n2'
 run_scaffold apply >/dev/null
-report_case match "$(cap_state)" "always-loaded-cap は conflict で残る rules と既存の rules を含めて数える"
+report_case match "$(cap_state)" "always-loaded-cap は conflict で残る rules と既存の rules を含めても、生成した count.sh --ratchet と一致"
+
+new_repo
+frontmatter_case list >"$repo/AGENTS.md"
+run_scaffold apply >/dev/null
+report_case match "$(cap_state)" \
+  "既存の AGENTS.md が paths: を持つ frontmatter で始まっても常時ロードに数え、生成した count.sh --ratchet と一致"
 
 new_repo
 put rules/coding.md '# 対象リポジトリが持っていた coding.md'
@@ -549,6 +613,68 @@ new_repo
 printf '%s\n' '{"stacks":["react","rust","storybook","tauri","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 report_case '[]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" unsupported-stacks 2>/dev/null || printf 'error')" \
   "detect が返す typescript・react・rust・tauri・storybook はどれも unsupported-stack にならない"
+
+new_repo
+run_scaffold apply >/dev/null
+report_case symlink:../rules "$(link_state_of .claude/rules)" "apply で書いた .claude/rules は ../rules を指す symlink"
+
+new_repo
+mkdir -p "$repo/.claude"
+ln -s ../rules "$repo/.claude/rules"
+report_case same "$(planned action .claude/rules)" ".claude/rules が ../rules を指す symlink なら same"
+
+new_repo
+mkdir -p "$repo/.claude/rules"
+report_case conflict "$(planned action .claude/rules reason=not-symlink)" "既存の .claude/rules がディレクトリなら conflict（not-symlink）"
+
+new_repo
+printf '%s\n' '{"stacks":["scoped-stack"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply >/dev/null
+report_case 'imported=["coding.md","naming.md"] written=["coding.md","naming.md","scoped-stack.md"]' "$(imported_rules)" \
+  "paths 付きの規約は書き出すが @rules/ に入れない"
+
+# 対象リポジトリに何も無いときの always-loaded-cap。以下のケースは、ここからの差で見る
+new_repo
+run_scaffold apply >/dev/null
+bare_cap="$(written_cap)"
+
+new_repo
+printf '%s\n' '{"stacks":["scoped-stack"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply >/dev/null
+scoped_cap="$(written_cap)"
+scoped_cap_got=same
+[ "$scoped_cap" = "$bare_cap" ] || scoped_cap_got="$bare_cap,$scoped_cap"
+report_case same "$scoped_cap_got" "paths 付きのスタックを選んでも always-loaded-cap は変わらない"
+
+for kind in scoped always; do
+  for name in $(frontmatter_case_names "$kind"); do
+    new_repo
+    mkdir -p "$repo/rules"
+    frontmatter_case "$name" >"$repo/rules/extra.md"
+    extra_lines="$(wc -l <"$repo/rules/extra.md" | tr -d ' ')"
+    run_scaffold apply >/dev/null
+    expected_increase="$extra_lines"
+    label="既存の rules/ にある frontmatter $name の規約は always-loaded-cap にその行数を足す"
+    if [ "$kind" = scoped ]; then
+      expected_increase=0
+      label="既存の rules/ にある frontmatter $name の規約は always-loaded-cap に足さない"
+    fi
+    report_case "$expected_increase" "$(cap_increase)" "$label"
+  done
+done
+
+new_repo
+put rules/sub/local.md $'# 対象リポジトリだけの入れ子の規約\n\n1'
+run_scaffold apply >/dev/null
+report_case 3 "$(cap_increase)" "対象リポジトリの rules/ の下のフォルダにある既存の規約も always-loaded-cap に数える"
+
+new_repo
+printf '%s\n' '{"stacks":["nested-stack"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply >/dev/null
+report_case file "$(link_state_of rules/sub/nested.md)" "ライブラリの入れ子の規約は rules/sub/nested.md に書き出す"
+
+report_case none "$(problem_kinds_of "$fixture_library")" \
+  "入れ子を stack.json に sub/nested.md と書いたライブラリは check-library に通る"
 
 report_cases_ran scaffold "$cases_before"
 

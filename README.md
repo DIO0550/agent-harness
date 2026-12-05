@@ -48,7 +48,7 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 
 - `AGENTS.md`（`CLAUDE.md` はその symlink）— 規約一覧の `@rules/` の import と、検査コマンド
 - `rules/`（共通 + スタック別）・`harness/case-law/`・`harness/records/`（`count.sh` と `always-loaded-cap`）
-- `harness/githooks/pre-push`・`.github/`（CI・Issue テンプレート）・`.claude/settings.json`（プラグインの有効化）
+- `harness/githooks/pre-push`・`.github/`（CI・Issue テンプレート）・`.claude/settings.json`（プラグインの有効化）・`.claude/rules`（`rules/` への symlink。`paths:` 付きの規約を読み込ませる）
 
 書き出したあと、配線・push 前検査・常時ロードの上限を一度走らせて確かめてから渡す。手順は
 [`plugins/harness-core/skills/harness-init/SKILL.md`](plugins/harness-core/skills/harness-init/SKILL.md)。
@@ -66,7 +66,7 @@ echo hook-canary                          # フックが発火する環境かを
 
 | 置き場所 | 中身 |
 | --- | --- |
-| [`rules/`](rules/) | 規範。`AGENTS.md` から常時ロードする（上限は `harness/records/always-loaded-cap`。`count.sh --ratchet` が突き合わせる） |
+| [`rules/`](rules/) | 規範。`paths:` の無いものは `AGENTS.md` から常時、あるものは合うファイルを触ったときに読み込む（上限は `harness/records/always-loaded-cap`。`count.sh --ratchet` が突き合わせる） |
 | [`harness/case-law/`](harness/case-law/) | 判例。常時ロードしない。迷ったとき・指摘を受けたときだけ読む |
 | [`harness/records/`](harness/records/) | マージ後の評価記録。`count.sh` が分類ごとの再発数を数える |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
@@ -99,7 +99,7 @@ echo hook-canary                          # フックが発火する環境かを
 
 ```bash
 bash harness/records/count.sh             # 分類ごとの再発数を数える
-bash harness/records/count.sh --ratchet   # 常時ロード（AGENTS.md + rules/）の行数と上限を突き合わせる
+bash harness/records/count.sh --ratchet   # 常時ロード（AGENTS.md と paths の無い rules/）の行数と上限を突き合わせる
 HARNESS_CORE_ROOT=plugins/harness-core bash harness/records/count.sh --shrink   # 縮める候補を出す（harness-growth の Step 3）
 bash harness/records/count-cases.sh       # 記録の集計の判定表
 bash plugins/harness-core/scaffold/lib/detect-cases.sh    # harness-init の検出の判定表
