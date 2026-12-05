@@ -36,6 +36,7 @@ base_answers='{"summary":"テスト用のリポジトリ"}'
 # - `action <パス> [<別のパス>=<action>]... [reason=<reason>]`: そのパスの action（無ければ `absent`）。
 #   添えた条件が満たされなければ、満たされなかった条件を括弧で添える
 # - `unsupported <スタック>`: そのスタックを指す unsupported-stack があれば `unsupported-stack`、無ければ `absent`
+# - `unsupported-stacks`: unsupported-stack のパス（`library/<スタック>`）から取り出したスタック名を整列した一覧
 projector="$(cat <<'PY'
 import json
 import sys
@@ -72,6 +73,9 @@ elif mode == "unsupported":
         for entry in actions
     )
     print("unsupported-stack" if hit else "absent")
+elif mode == "unsupported-stacks":
+    stacks = sorted(entry["path"].split("/", 1)[1] for entry in actions if entry["action"] == "unsupported-stack")
+    print(json.dumps(stacks, ensure_ascii=False, separators=(",", ":")))
 PY
 )"
 
@@ -540,6 +544,11 @@ for manifest in package.json Cargo.toml; do
   fi
   report_case 0 "$ratchet_got" "$label"
 done
+
+new_repo
+printf '%s\n' '{"stacks":["react","rust","storybook","tauri","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+report_case '[]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" unsupported-stacks 2>/dev/null || printf 'error')" \
+  "detect が返す typescript・react・rust・tauri・storybook はどれも unsupported-stack にならない"
 
 report_cases_ran scaffold "$cases_before"
 
