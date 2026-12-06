@@ -3,7 +3,7 @@
 # `scaffold/templates/` と `library/common/` の写しが、agent-harness の原本と食い違っていないかの判定表。
 # あわせて、対象リポジトリへ書き出す範囲（各スタックの rules を含む）に agent-harness・移植元の固有の綴りが
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
-# （`moved_section_references.py`）を見る。
+# （`moved_section_reference_count.py`）を見る。
 #
 # 照合する共通の規約は、`library/common/stack.json` の `rules` と agent-harness の `rules/` 直下の `.md` を合わせたもの。
 # 片方だけから作ると、agent-harness に足して library と stack.json の両方へ写し忘れた規約が照合から漏れる。
@@ -25,7 +25,7 @@ plugin_root="$(cd "$lib_dir/../.." && pwd)"
 repo_root="$(cd "$plugin_root/../.." && pwd)"
 templates="$plugin_root/scaffold/templates"
 library="$plugin_root/library/common"
-moved_section_references="$lib_dir/moved_section_references.py"
+moved_section_reference_count="$lib_dir/moved_section_reference_count.py"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
@@ -201,37 +201,45 @@ print(f"{missing + unresolved} {len(resolved)}")
 PY
 )"
 read -r named_missing named_count <<<"$(python3 -c "$named_headings" "$plugin_root" "$library/case-law" "$repo_root/harness/case-law" 2>&1)"
-[ "${named_count:-}" = 24 ] || named_missing="照合した見出しが ${named_count:-0} 件"
-report_case 0 "$named_missing" "プラグインが名指す判例の見出し（24 件）が library/common/case-law/ と agent-harness の判例の両方にある"
+[ "${named_count:-}" = 25 ] || named_missing="照合した見出しが ${named_count:-0} 件"
+report_case 0 "$named_missing" "プラグインが名指す判例の見出し（25 件）が library/common/case-law/ と agent-harness の判例の両方にある"
 
-# 規約 2 本（a.md は `## 甲`、b.md は `## 乙`・`### 丙`・`## 「丁」を数える`）と、名指しを書いた文書 1 本を
-# 一時ディレクトリに置き、`moved_section_references.py` の出力を書く。
+# 規約 2 本（a.md は `## 甲`・`## 己`、b.md は `## 乙`・`### 丙`・`## 「丁」を数える`・`## 己`）と、名指しを書いた
+# 文書 1 本を一時ディレクトリに置き、`moved_section_reference_count.py` の出力を書く。
 #
 # @param $1 文書のファイル名
 # @param $2 文書の中身
-moved_references_in_fixture() {
+# @param $3 （任意）文書を指す symlink のファイル名
+moved_reference_count_in_fixture() {
   local fixture
   fixture="$(mktemp -d "$work/moved.XXXXXX")"
   mkdir -p "$fixture/rules"
-  printf '%s\n' '# 規約 A' '' '## 甲' >"$fixture/rules/a.md"
-  printf '%s\n' '# 規約 B' '' '## 乙' '' '### 丙' '' '## 「丁」を数える' >"$fixture/rules/b.md"
+  printf '%s\n' '# 規約 A' '' '## 甲' '' '## 己' >"$fixture/rules/a.md"
+  printf '%s\n' '# 規約 B' '' '## 乙' '' '### 丙' '' '## 「丁」を数える' '' '## 己' >"$fixture/rules/b.md"
   printf '%s\n' "$2" >"$fixture/$1"
-  python3 "$moved_section_references" "$fixture/rules" "$fixture" 2>&1
+  [ -z "${3:-}" ] || ln -s "$1" "$fixture/$3"
+  python3 "$moved_section_reference_count" "$fixture/rules" "$fixture" 2>&1
 }
 
-report_case 0 "$(moved_references_in_fixture doc.md $'rules/a.md「甲」を見る\nrules/a.md「戊」を見る')" \
+report_case 0 "$(moved_reference_count_in_fixture doc.md $'rules/a.md「甲」を見る\nrules/a.md「戊」を見る')" \
   "名指したファイルにある節と、どこにも無い節は数えない"
-report_case 1 "$(moved_references_in_fixture doc.md 'rules/a.md「乙」を見る')" \
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「乙」を見る')" \
   "別のファイルにある ## の節を名指したら 1 件"
-report_case 1 "$(moved_references_in_fixture doc.sh $'# 詳しくは rules/a.md\n# 「乙」を見る')" \
+report_case 1 "$(moved_reference_count_in_fixture doc.sh $'# 詳しくは rules/a.md\n# 「乙」を見る')" \
   "名指しが # を挟んで 2 行にまたがっても 1 件"
-report_case 1 "$(moved_references_in_fixture doc.md 'rules/a.md「丙」を見る')" \
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「丙」を見る')" \
   "### の見出しへの名指しも 1 件"
-report_case 1 "$(moved_references_in_fixture doc.md 'rules/a.md「『丁』を数える」を見る')" \
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「『丁』を数える」を見る')" \
   "見出しの「」を『』で書いた名指しも 1 件"
-report_case 1 "$(moved_references_in_fixture doc.md 'rules/a.md の「乙」を見る')" \
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md の「乙」を見る')" \
   "rules/a.md の「乙」の形も 1 件"
-report_case 0 "$(python3 "$moved_section_references" "$repo_root/rules" "$repo_root" 2>&1)" \
+report_case 0 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「己」を見る')" \
+  "名指したファイルにある節は、別のファイルにも同じ見出しがあっても数えない"
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「甲」「乙」を見る')" \
+  "rules/a.md「甲」「乙」と並べた名指しの 2 つ目だけが別のファイルにあっても 1 件"
+report_case 1 "$(moved_reference_count_in_fixture AGENTS.md 'rules/a.md「乙」を見る' CLAUDE.md)" \
+  "文書を指す symlink のファイルは数えず、名指しは 1 件"
+report_case 0 "$(python3 "$moved_section_reference_count" "$repo_root/rules" "$repo_root" 2>&1)" \
   "agent-harness で、規約の節への名指しのうち移った節を指すものは 0 件"
 
 # 対象リポジトリへ書き出す範囲で、綴りを含む行の数
