@@ -615,6 +615,12 @@ report_case '[]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" 
   "detect が返す typescript・react・rust・tauri・storybook はどれも unsupported-stack にならない"
 
 new_repo
+run_scaffold apply "$real_library" >/dev/null
+report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","rule-upkeep.md","testing.md"]' \
+  "$(imported_rules)" \
+  "実ライブラリの共通の規約だけで apply すると、rule-upkeep.md と testing.md を書き出し、AGENTS.md の @rules/ には入れない"
+
+new_repo
 run_scaffold apply >/dev/null
 report_case symlink:../rules "$(link_state_of .claude/rules)" "apply で書いた .claude/rules は ../rules を指す symlink"
 

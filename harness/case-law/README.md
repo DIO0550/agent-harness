@@ -1,6 +1,6 @@
 # 判例
 
-`rules/` から切り出した**実例**の置き場。規範と判例の分け方は `rules/process.md`「規範と判例を分ける」。
+`rules/` から切り出した**実例**の置き場。規範と判例の分け方は `rules/rule-upkeep.md`「規範と判例を分ける」。
 
 **いまここにある実例は、すべて移植元（design-composer）で起きたもの。** このリポジトリで
 起きた実例はまだ 1 件も無い。`TypographyToken` `denyingIpc` のような、このリポジトリに
@@ -9,11 +9,11 @@
 ## なぜ分けるか
 
 **判例は毎回増え、規範は増えない。** 同じファイルに置くと総量が単調増加し、常時ロードされる
-`rules/` が膨らみ続ける。移植元では、分ける直前の `rules/` が 1,065 行あり、うち NG/OK 表・
+規約が膨らみ続ける。移植元では、分ける直前の `rules/` が 1,065 行あり、うち NG/OK 表・
 実シンボルの名指し・PR 番号への言及が 4 割近くを占めていた。
 
 もう 1 つの理由は**リポジトリ特化**。上のようなそのリポジトリにしか無い名前が規約本文に
-混ざると、規約が「別のリポジトリへ持っていけないもの」になる(判断軸は `rules/process.md`)。
+混ざると、規約が「別のリポジトリへ持っていけないもの」になる(判断軸は `rules/rule-upkeep.md`)。
 
 ## 誰がいつ読むか
 
@@ -51,7 +51,7 @@ README 自身も対象に含める。移植元（design-composer #938）で規�
    狭めたなら、その語でも引く
 2. **分ける。** 行ではなく句の単位で見る。判断の文の中にある節名・規範の語は参照として直してよく、
    判断の結論は変えない。判断の中身（結論）をどう扱うかで迷ったら判断として扱う
-   - 写し（規範の文をなぞるだけ）→ 消す。写し元が常時ロード（`rules/`）の外なら、写し元の節への
+   - 写し（規範の文をなぞるだけ）→ 消す。写し元が常時ロード（`AGENTS.md` と `paths:` の無い `rules/`）の外なら、写し元の節への
      参照 1 行に置き換える。新しい文へ写し直さない
    - 参照（節名・規範の語）→ 新しい名前・語に合わせる
    - 判例が独自に付けた語が規範の新しい意味とぶつかる → 語だけを直し、判断は変えない
@@ -73,4 +73,4 @@ README 自身も対象に含める。移植元（design-composer #938）で規�
 | [testing.md](testing.md) | `rules/testing.md` |
 | [ui.md](ui.md) | **まだ無い**（移植元の `rules/ui-verification.md` は Storybook / Playwright 前提。UI を持つまで規範側は立てない） |
 | [planning.md](planning.md) | `implementation-flow` フェーズ 3〜4（規範は `plugins/harness-core/agents/plan-reviewer.md`） |
-| [process.md](process.md) | `rules/process.md` と `plugins/harness-core/skills/` 各スキル（サブエージェント・フック環境・規約の書き換え） |
+| [process.md](process.md) | `rules/process.md`・`rules/rule-upkeep.md` と `plugins/harness-core/skills/` 各スキル（サブエージェント・フック環境・規約の書き換え） |

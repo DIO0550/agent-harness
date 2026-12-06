@@ -92,7 +92,7 @@ HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}" bash harness/records/count.sh --shrink
 
 ### 2a-2. 常時ロードの予算
 
-**常時ロード(`AGENTS.md` と `paths:` の無い `rules/`。paths 付きの行数は `--shrink` の 3 に出る)の上限は `harness/records/always-loaded-cap`**(`rules/process.md`「常時ロードには上限がある」)。
+**常時ロード(`AGENTS.md` と `paths:` の無い `rules/`。paths 付きの行数は `--shrink` の 3 に出る)の上限は `harness/records/always-loaded-cap`**(`rules/rule-upkeep.md`「常時ロードには上限がある」)。
 
 ```bash
 bash harness/records/count.sh --ratchet
