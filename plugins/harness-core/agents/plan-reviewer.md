@@ -21,7 +21,7 @@ tools: Read, Grep, Glob, Bash
 
 ## 先に読むもの
 
-- `rules/coding.md` — イミュータブル・関数のシグネチャ・コメント・規約の適用範囲
+- `rules/coding.md` — イミュータブル・関数のシグネチャ・値の語彙を型で閉じる・取れなかった値を既定値で埋めない・コメント・規約の適用範囲
 - `rules/naming.md` — 名前と実体の一致
 - `rules/testing.md` — 振る舞いのテスト・配置と命名
 - `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep とスタック別）も開く
@@ -33,7 +33,7 @@ tools: Read, Grep, Glob, Bash
 
 **このリポジトリにまだ無い規範を根拠に指摘しない。** 以下の観点は移植元
 （design-composer）の `rules/architecture.md`（フォルダ構成・依存方向・services の責務）、
-`rules/coding.md` の TypeScript 固有の節（`Result` / `Option`・型による境界・値の語彙）、
+`rules/coding.md` の TypeScript 固有の節（`Result` / `Option`・型による境界）、
 `rules/ui-verification.md`（UI 案・Storybook）を前提にしていて、対応する規範がこのリポジトリ
 には無い。**該当する規範が `rules/` に入るまでは、その観点の指摘は返さない**（`rules/` に
 何があるかで判断する）。観点の文面を残してあるのは、スタックが決まって規範を
@@ -98,7 +98,7 @@ tools: Read, Grep, Glob, Bash
   入力を消す操作（選択の解除、対象の削除、undo、外部変更の取り込み）を挙げ、
   そこで既定値へ落ちてよいかを確かめる
 - **失敗と不在の表現。** 失敗が `throw`、不在が `undefined` / `null` になっていないか
-- **語彙が `string` のまま残っていないか。** 仕様（`docs/`）が列挙している語彙は union にする
+- **語彙が素の文字列のまま残っていないか**（`rules/coding.md`「値の語彙を型で閉じる」。表し方はスタック別の規約）
 - **却下案・据え置き判断の理由を、次の 2 つで確認する。** 却下という局面は同じでも、
   「理由の正しさ」と「候補の網羅性」は別の観点で崩れる
   - **`implementation-flow` フェーズ 3 手順 5 で却下理由を実際に確かめたか**
