@@ -16,6 +16,7 @@
 #                       paths: を持つ rules/ のファイルが .claude/rules の下の同じパスと同じファイルでなければ exit 2
 #   count.sh --shrink   縮める側の条件を数字で出す（Step 3 の棚卸し。--unused を含む）
 #   count.sh --unused   語彙表にあるが記録に 1 件も出ていない分類だけを出す
+#   上のどれでもない引数・2 つ以上の引数は、この使い方を標準エラーへ出して exit 2
 #
 # --shrink / --unused は harness-core プラグインの語彙表と装置を読むので、環境変数 HARNESS_CORE_ROOT に
 # プラグインのディレクトリを渡す（未設定・空・ディレクトリでなければ exit 2）。既定でも --ratchet でも読まない。
@@ -29,6 +30,25 @@
 #   以降      最後の介入より後の記録の本数（「介入後 N 本再発ゼロ」の N）
 #   最終介入  最後に置いた層と、その回の PR 番号。無ければ「未介入」
 set -euo pipefail
+
+arguments_are_accepted=false
+if [ "$#" -eq 0 ]; then
+  arguments_are_accepted=true
+fi
+if [ "$#" -eq 1 ]; then
+  case "$1" in
+    --ratchet | --shrink | --unused) arguments_are_accepted=true ;;
+  esac
+fi
+if [ "$arguments_are_accepted" != true ]; then
+  {
+    printf '受け付けない引数:'
+    printf ' 「%s」' "$@"
+    printf '\n'
+    sed -n '/^# 使い方:/,/^#$/{/^#$/d;s/^# \{0,1\}//;p;}' "$0"
+  } >&2
+  exit 2
+fi
 
 # 下の cd より前に、相対パスで渡された HARNESS_CORE_ROOT を呼び出し元の場所から読む
 core_root_is_directory=false
