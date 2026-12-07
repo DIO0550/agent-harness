@@ -31,16 +31,16 @@
 #   最終介入  最後に置いた層と、その回の PR 番号。無ければ「未介入」
 set -euo pipefail
 
-argument_is_known=false
+arguments_are_accepted=false
 if [ "$#" -eq 0 ]; then
-  argument_is_known=true
+  arguments_are_accepted=true
 fi
 if [ "$#" -eq 1 ]; then
   case "$1" in
-    --ratchet | --shrink | --unused) argument_is_known=true ;;
+    --ratchet | --shrink | --unused) arguments_are_accepted=true ;;
   esac
 fi
-if [ "$argument_is_known" != true ]; then
+if [ "$arguments_are_accepted" != true ]; then
   {
     printf '受け付けない引数:'
     printf ' 「%s」' "$@"
