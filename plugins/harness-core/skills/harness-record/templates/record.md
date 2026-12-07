@@ -196,7 +196,7 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `ui-fidelity-misread` | rules/ui-verification.md「見るのはスクリーンショットではなくマークアップ」/ `implementation-review.md`「UI 要素の意味の観点」(マークアップを見たうえで、UI 要素が実際に何を表しているかを他の画面・状態・属性と突き合わせずに断定して読み違える形) |
 | `vrt-blind-spot` | rules/ui-verification.md「Storybook の視覚差分(VRT)」(story のファイル移動・`title` 変更で story id が変わり VRT が「変更」ではなく new+deleted として出る形 / 視覚差分でしか守れない部品に単体 story が無く、器と中身が混ざった story でしか退行を追えない形。VRT という検知手段自体の死角で、`ui-fidelity` `ui-fidelity-misread` が指す「UI 案の読み違い」とは別軸) |
 | `drag-feedback-incomplete` | rules/ui-verification.md「表示確認」(操作の**結果**だけを確認し、ドラッグ等の**操作の最中**の見え方(掴んだ要素が画面に映っているか・掴める範囲が実際に反応するか)を確認していない形。操作中の絵を撮っていても、そこに操作対象が映っているかを見落とす場合を含む) |
-| `over-guard` | 過剰なブロック / フォールバック(implementation-flow のフェーズ 6) |
+| `over-guard` | 過剰なブロック / フォールバック(implementation-flow のフェーズ 6。形「既定値での穴埋め」は rules/coding.md「取れなかった値を既定値で埋めない」) |
 | `plan` | 計画の誤り・不足(implementation-flow のフェーズ 3〜4。下記の `plan-*` 語彙のどれにも当たらない形) |
 | `plan-scope-verification` | implementation-flow フェーズ 3(SKILL.md「計画」フェーズ 3 手順 2)(一括置換・複数箇所の書き換えを伴う計画で、立てた収集条件・件数・基数・判定基準(想定した接続先や条件が実例で成立するか、検証コマンド自体が意図した範囲を覆っているかを含む)を対象になる実例へ実際に当てて検算していない形。pr-352 で下 2 語彙へ分割した) |
 | `plan-scope-count-verification` | 同上(フェーズ 3 手順 2)(計画に書いた件数・基数・列挙(モジュール表へ併記する実体の列挙を含む)を、対象になる実例へ項目ごとに突き合わせて数え直していない形。数え違い・見積もりの計算誤りを含む) |
