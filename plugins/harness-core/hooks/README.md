@@ -24,7 +24,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `block-git-add-all.sh` | `PreToolUse` (Bash) | **一括ステージングの禁止**(規範は `commit` スキル「禁止事項」)。`git add -A` / `--all` / `.` / `-a` を拒否する。ヒアドキュメントの本文と引用符の中(コマンド置換を含まないもの)は見ない |
 | `block-commit-md-heading.sh` | `PreToolUse` (Bash) | **コミット本文の行頭 `#` の禁止**(規範は `commit` スキルの本文の「書式」)。引用符の外に `git commit` があれば、ヒアドキュメントの本文(無ければコマンド全体)の行頭 `#` を拒否する |
 | `block-protected-branch-edit.sh` | `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit) | **保護ブランチでの編集の禁止**。フックの作業ディレクトリのブランチが保護ブランチ(一覧はフックの `protected_branches`)なら拒否する。入力は読まず、どのツールで止めるかは matcher が決める |
-| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS の編集が持ち込むコード規約の違反を拒否**(rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違えるの 3 つ。**書き換え前から在った違反は数えない**。構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通し、検出器が異常終了したら deny する |
+| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS の編集が持ち込むコード規約の違反を拒否**(rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違えるの 4 つ。**書き換え前から在った違反は数えない**。構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通し、検出器が異常終了したら deny する |
 
 **移植元の検査フック（lint / typecheck / doc コメント / テスト規約 / import 規約 / 判別子の
 直読み / lint 抑制の禁止）は持ってきていない。**(`block-code-style-violation.sh` は移植ではなく、agent-harness で新しく足した規約の検査) どれも TypeScript のソースと pnpm を
@@ -102,7 +102,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh`(セッション中の行為の禁止) | **無し**。どのコマンドでステージしたかはコミットに残らない |
 | `block-commit-md-heading.sh`(コミット本文の検査) | **無し**。ただし本文はコミットに残るので、push 前・CI へ移せる(まだ移していない) |
 | `block-protected-branch-edit.sh`(セッション中の行為の禁止) | **無し**。取り込む側が GitHub のブランチ保護を掛けていれば、push の時点では止まる |
-| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等)か push 前の検査へ移せる。スタック別ルール集(#27)では lint 設定を配らない。層 1・2 へ上げるのはスタック別の CI と検査を足す Issue(#36) |
+| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等。`else if` の連鎖は ESLint に直接禁じる組み込みが無く、`no-restricted-syntax` の `IfStatement > IfStatement.alternate` と `no-lonely-if` で書ける)か push 前の検査へ移せる。スタック別ルール集(#27)では lint 設定を配らない。層 1・2 へ上げるのはスタック別の CI と検査を足す Issue(#36) |
 
 `block-parent-session-edit.sh` が発火する環境でも残る穴は 5 つ。
 
@@ -128,14 +128,16 @@ git のイベントに対応物が無い。
 | 区別しない | 対話中かどうか、ラベルを人が選んだかどうかは見ない(「種類の確定」の 4 の (a)・(b) の使い分けは拒否文の案内に頼る) |
 | MCP の発火 | `mcp__github__issue_write` で PreToolUse が発火するかは、移植元でも本物のセッションで確かめていない |
 
-`block-code-style-violation.sh` が発火する環境でも残る穴は次のとおり。取りこぼす形は判定表 `lib/code-style-cases.sh` が `miss` で固定している。
+`block-code-style-violation.sh` が発火する環境でも残る穴は次のとおり。取りこぼす形は判定表 `lib/code-style-cases.sh` が `miss` で、止めすぎる形は `overdeny` で固定している。
 
 | 残る穴 | 内容 |
 | --- | --- |
-| 見る構文の範囲 | 組んだ条件は `if` の条件だけを見る(`while`・三項演算子の条件・JSX の `{a && b && <X />}` は見ない。規範が `if` だけを名指すため)。条件の中のコールバックの中は数えない |
+| 見る構文の範囲 | 組んだ条件は `if` の条件だけを見る(`while`・三項演算子の条件・JSX の `{a && b && <X />}` は見ない。規範が `if` だけを名指すため)。条件の中のコールバックの中は数えない。`else` の後は、直接続く `if` と、`if` 1 文だけを包んだブロックを連鎖と見る(ブロックに他の文も並べば数えない) |
 | 関数として数える形 | `function` 宣言と、アロー関数・関数式を(括弧・`as`・`satisfies` を外して)直接入れた `const` / `let` だけ。`memo(() => …)` のように呼び出しで包んだもの・クラス・オブジェクトのメソッドは数えない |
 | 構文解析器が無い | 対象リポジトリに `typescript` が無い(依存を入れる前のクローンを含む)・コンパイラ API を持たない 7 系だけが入っているときは、何も見ずに通す |
-| 対象の言語 | 規範は言語を問わないが、フックが見るのは TS / JS だけ(構文解析器に対象リポジトリの `typescript` を使うため)。他の言語の編集は通す |
+| 対象の言語 | 規範は言語を問わないが、フックが見るのは TS / JS だけ(構文解析器に対象リポジトリの `typescript` を使うため)。他の言語の編集は通す(Python の `elif` の連鎖は #61) |
+| 連鎖の末尾に足す枝 | 既存の連鎖の末尾に `else if` を足す編集は止めない(`else { if … }` の形の連鎖の中の `if` に足すのも同じ)。連鎖は先頭の `if` の条件で突き合わせるので、枝を足しても違反の数が変わらない |
+| 連鎖の先頭の条件の書き換え | 既存の連鎖の先頭の `if` の条件を書き換える編集は、新しい違反として止まる(突き合わせが先頭の条件のため) |
 | Bash 経由の書き換え | `sed -i` やリダイレクトでの書き換えは見ない(matcher が編集ツールだけのため) |
 
 `block-git-add-all.sh` / `block-commit-md-heading.sh` / `block-protected-branch-edit.sh` が発火する環境でも残る穴は
@@ -169,7 +171,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh` | このセッションで作ったコミットを `git show --stat <コミット>` で見て、意図しないファイル(`.env`・生成物など)が入っていないか確かめる |
 | `block-commit-md-heading.sh` | `git log origin/main..HEAD --format=%B \| grep -n '^#'` が何も出さないこと |
 | `block-protected-branch-edit.sh` | `git branch --show-current` が保護ブランチでなく、`git log origin/main..main` が何も出さないこと |
-| `block-code-style-violation.sh` | `git diff origin/main...HEAD` で足した TS / JS の行に、`if` の条件の `&&` / `\|\|`・三項演算子の入れ子・2 つ目のトップレベルの関数が無いか見る(判定表の入力の形でフックへ流してもよい) |
+| `block-code-style-violation.sh` | `git diff origin/main...HEAD` で足した TS / JS の行に、`if` の条件の `&&` / `\|\|`・三項演算子の入れ子・`else if` と `if` 1 文だけを包んだ `else { if … }`・2 つ目のトップレベルの関数が無いか見る(判定表の入力の形でフックへ流してもよい) |
 
 `session-url-notice.sh` の不発は対応不要(上の表のとおり、失っても情報が 1 つ足りないだけで
 ガードは破れない)。

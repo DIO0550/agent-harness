@@ -32,6 +32,8 @@
 | `{hasChildren && isExpanded ? <NodeList /> : null}` | `const showsChildren = hasChildren && isExpanded;` を経由する |
 | `if (key === e.key && ctrl === e.ctrlKey && shift === e.shiftKey)` | 条件ごとに変数へ分け、最後に連言にする |
 | `const size = small ? 1 : medium ? 2 : 3` | `if` と早期 return の関数へ分けるか、対応表から引く |
+| `if (a) {} else if (b) {}`(`else` の無い 2 段も) | `if (a) return …;` / `if (b) return …;` と早期 return で並べる。直和の値なら `switch` の網羅にする |
+| `if (a) {} else { if (b) {} }`(`if` 1 文だけを `else` で包む) | 同上 |
 
 **条件が 2 つ以上要る理由がコードから読み取れないなら、変数のそばにコメントで残す。**
 「子を持たない行は畳めないので `isExpanded` が常に true になり、それだけでは空の `<ul>` が出る」

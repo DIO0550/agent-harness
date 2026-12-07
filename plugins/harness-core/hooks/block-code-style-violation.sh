@@ -5,6 +5,7 @@
 #
 # - `if` の条件に `&&` / `||` で組んだ式をそのまま置く
 # - 三項演算子の中に三項演算子を置く(入れ子・連鎖)
+# - `else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)
 # - トップレベルの関数を 2 つ以上置く・関数名をファイル名と違う名前にする
 #
 # 何を違反とみなすか・どのファイルを 1 ファイル 1 関数から外すかは、検出器 lib/code-style-violations.cjs の doc と
@@ -71,7 +72,8 @@ ${report}
 
 直し方:
 - combined-if-condition: 組んだ条件を、何を判定しているかを表す名前の変数へ入れてから \`if\` に置く
-- combined-ternary: 2 つ目の分岐は \`if\` / 早期 return / 名前を付けた変数へ分ける
+- combined-ternary: 2 つ目の分岐は早期 return / 名前を付けた変数へ分ける
+- else-if-chain: 早期 return で \`if\` を並べるか、直和の値なら \`switch\` の網羅へ分ける(\`else\` の無い \`if\` / \`else if\` の 2 段と、\`if\` 1 文だけを包んだ \`else { if … }\` も止まる。対称な 2 分岐の \`if\` / \`else\` は通る)
 - one-function-per-file: 関数ごとにファイルを分け、ファイル名を関数名にする(例外は検出器の \`OneFunctionExemptions\`)
 
 規範は rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」。"

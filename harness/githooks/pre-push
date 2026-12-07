@@ -74,7 +74,7 @@ if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
 
   # node と typescript も要る。無ければ判定表が飛ばしたと出して 0 で終わる。
-  echo "pre-push: コード規約(条件の組み合わせ・三項演算子・1 ファイル 1 関数)の判定表"
+  echo "pre-push: コード規約(条件の組み合わせ・三項演算子・else if の連鎖・1 ファイル 1 関数)の判定表"
   bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
   echo "pre-push: プラグインのフックの配線の判定表"
