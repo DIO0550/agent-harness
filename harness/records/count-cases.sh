@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # `count.sh` の判定表。合成した記録・常時ロード・上限・プラグインを置いた一時ツリーへ `count.sh` を当て、
-# `--ratchet` と、`HARNESS_CORE_ROOT` を読む `--unused` / `--shrink` の判定が期待どおりかを 1 コマンドで確かめる。
+# `--ratchet` と、`HARNESS_CORE_ROOT` を読む `--unused` / `--shrink` の判定が期待どおりか、受け付けない引数
+# （知らない引数・2 つ以上の引数）を拒むことを 1 コマンドで確かめる。
 #
 # 使い方: bash harness/records/count-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -337,6 +338,27 @@ idle_listed="$(presence_of 'idle-skill' "$candidates")$(presence_of 'idle-agent'
 [ "$idle_listed" = presentpresent ] && retire_got=present
 [ "$(presence_of 'used-skill' "$candidates")" = absent ] || retire_got="present(used-skill も出た)"
 report present "$retire_got" "発火 0 の装置を退役候補に出す"
+
+printf '\n%s\n' "引数の検査"
+
+build_tree agents=2 rules=3 cap=5 records=1
+report 2 "$(exit_code_of run_count --ratchit)" "受け付けない引数（打ち間違えた --ratchet）は exit 2"
+
+build_tree agents=2 rules=3 cap=5 records=1
+report 2 "$(exit_code_of run_count --ratchet extra)" "--ratchet の後ろに引数が続けば、実測が cap と同じでも exit 2"
+
+build_tree agents=2 rules=3 cap=5 records=1
+report 2 "$(exit_code_of run_count "")" "空文字の引数は引数なしと見なさず exit 2"
+
+build_tree agents=2 rules=3 cap=5 records=1
+report present "$(presence_of 'count.sh --ratchet' "$(run_count --ratchit 2>&1 >/dev/null)")" "受け付けない引数のときは標準エラーへ使い方を出す"
+
+build_tree agents=2 rules=3 cap=5 records=1
+report present "$(presence_of '「」' "$(run_count "" 2>&1 >/dev/null)")" "空文字の引数も括って標準エラーへ出す"
+
+build_tree agents=2 rules=3 cap=5 records=1
+two_arguments_stderr="$(run_count --ratchet extra 2>&1 >/dev/null)"
+report presentpresent "$(presence_of '「--ratchet」' "$two_arguments_stderr")$(presence_of '「extra」' "$two_arguments_stderr")" "引数が 2 つ以上のときは、受け付けない引数としてすべてを括って標準エラーへ出す"
 
 if [ "$cases_reported" -eq 0 ]; then
   printf 'NG   count-cases のケースが 1 件も走っていない\n'
