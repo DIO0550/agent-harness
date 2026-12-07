@@ -14,12 +14,8 @@ AI エージェントに実装させるためのハーネスと、それを配�
 - @rules/coding.md
 - @rules/naming.md
 - @rules/process.md
-- @rules/testing.md
 
-## 規範と判例を分ける
-
-`rules/` には規範だけを置き、実例は `harness/case-law/` に置いて常時ロードしない（`rules/process.md`「規範と判例を分ける」）。
-常時ロードの上限は `rules/process.md`「常時ロードには上限がある」。
+実例は `harness/case-law/` に置いて常時ロードしない。分け方と常時ロードの上限は `rules/rule-upkeep.md`。
 
 ## 進め方
 

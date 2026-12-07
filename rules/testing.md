@@ -1,3 +1,11 @@
+---
+paths:
+  - "**/*test*"
+  - "**/*test*/**"
+  - "**/*spec*"
+  - "**/*spec*/**"
+  - "**/*-cases.*"
+---
 # テスト規約
 
 **基本方針: 古典学派(Classicist / Detroit School)でテストを書く。**

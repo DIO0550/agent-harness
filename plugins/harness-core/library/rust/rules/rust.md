@@ -54,8 +54,7 @@ Rust の規範。共通の規範（`rules/coding.md` ほか）に足すもの。
 
 ## 語彙と状態の表し方
 
-- 語彙は `String` ではなく enum で表す。意味の違う数（スコアと閾値など）は素の `f64` で混ぜず、別の newtype にする
-- まだ動かない選択肢を enum に並べない。選択肢と、それが変える振る舞いは同じ差分に入れる
+- 語彙は `String` ではなく enum で、意味の違う数は素の `f64` ではなく別の newtype で表す
 - 取りうる状態は enum のバリアントで並べ、値はそれを持つバリアントにだけ置く
   （`struct { available: bool, score: f64 }` ではなく `enum { Unavailable { reason }, Measured { score } }`）
 - `match` に `_` の受け皿を置かない。網羅のためだけの `_ => unreachable!()` も書かない

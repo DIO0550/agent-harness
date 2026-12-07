@@ -13,8 +13,8 @@ library/<スタック>/
 - `name` はフォルダ名と同じにする
 - `rules` は `rules/` にある `.md` の名前と過不足なく揃える（`scaffold.py check-library` が `rules-list-mismatch` を出す）
 - `rules/` のファイル名はスタックをまたいで重ねない（同じく `duplicate-rule-file`）
-- `common` だけは `rules/` に 4 本を持ち、`case-law/` も持つ
-- スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` には付けない（付けるかは #41 で決める）
+- `common` だけは `rules/` に 5 本を持ち、`case-law/` も持つ
+- スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）と `rule-upkeep.md`（規約・判例・記録）は言語に依らない glob で絞り、`coding.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
 
 ## 選ばれ方
 

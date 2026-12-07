@@ -196,7 +196,7 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `ui-fidelity-misread` | rules/ui-verification.md「見るのはスクリーンショットではなくマークアップ」/ `implementation-review.md`「UI 要素の意味の観点」(マークアップを見たうえで、UI 要素が実際に何を表しているかを他の画面・状態・属性と突き合わせずに断定して読み違える形) |
 | `vrt-blind-spot` | rules/ui-verification.md「Storybook の視覚差分(VRT)」(story のファイル移動・`title` 変更で story id が変わり VRT が「変更」ではなく new+deleted として出る形 / 視覚差分でしか守れない部品に単体 story が無く、器と中身が混ざった story でしか退行を追えない形。VRT という検知手段自体の死角で、`ui-fidelity` `ui-fidelity-misread` が指す「UI 案の読み違い」とは別軸) |
 | `drag-feedback-incomplete` | rules/ui-verification.md「表示確認」(操作の**結果**だけを確認し、ドラッグ等の**操作の最中**の見え方(掴んだ要素が画面に映っているか・掴める範囲が実際に反応するか)を確認していない形。操作中の絵を撮っていても、そこに操作対象が映っているかを見落とす場合を含む) |
-| `over-guard` | 過剰なブロック / フォールバック(implementation-flow のフェーズ 6) |
+| `over-guard` | 過剰なブロック / フォールバック(implementation-flow のフェーズ 6。形「既定値での穴埋め」は rules/coding.md「取れなかった値を既定値で埋めない」) |
 | `plan` | 計画の誤り・不足(implementation-flow のフェーズ 3〜4。下記の `plan-*` 語彙のどれにも当たらない形) |
 | `plan-scope-verification` | implementation-flow フェーズ 3(SKILL.md「計画」フェーズ 3 手順 2)(一括置換・複数箇所の書き換えを伴う計画で、立てた収集条件・件数・基数・判定基準(想定した接続先や条件が実例で成立するか、検証コマンド自体が意図した範囲を覆っているかを含む)を対象になる実例へ実際に当てて検算していない形。pr-352 で下 2 語彙へ分割した) |
 | `plan-scope-count-verification` | 同上(フェーズ 3 手順 2)(計画に書いた件数・基数・列挙(モジュール表へ併記する実体の列挙を含む)を、対象になる実例へ項目ごとに突き合わせて数え直していない形。数え違い・見積もりの計算誤りを含む) |
@@ -211,8 +211,8 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `version-bump-unverified` | `plan-review.md`「版を上げる判断は実物の状態で検算する」(フォーマットバージョン等を上げる判断が規約の文面としては正しくても、判断が前提にする実物の状態(該当ファイルの実在・その版で動作確認済みか)を確かめていない形) |
 | `plan-rejection-reasoning` | implementation-flow フェーズ 3(SKILL.md「計画」フェーズ 3 手順 5)(却下案・据え置き判断の理由が、実際のコード・仕様・時系列に照らして成立しているかを検算していない形。理由が事実と違う/実際に起こりやすい向きと逆/一時的な事実に依っている/対象の一部しか覆っていない、を含む) |
 | `plan-rejection-coverage` | implementation-flow フェーズ 3(SKILL.md「計画」フェーズ 3 手順 6)(却下案の一覧に、実在するいちばん近い代替案が挙がっておらず、却下の検討そのものが閉じないまま計画が進む形) |
-| `rules-consistency` | rules/process.md「規約の更新」/ `harness-growth`「Step 2a-1」(規約へ足した記述が、同じファイルの前の節と矛盾する / 規約自身が挙げている例で判定文が逆の答えを出す / 表の行が実在するケースを網羅していない / Why not の根拠が一時的な事実になっている形) |
-| `docs-consistency` | rules/process.md「規約の更新」/ `rules-consistency` の docs 版(`docs/` へ新設・追記した記述が、同じファイルの既存の記述・参照形式と矛盾する / 両方が同時に成立する入力が実在する形。`rules-consistency` は `rules/` への追記のみが対象で `docs/` を含まない) |
+| `rules-consistency` | rules/rule-upkeep.md「規約の更新」/ `harness-growth`「Step 2a-1」(規約へ足した記述が、同じファイルの前の節と矛盾する / 規約自身が挙げている例で判定文が逆の答えを出す / 表の行が実在するケースを網羅していない / Why not の根拠が一時的な事実になっている形) |
+| `docs-consistency` | rules/rule-upkeep.md「規約の更新」/ `rules-consistency` の docs 版(`docs/` へ新設・追記した記述が、同じファイルの既存の記述・参照形式と矛盾する / 両方が同時に成立する入力が実在する形。`rules-consistency` は `rules/` への追記のみが対象で `docs/` を含まない) |
 | `subagent-control` | `implementation-flow`「サブエージェントの使い方」(検証エージェントが指示に反して実装を書き換えた / バックグラウンド起動の結果を取り逃した形) |
 | `hook-environment` | `../../../hooks/README.md`「強制力の序列」(`echo hook-canary` が deny されず、`../../../hooks/` が発火しない実行環境だった形のうち、git hooks / CI の後工程が担保していて実害が無かった形。本来ブロック・検知するはずだった操作や欠陥が実際に素通りした形は `hook-environment-guard-miss`) |
 | `hook-environment-guard-miss` | `../../../hooks/README.md`「強制力の序列」(同上のうち、PreToolUse / PostToolUse が発火しなかったことで、本来その場でブロック・検知するはずだった操作や欠陥が実際に素通りし、コミットへの混入・禁止コマンドの実行・レビューまでの検知漏れなど後工程まで残った形) |

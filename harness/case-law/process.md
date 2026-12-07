@@ -1,6 +1,6 @@
 # 判例: ハーネスの運用
 
-規範は [`rules/process.md`](../../rules/process.md) と `plugins/harness-core/skills/` 各スキル。ここはその実例。
+規範は [`rules/process.md`](../../rules/process.md)・[`rules/rule-upkeep.md`](../../rules/rule-upkeep.md) と `plugins/harness-core/skills/` 各スキル。ここはその実例。
 
 この 3 つの語彙は、`なし` として溜まっていた 14 件を `harness-growth` の「逃し弁」で
 グルーピングして昇格させたもの（pr-233 時点）。

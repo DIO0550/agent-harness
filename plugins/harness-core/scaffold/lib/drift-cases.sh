@@ -2,7 +2,11 @@
 #
 # `scaffold/templates/` と `library/common/` の写しが、agent-harness の原本と食い違っていないかの判定表。
 # あわせて、対象リポジトリへ書き出す範囲（各スタックの rules を含む）に agent-harness・移植元の固有の綴りが
-# 残っていないかを数える。
+# 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
+# （`moved_section_reference_count.py`）を見る。
+#
+# 照合する共通の規約は、`library/common/stack.json` の `rules` と agent-harness の `rules/` 直下の `.md` を合わせたもの。
+# 片方だけから作ると、agent-harness に足して library と stack.json の両方へ写し忘れた規約が照合から漏れる。
 #
 # 使い方: bash plugins/harness-core/scaffold/lib/drift-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら写しと原本がずれている。
@@ -11,7 +15,8 @@
 # `.claude/settings.json`（agent-harness はディレクトリをソースにする）、`harness/case-law/README.md` の写しの
 # 中身（agent-harness は移植の経緯を持つ。見出しだけを照合する）、`always-loaded-cap`（リポジトリごとの値）、`AGENTS.md`。
 #
-# 報告は `hooks/lib/case-table.sh` の `report_case`。判例の節の切り出しに python3 を使う。
+# 報告は `hooks/lib/case-table.sh` の `report_case`。判例の節の切り出し・stack.json と frontmatter の読み取りと、
+# 節への名指しの照合に python3 を使う。
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -20,6 +25,9 @@ plugin_root="$(cd "$lib_dir/../.." && pwd)"
 repo_root="$(cd "$plugin_root/../.." && pwd)"
 templates="$plugin_root/scaffold/templates"
 library="$plugin_root/library/common"
+moved_section_reference_count="$lib_dir/moved_section_reference_count.py"
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "${work:?}"' EXIT
 
 # 2 つのファイルが同一かを `same` / `differs` / `missing` で書く。
 #
@@ -33,6 +41,51 @@ sameness_of() {
   else
     printf 'differs'
   fi
+}
+
+# 照合する共通の規約の名前を、重複を除いて 1 行に 1 つ書く。
+rule_names_to_compare() {
+  local path
+  {
+    python3 -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1], encoding="utf-8"))["rules"]))' \
+      "$library/stack.json"
+    for path in "$repo_root"/rules/*.md; do
+      [ -f "$path" ] && basename "$path"
+    done
+  } | sort -u
+}
+
+# 規約の frontmatter の `paths:` に並ぶ glob を、書かれた順に `,` で繋いで書く。ファイルが無ければ `missing`、
+# `paths:` が無いか空なら `none`。
+#
+# @param $1 規約のパス
+paths_of() {
+  [ -f "$1" ] || {
+    printf 'missing'
+    return 0
+  }
+  python3 -c '
+import sys
+
+lines = [line.rstrip("\r") for line in open(sys.argv[1], encoding="utf-8").read().split("\n")]
+globs = []
+listing = False
+for line in lines[1:] if lines[0] == "---" else []:
+    if line == "---":
+        break
+    if line.startswith("paths:"):
+        inline = line[len("paths:"):].strip(" \t[]")
+        globs += [item.strip(" \t\"'"'"'") for item in inline.split(",") if item.strip()]
+        listing = True
+        continue
+    item = line.strip(" \t")
+    continues_paths_list = listing and item.startswith("- ")
+    if continues_paths_list:
+        globs.append(item[2:].strip(" \t\"'"'"'"))
+    elif line[:1] not in ("", " ", "\t"):
+        listing = False
+print(",".join(globs) or "none")
+' "$1" 2>&1
 }
 
 cases_before=$cases_reported
@@ -55,9 +108,14 @@ for path in \
   report_case same "$(sameness_of "$repo_root/$path" "$templates/$path")" "scaffold/templates/$path は agent-harness の $path と同一"
 done
 
-for name in coding.md naming.md process.md testing.md; do
+while IFS= read -r name; do
   report_case same "$(sameness_of "$repo_root/rules/$name" "$library/rules/$name")" "library/common/rules/$name は agent-harness の rules/$name と同一"
-done
+done < <(rule_names_to_compare)
+
+report_case '**/*test*,**/*test*/**,**/*spec*,**/*spec*/**,**/*-cases.*' "$(paths_of "$repo_root/rules/testing.md")" \
+  "rules/testing.md の paths の並びが、言語に依らない「テストらしい名前」の 5 本と一致する"
+report_case 'rules/**,case-law/**,harness/records/**,AGENTS.md,CLAUDE.md' "$(paths_of "$repo_root/rules/rule-upkeep.md")" \
+  "rules/rule-upkeep.md の paths の並びが、規約・判例・記録の 5 本と一致する"
 
 # `## ` の見出しから次の `## ` の前までを 1 節とし、写しの各節を原本の同じ見出しの節と比べて、
 # 食い違う・原本に無い節の数を書く（節末の空行は比べない）。
@@ -143,8 +201,46 @@ print(f"{missing + unresolved} {len(resolved)}")
 PY
 )"
 read -r named_missing named_count <<<"$(python3 -c "$named_headings" "$plugin_root" "$library/case-law" "$repo_root/harness/case-law" 2>&1)"
-[ "${named_count:-}" = 24 ] || named_missing="照合した見出しが ${named_count:-0} 件"
-report_case 0 "$named_missing" "プラグインが名指す判例の見出し（24 件）が library/common/case-law/ と agent-harness の判例の両方にある"
+[ "${named_count:-}" = 25 ] || named_missing="照合した見出しが ${named_count:-0} 件"
+report_case 0 "$named_missing" "プラグインが名指す判例の見出し（25 件）が library/common/case-law/ と agent-harness の判例の両方にある"
+
+# 規約 2 本（a.md は `## 甲`・`## 己`、b.md は `## 乙`・`### 丙`・`## 「丁」を数える`・`## 己`）と、名指しを書いた
+# 文書 1 本を一時ディレクトリに置き、`moved_section_reference_count.py` の出力を書く。
+#
+# @param $1 文書のファイル名
+# @param $2 文書の中身
+# @param $3 （任意）文書を指す symlink のファイル名
+moved_reference_count_in_fixture() {
+  local fixture
+  fixture="$(mktemp -d "$work/moved.XXXXXX")"
+  mkdir -p "$fixture/rules"
+  printf '%s\n' '# 規約 A' '' '## 甲' '' '## 己' >"$fixture/rules/a.md"
+  printf '%s\n' '# 規約 B' '' '## 乙' '' '### 丙' '' '## 「丁」を数える' '' '## 己' >"$fixture/rules/b.md"
+  printf '%s\n' "$2" >"$fixture/$1"
+  [ -z "${3:-}" ] || ln -s "$1" "$fixture/$3"
+  python3 "$moved_section_reference_count" "$fixture/rules" "$fixture" 2>&1
+}
+
+report_case 0 "$(moved_reference_count_in_fixture doc.md $'rules/a.md「甲」を見る\nrules/a.md「戊」を見る')" \
+  "名指したファイルにある節と、どこにも無い節は数えない"
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「乙」を見る')" \
+  "別のファイルにある ## の節を名指したら 1 件"
+report_case 1 "$(moved_reference_count_in_fixture doc.sh $'# 詳しくは rules/a.md\n# 「乙」を見る')" \
+  "名指しが # を挟んで 2 行にまたがっても 1 件"
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「丙」を見る')" \
+  "### の見出しへの名指しも 1 件"
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「『丁』を数える」を見る')" \
+  "見出しの「」を『』で書いた名指しも 1 件"
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md の「乙」を見る')" \
+  "rules/a.md の「乙」の形も 1 件"
+report_case 0 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「己」を見る')" \
+  "名指したファイルにある節は、別のファイルにも同じ見出しがあっても数えない"
+report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「甲」「乙」を見る')" \
+  "rules/a.md「甲」「乙」と並べた名指しの 2 つ目だけが別のファイルにあっても 1 件"
+report_case 1 "$(moved_reference_count_in_fixture AGENTS.md 'rules/a.md「乙」を見る' CLAUDE.md)" \
+  "文書を指す symlink のファイルは数えず、名指しは 1 件"
+report_case 0 "$(python3 "$moved_section_reference_count" "$repo_root/rules" "$repo_root" 2>&1)" \
+  "agent-harness で、規約の節への名指しのうち移った節を指すものは 0 件"
 
 # 対象リポジトリへ書き出す範囲で、綴りを含む行の数
 #
