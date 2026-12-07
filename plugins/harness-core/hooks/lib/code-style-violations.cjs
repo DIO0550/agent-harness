@@ -7,6 +7,7 @@
  * | --- | --- | --- |
  * | `[combined-if-condition]` | `if` の条件に `&&` / `||` で組んだ式をそのまま置いた | rules/naming.md「条件を組んだ式に名前を付ける」 |
  * | `[combined-ternary]` | 三項演算子の中(条件・2 つの枝)に三項演算子を置いた | 同上 |
+ * | `[else-if-chain]` | `else` に `if` を続けた(`else if`・`if` 1 文だけを包んだ `else { if … }`)。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
  * | `[one-function-per-file]` | トップレベルの関数が 2 つ以上ある、または関数名がファイル名と違う | rules/naming.md「ファイル名」 |
  *
  * 終了コード: 0 = 増えた違反が無い・対象外のファイル / 1 = 違反を報告した / 3 = 構文解析器(`typescript` の
@@ -125,7 +126,8 @@ function codeStyleViolations(hookInput, env) {
     const nodes = nodesUnder(source, () => true);
     const conditionViolations = nodes.filter(ts.isIfStatement).filter(combinesConditions).map(combinedIfViolation);
     const ternaryViolations = nodes.filter(ts.isConditionalExpression).filter(isInsideTernary).map(combinedTernaryViolation);
-    return [...conditionViolations, ...ternaryViolations, ...functionPerFileViolations(source)];
+    const chainViolations = nodes.filter(ts.isIfStatement).filter(startsElseIfChain).map(elseIfChainViolation);
+    return [...conditionViolations, ...ternaryViolations, ...chainViolations, ...functionPerFileViolations(source)];
   }
 
   /**
@@ -152,6 +154,27 @@ function codeStyleViolations(hookInput, env) {
     return ancestorsOf(expression).some(ts.isConditionalExpression);
   }
 
+  /**
+   * @param statement `if` 文
+   * @returns `else` に続く `if`(`else { if … }` のようにブロックが `if` 1 文だけを持つ形も含む)。
+   *          `else` が無い・`if` 以外の文が続く・ブロックに他の文もあるなら undefined
+   */
+  function nextIfOf(statement) {
+    const next = statement.elseStatement;
+    if (next === undefined) return undefined;
+    if (ts.isIfStatement(next)) return next;
+    const holdsOnlyIf = ts.isBlock(next) && next.statements.length === 1 && ts.isIfStatement(next.statements[0]);
+    return holdsOnlyIf ? next.statements[0] : undefined;
+  }
+
+  /** @returns `else` に `if` が続き、自分は前の `if` の `else` に続く `if` ではないか(連鎖 1 本を先頭の `if` で 1 件と数える) */
+  function startsElseIfChain(statement) {
+    const owner = ts.isBlock(statement.parent) ? statement.parent.parent : statement.parent;
+    const continuesChain = ts.isIfStatement(owner) && nextIfOf(owner) === statement;
+    if (continuesChain) return false;
+    return nextIfOf(statement) !== undefined;
+  }
+
   function ancestorsOf(node) {
     return node.parent === undefined ? [] : [node.parent, ...ancestorsOf(node.parent)];
   }
@@ -164,6 +187,11 @@ function codeStyleViolations(hookInput, env) {
   function combinedTernaryViolation(expression) {
     const ternary = flattened(expression.getText());
     return violationAt(expression, 'combined-ternary', `${ternary} — 三項演算子の中に三項演算子を置かない`);
+  }
+
+  function elseIfChainViolation(statement) {
+    const condition = flattened(statement.expression.getText());
+    return violationAt(statement, 'else-if-chain', `if (${condition}) … else if — else if を連ねない`);
   }
 
   /**
