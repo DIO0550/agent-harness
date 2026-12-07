@@ -162,7 +162,9 @@ function codeStyleViolations(hookInput, env) {
   function nextIfOf(statement) {
     const next = statement.elseStatement;
     if (next === undefined) return undefined;
+
     if (ts.isIfStatement(next)) return next;
+
     const holdsOnlyIf = ts.isBlock(next) && next.statements.length === 1 && ts.isIfStatement(next.statements[0]);
     return holdsOnlyIf ? next.statements[0] : undefined;
   }
@@ -172,6 +174,7 @@ function codeStyleViolations(hookInput, env) {
     const owner = ts.isBlock(statement.parent) ? statement.parent.parent : statement.parent;
     const continuesChain = ts.isIfStatement(owner) && nextIfOf(owner) === statement;
     if (continuesChain) return false;
+
     return nextIfOf(statement) !== undefined;
   }
 

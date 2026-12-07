@@ -101,6 +101,7 @@ deny|else if で 3 つ目の分岐を足すのを止める|a.ts|if (a) {} else i
 deny|else を置かない if と else if の 2 段も止める|a.ts|if (a) {} else if (b) {}
 deny|ブロックを持たない else if の連鎖も止める|a.ts|if (a) x(); else if (b) y(); else z();
 deny|else のブロックに if だけを置いた形も連鎖として止める|a.ts|if (a) {} else { if (b) {} }
+deny|then のブロックの中の else if の連鎖も止める|a.ts|if (x) {@@  if (a) {} else if (b) {}@@}
 pass|if と else の 2 分岐は通す|a.ts|if (a) {} else {}
 pass|else のブロックで if の前に別の文があれば連鎖として数えない|a.ts|if (a) {} else { log(); if (b) {} }
 pass|else のブロックで if の後に別の文があれば連鎖として数えない|a.ts|if (a) {} else { if (b) {} log(); }
@@ -141,6 +142,7 @@ deny|既存の else if の条件に組んだ条件を足すのを止める|a.ts|
 pass|既存の連鎖の枝の中身を書き換える編集は通す|a.ts|if (a) { x(); } else if (b) {}|x();|y();
 deny|既存の if と else に else if を挟むのを止める|a.ts|if (a) {} else {}|} else {}|} else if (b) {} else {}
 miss|既存の連鎖の末尾に else if を足す編集は止めない(先頭の条件で突き合わせるため)|a.ts|if (a) {} else if (b) {}|else if (b) {}|else if (b) {} else if (c) {}
+miss|else { if } の連鎖の中に else if を足す編集は止めない(先頭の条件で突き合わせるため)|a.ts|if (a) {} else { if (b) {} }|if (b) {}|if (b) {} else if (c) {}
 overdeny|既存の連鎖の先頭の条件を書き換える編集は止める(先頭の条件で突き合わせるため)|a.ts|if (a) {} else if (b) {}|if (a)|if (ready)
 pass|old_string が見つからない編集はツールが失敗するので見ない|a.ts|const x = 1;|nothing|if (a && b) {}
 CASES
