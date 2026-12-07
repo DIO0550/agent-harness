@@ -10,7 +10,7 @@ Swift の規範。共通の規範（`rules/coding.md` ほか）に足すもの�
 
 - `rules/naming.md`「メソッド名を既存の語彙に揃える」: 値を組み立てる入口は `create` ではなく `init`（失敗しうるなら `init?` か `throws` の `init`）。
   別の表現から作り直す `from*` は変換先の型の `init` にし、値を保ったまま型だけを変えるならラベルを付けない `init(_:)`、
-  それ以外は変換元を表すラベルを付ける。型の外で別の型の値を作るファクトリメソッドは `make*`
+  それ以外は変換元を表すラベルを付ける。別の型の値を作って返すメソッド（ファクトリメソッド）は `make*` で始める（`x.makeIterator()`）
 - `rules/naming.md`「ファイル名」の 1 ファイル 1 関数: 型のメソッドと extension の中の関数はトップレベルの関数に数えない。
   型を宣言するファイルは型名、extension だけのファイルは `<型名>+<何を足すか>.swift` にする（準拠を足すならプロトコル名でよい）
 - `rules/coding.md`「イミュータブル」: 自前の関数の引数に `inout` を足さず、新しい値を返す（プロトコルの要件が `inout` を求めるもの（`hash(into:)` など）は対象外）。
@@ -19,12 +19,12 @@ Swift の規範。共通の規範（`rules/coding.md` ほか）に足すもの�
 - `rules/testing.md`「配置と命名」: テストは実装のフォルダの `__tests__/` ではなく、テストのターゲットのフォルダ（SwiftPM なら `Tests/<ターゲット>Tests/`、
   Xcode なら `<ターゲット>Tests/`）に置く。ファイル名は `<対象><カテゴリ>Tests.swift` にする
 - `rules/testing.md`「テストの書き方: ネスト禁止」の「ファイル直下にテストをフラットに並べる」は、XCTest なら `XCTestCase` のサブクラス 1 つの中を、
-  Swift Testing ならファイル直下の `@Test` の関数か型 1 つの中を、ファイル直下の並びとして読む。
+  Swift Testing ならファイル直下に並べた `@Test` の関数、または型 1 つの中を、ファイル直下の並びとして読む。
   その中にテストを持つ型（`@Test` の関数を持つ型（`@Suite` の有無を問わない）・`XCTestCase` のサブクラス）を入れ子にしない
 
 ## 置き場所
 
-- 振る舞いの置き場所は、そのデータを持つ型（struct / enum / class）のメソッド（`Calculator.area(of: rect)` ではなく `rect.area`）
+- 振る舞いの置き場所は、そのデータを持つ型（struct / enum / class）のメソッド・プロパティ（`Calculator.area(of: rect)` ではなく `rect.area`）
 - case の無い enum に static を並べた名前空間は、持ち主の型が無いステートレスな関数・定数だけに使う。型が持つべき不変条件・判定を static へ出さない
 - テストでフェイクに差し替える境界は protocol で受け、static の関数にしない
 

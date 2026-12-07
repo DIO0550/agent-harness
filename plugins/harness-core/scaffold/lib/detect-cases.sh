@@ -268,6 +268,16 @@ put ios/App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
 put Packages/Feature/Package.swift '// swift-tools-version:5.9'
 check '["typescript"]' stacks "ルートより下の *.xcodeproj・Package.swift は swift に数えない"
 
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put Package.swift '// swift-tools-version:5.9'
+check '["swift","typescript"]' stacks "ルートに package.json と Package.swift があれば typescript と swift の両方"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put Package.swift/README '// 通常のファイル'
+check '["typescript"]' stacks "ルートの Package.swift という名前のディレクトリは swift に数えない"
+
 # tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
 new_fixture
 mkdir -p "$work/no-tomllib"
