@@ -152,57 +152,103 @@ PY
 report_case 0 "$(python3 -c "$section_drift" "$library/case-law" "$repo_root/harness/case-law" 2>&1)" \
   "library/common/case-law/ の 7 本の各節が、agent-harness の判例の同じ見出しの節と同一"
 
-# プラグインの本文（scaffold/ と library/ の写しを除く）を改行で繋ぎ、`harness/case-law/<ファイル>` の後ろに続く
-# 「…」を名指す見出しとして取り出す。各名前を、その判例のファイルで名前を含む `## ` の見出しへ解決し、
-# 解決した見出しが写しと原本の両方にあるかを数える。名前が見出しの一部だけを書くこと（`module-api` など）と、
-# 行をまたいで書かれること（シェルのコメントの `# ` を挟む）があるため。
+# 判例の節への名指しを拾って、その判例のファイルで名前を含む `## ` の見出しへ解決し、解決した見出しが写しと原本の両方に
+# あるかを、プラグインの本文（scaffold/ と library/ の写しを除く）・library/common/rules の順に 1 行ずつ
+# `<欠けた件数> <解決した件数>` で書く。拾う形は、両方で `harness/case-law/<ファイル>` の後ろに並ぶ「…」、library/common/rules
+# だけで `判例` の後ろに並ぶ「…」か `…`（`<ファイル>` を前に置かなければ、規約と同名の判例）。
+#
+# 名前を含む見出しへ解決するのは、名前が見出しの一部だけを書くことがあるため（`module-api` など）。改行を消してから拾うのは、
+# 行をまたいで書かれることがあるため（シェルのコメントの `# ` を挟む）。
+#
+# `判例` の形を library/common/rules だけに当てるのは、agents にファイル名を書かない名指し（`naming-precedent`）があり、
+# プラグインの本文ではどの判例かを決められず落ちるため。
+#
+# `判例` を含む行の「…」を全部拾う照合にはしない。rule-upkeep.md の判断軸の太字の「…」のような、名指しでない「…」まで拾って
+# 誤って NG を出すため。
 named_headings="$(cat <<'PY'
 import os
 import re
 import sys
 
-plugin_root, library_dir, original_dir = sys.argv[1:4]
-skipped = {os.path.join(plugin_root, "scaffold"), os.path.join(plugin_root, "library")}
-texts = []
-for directory, subdirectories, files in os.walk(plugin_root):
-    if directory in skipped:
-        subdirectories[:] = []
-        continue
-    for name in files:
-        try:
-            texts.append(open(os.path.join(directory, name), encoding="utf-8").read())
-        except UnicodeDecodeError:
+plugin_root, library_dir, original_dir, common_rules_dir = sys.argv[1:5]
+PATH_NAMING = re.compile(r"harness/case-law/([A-Za-z]+\.md)`?\s*((?:「[^」]+」)+)")
+CASE_LAW_NAMING = re.compile(r"判例\s*(?:`([A-Za-z]+\.md)`\s*)?(?:((?:「[^」]+」)+)|`([^`]+)`)")
+QUOTED_NAME = re.compile(r"「([^」]+)」")
+LINE_BREAK = re.compile(r"\n[ \t]*(#[ \t]*)?")
+
+
+def plugin_text():
+    skipped = {os.path.join(plugin_root, "scaffold"), os.path.join(plugin_root, "library")}
+    texts = []
+    for directory, subdirectories, files in os.walk(plugin_root):
+        if directory in skipped:
+            subdirectories[:] = []
             continue
-joined = re.sub(r"\n[ \t]*(#[ \t]*)?", "", "\n".join(texts))
+        for name in files:
+            try:
+                texts.append(open(os.path.join(directory, name), encoding="utf-8").read())
+            except UnicodeDecodeError:
+                continue
+    return LINE_BREAK.sub("", "\n".join(texts))
+
+
+def path_namings(text):
+    return [
+        (match.group(1), name)
+        for match in PATH_NAMING.finditer(text)
+        for name in QUOTED_NAME.findall(match.group(2))
+    ]
+
+
+def case_law_namings(text, rule_name):
+    return [
+        (match.group(1) or rule_name, name)
+        for match in CASE_LAW_NAMING.finditer(text)
+        for name in (QUOTED_NAME.findall(match.group(2)) if match.group(2) else [match.group(3)])
+    ]
+
+
+def common_rules_namings():
+    namings = []
+    for name in sorted(os.listdir(common_rules_dir)):
+        if not name.endswith(".md"):
+            continue
+        text = LINE_BREAK.sub("", open(os.path.join(common_rules_dir, name), encoding="utf-8").read())
+        namings += path_namings(text) + case_law_namings(text, name)
+    return namings
 
 
 def headings_of(path):
+    if not os.path.isfile(path):
+        return []
     return [line for line in open(path, encoding="utf-8").read().split("\n") if line.startswith("## ")]
 
 
-resolved = set()
-unresolved = 0
-for match in re.finditer(r"harness/case-law/([A-Za-z]+\.md)`?\s*((?:「[^」]+」)+)", joined):
-    file_name = match.group(1)
-    for name in re.findall(r"「([^」]+)」", match.group(2)):
+def heading_check_of(namings):
+    resolved = set()
+    unresolved = 0
+    for file_name, name in namings:
         hits = [heading for heading in headings_of(os.path.join(original_dir, file_name)) if name in heading]
         if len(hits) == 1:
             resolved.add((file_name, hits[0]))
         else:
             unresolved += 1
+    missing = sum(1 for file_name, heading in resolved if heading not in headings_of(os.path.join(library_dir, file_name)))
+    return f"{missing + unresolved} {len(resolved)}"
 
-missing = sum(
-    1
-    for file_name, heading in resolved
-    if not os.path.isfile(os.path.join(library_dir, file_name))
-    or heading not in headings_of(os.path.join(library_dir, file_name))
-)
-print(f"{missing + unresolved} {len(resolved)}")
+
+print(heading_check_of(path_namings(plugin_text())))
+print(heading_check_of(common_rules_namings()))
 PY
 )"
-read -r named_missing named_count <<<"$(python3 -c "$named_headings" "$plugin_root" "$library/case-law" "$repo_root/harness/case-law" 2>&1)"
+{
+  read -r named_missing named_count
+  read -r rules_named_missing rules_named_count
+} <<<"$(python3 -c "$named_headings" "$plugin_root" "$library/case-law" "$repo_root/harness/case-law" "$library/rules" 2>&1)"
 [ "${named_count:-}" = 25 ] || named_missing="照合した見出しが ${named_count:-0} 件"
 report_case 0 "$named_missing" "プラグインが名指す判例の見出し（25 件）が library/common/case-law/ と agent-harness の判例の両方にある"
+[ "${rules_named_count:-}" = 4 ] || rules_named_missing="照合した見出しが ${rules_named_count:-0} 件"
+report_case 0 "$rules_named_missing" "library/common/rules が名指す判例の見出し（4 件）が library/common/case-law/ と agent-harness の判例の両方にある"
 
 # 規約 2 本（a.md は `## 甲`・`## 己`、b.md は `## 乙`・`### 丙`・`## 「丁」を数える`・`## 己`）と、名指しを書いた
 # 文書 1 本を一時ディレクトリに置き、`moved_section_reference_count.py` の出力を書く。
