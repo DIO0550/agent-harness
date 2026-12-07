@@ -245,6 +245,29 @@ new_fixture
 with_origin "https://github.com/o/r.git"
 check '"o/r"' github "origin の https 形（.git 付き）から owner/repo"
 
+new_fixture
+put Package.swift '// swift-tools-version:5.9'
+check '["swift"]' stacks_if_unambiguous "ルートの Package.swift で swift（ambiguous は空）"
+
+new_fixture
+put App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+check '["swift"]' stacks "ルートの *.xcodeproj で swift"
+
+new_fixture
+put App.xcworkspace/contents.xcworkspacedata '<Workspace version = "1.0"></Workspace>'
+check '["swift"]' stacks "ルートの *.xcworkspace だけでも swift"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put App.xcodeproj '// 通常のファイル'
+check '["typescript"]' stacks "ルートの *.xcodeproj という名前の通常のファイルは swift に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put ios/App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+put Packages/Feature/Package.swift '// swift-tools-version:5.9'
+check '["typescript"]' stacks "ルートより下の *.xcodeproj・Package.swift は swift に数えない"
+
 # tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
 new_fixture
 mkdir -p "$work/no-tomllib"
