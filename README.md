@@ -53,6 +53,13 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 書き出したあと、配線・push 前検査・常時ロードの上限を一度走らせて確かめてから渡す。手順は
 [`plugins/harness-core/skills/harness-init/SKILL.md`](plugins/harness-core/skills/harness-init/SKILL.md)。
 
+### 入れたリポジトリへ更新を取り込む（`harness-sync`）
+
+プラグインを更新した後、`/harness-init` で入れたリポジトリで `/harness-sync` を実行する。`harness/scaffold.json` の記録から
+生成をやり直し、ライブラリ・テンプレートが変えたファイルを対象側の変更の有無で分けて差分を見せ、人が選んだものだけを書く。
+対象のファイルは上書きしない。手順は
+[`plugins/harness-core/skills/harness-sync/SKILL.md`](plugins/harness-core/skills/harness-sync/SKILL.md)。
+
 agent-harness 自身の開発セッションでは、`.claude/settings.json` がこのリポジトリ（`./`）を
 マーケットプレイスとして登録し、`harness-core` を有効にする。取り込む側と同じくプラグインから効く。
 
@@ -71,10 +78,10 @@ echo hook-canary                          # フックが発火する環境かを
 | [`harness/records/`](harness/records/) | マージ後の評価記録。`count.sh` が分類ごとの再発数を数える |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | マーケットプレイスの定義（`harness-core` を載せる） |
-| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `claim-verification` / `grill` / `why` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
+| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `harness-sync` / `claim-verification` / `grill` / `why` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
 | [`plugins/harness-core/agents/`](plugins/harness-core/agents/) | 計画・実装・調査の担い手（`planner` / `implementer` / `investigator`）と検証の観点（`plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter`） |
 | [`plugins/harness-core/hooks/`](plugins/harness-core/hooks/) | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` |
-| [`plugins/harness-core/scaffold/`](plugins/harness-core/scaffold/) / [`library/`](plugins/harness-core/library/) | `harness-init` の検出・書き出しとテンプレート / スタック別の規範（共通は `library/common/`） |
+| [`plugins/harness-core/scaffold/`](plugins/harness-core/scaffold/) / [`library/`](plugins/harness-core/library/) | `harness-init` の検出・書き出しと `harness-sync` の取り込み、テンプレート / スタック別の規範（共通は `library/common/`） |
 | [`.github/`](.github/) | 無条件に効く検査（層 1）と、Epic・実装・バグ・調査の Issue テンプレート |
 
 ## 仕組み
@@ -103,7 +110,7 @@ bash harness/records/count.sh --ratchet   # 常時ロード（AGENTS.md と path
 HARNESS_CORE_ROOT=plugins/harness-core bash harness/records/count.sh --shrink   # 縮める候補を出す（harness-growth の Step 3）
 bash harness/records/count-cases.sh       # 記録の集計の判定表
 bash plugins/harness-core/scaffold/lib/detect-cases.sh    # harness-init の検出の判定表
-bash plugins/harness-core/scaffold/lib/scaffold-cases.sh  # harness-init の書き出しの判定表
+bash plugins/harness-core/scaffold/lib/scaffold-cases.sh  # harness-init の書き出しと harness-sync の取り込みの判定表
 bash plugins/harness-core/scaffold/lib/drift-cases.sh     # harness-init の写しと原本の照合の判定表
 bash plugins/harness-core/hooks/lib/canary-cases.sh    # カナリアの判定表
 bash plugins/harness-core/hooks/lib/run-without-install-cases.sh   # 取ってきて即実行するコマンドの判定表

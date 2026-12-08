@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# `scaffold/scaffold.py` の判定表。一時ディレクトリの対象リポジトリへ plan / apply / diff / check-library を当て、
-# 書き出すものと既存のファイルとの分け方・書き出した中身が期待どおりかを 1 ケース 1 行で報告する。
+# `scaffold/scaffold.py` の判定表。一時ディレクトリの対象リポジトリへ plan / apply / diff / check-library と
+# sync-plan / sync-diff / sync-apply を当て、書き出すものと既存のファイルとの分け方・書き出した中身・
+# 書き出した後のライブラリの変更の取り込み方が期待どおりかを 1 ケース 1 行で報告する。
 #
 # 使い方: bash plugins/harness-core/scaffold/lib/scaffold-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら書き出しが変わっている。
@@ -9,6 +10,9 @@
 # ライブラリは、ケースごとの期待を実ライブラリの中身から切り離すため、既定では `common` だけ（rules 2 本）の
 # フィクスチャを `--library` で渡す。実ライブラリを使うのは、実ライブラリそのものを検査する・detect.py の出力を
 # そのまま渡して通しで走らせるケースだけ。`got=absent` は plan の出力にそのパスが無い・生成されたファイルが無いこと。
+#
+# `CLAUDE_CONFIG_DIR` は `new_repo` のたびに空の一時ディレクトリへ固定する。scaffold.py が書き出した版の commit を
+# 引く installed_plugins.json を、走らせる人の `~/.claude` から切り離すため。
 #
 # 報告は `hooks/lib/case-table.sh` の `report_case`。JSON の読み書きに python3 を使う。
 set -uo pipefail
@@ -27,10 +31,11 @@ repo="$work/repo"
 fixture_library="$work/library"
 detect_json="$work/detect.json"
 answers_json="$work/answers.json"
+claude_config="$work/claude-config"
 base_detect='{"stacks":[],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}'
 base_answers='{"summary":"テスト用のリポジトリ"}'
 
-# plan の出力（`{"actions": [...]}`）から 1 つの値を取り出す。
+# plan・sync-plan の出力（`{"actions": [...]}`）から 1 つの値を取り出す。
 #
 # - `create-paths`: すべて create なら並べたパスの一覧、create 以外があればそれを `<パス>=<action>` で並べた一覧
 # - `actions`: action の種類を並べて `,` で繋ぐ。actions が空なら `absent`
@@ -39,12 +44,17 @@ base_answers='{"summary":"テスト用のリポジトリ"}'
 # - `unsupported <スタック>`: そのスタックを指す unsupported-stack があれば `unsupported-stack`、無ければ `absent`
 # - `unsupported-stacks`: unsupported-stack のパス（`library/<スタック>`）から取り出したスタック名を整列した一覧
 # - `ci-unprepared-paths`: ci-unprepared のパスを plan に出た順に並べた一覧
+# - `paths`: action の付いたパスを整列した一覧
+# - `top <キー>`: 出力の最上位の値（文字列はそのまま、他は JSON。キーが無ければ `absent`）
+# - `action-of <パス>`: そのパスの `<action>`、reason が空でなければ `<action>:<reason>`（無ければ `absent`）
+# - `generated-of <パス>`: choices_template のそのパスの generated（無ければ `absent`）
 projector="$(cat <<'PY'
 import json
 import sys
 
 mode, rest = sys.argv[1], sys.argv[2:]
-actions = json.load(sys.stdin)["actions"]
+output = json.load(sys.stdin)
+actions = output["actions"]
 by_path = {entry["path"]: entry for entry in actions}
 
 
@@ -52,14 +62,20 @@ def action_of(path):
     return by_path[path]["action"] if path in by_path else "absent"
 
 
-if mode == "create-paths":
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def create_paths():
     others = sorted(f"{entry['path']}={entry['action']}" for entry in actions if entry["action"] != "create")
-    value = others if others else sorted(entry["path"] for entry in actions)
-    print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
-elif mode == "actions":
-    print(",".join(sorted({entry["action"] for entry in actions})) or "absent")
-elif mode == "action":
-    path, conditions = rest[0], rest[1:]
+    return compact(others if others else sorted(entry["path"] for entry in actions))
+
+
+def action_kinds():
+    return ",".join(sorted({entry["action"] for entry in actions})) or "absent"
+
+
+def action_with_conditions(path, *conditions):
     got = action_of(path)
     unmet = []
     for condition in conditions:
@@ -67,25 +83,72 @@ elif mode == "action":
         actual = by_path.get(path, {}).get("reason") if key == "reason" else action_of(key)
         if actual != expected:
             unmet.append(f"{key}={actual}")
-    print(got if got == "absent" or not unmet else f"{got}({' '.join(unmet)})")
-elif mode == "unsupported":
-    stack = rest[0]
+    return got if got == "absent" or not unmet else f"{got}({' '.join(unmet)})"
+
+
+def unsupported(stack):
     hit = any(
         entry["action"] == "unsupported-stack" and (stack in entry["path"] or stack in entry.get("reason", ""))
         for entry in actions
     )
-    print("unsupported-stack" if hit else "absent")
-elif mode == "unsupported-stacks":
-    stacks = sorted(entry["path"].split("/", 1)[1] for entry in actions if entry["action"] == "unsupported-stack")
-    print(json.dumps(stacks, ensure_ascii=False, separators=(",", ":")))
-elif mode == "ci-unprepared-paths":
-    paths = [entry["path"] for entry in actions if entry["action"] == "ci-unprepared"]
-    print(json.dumps(paths, ensure_ascii=False, separators=(",", ":")))
+    return "unsupported-stack" if hit else "absent"
+
+
+def unsupported_stacks():
+    return compact(sorted(entry["path"].split("/", 1)[1] for entry in actions if entry["action"] == "unsupported-stack"))
+
+
+def ci_unprepared_paths():
+    return compact([entry["path"] for entry in actions if entry["action"] == "ci-unprepared"])
+
+
+def paths():
+    return compact(sorted(entry["path"] for entry in actions))
+
+
+def top(key):
+    value = output.get(key, "absent")
+    return value if isinstance(value, str) else compact(value)
+
+
+def action_and_reason(path):
+    entry = by_path.get(path)
+    if entry is None:
+        return "absent"
+    return f"{entry['action']}:{entry['reason']}" if entry.get("reason") else entry["action"]
+
+
+def generated_of(path):
+    value = output.get("choices_template", {}).get(path, {}).get("generated", "absent")
+    return value if isinstance(value, str) else json.dumps(value)
+
+
+modes = {
+    "create-paths": create_paths,
+    "actions": action_kinds,
+    "action": action_with_conditions,
+    "unsupported": unsupported,
+    "unsupported-stacks": unsupported_stacks,
+    "ci-unprepared-paths": ci_unprepared_paths,
+    "paths": paths,
+    "top": top,
+    "action-of": action_and_reason,
+    "generated-of": generated_of,
+}
+print(modes[mode](*rest))
 PY
 )"
 
-# 対象リポジトリを空にして作り直し、detect と answers を既定に戻す。どのケースもここから始める。
+# CLAUDE_CONFIG_DIR を空の一時ディレクトリに作り直して export する。
+config_dir() {
+  rm -rf "${claude_config:?}"
+  mkdir -p "$claude_config/plugins"
+  export CLAUDE_CONFIG_DIR="$claude_config"
+}
+
+# 対象リポジトリを空にして作り直し、detect と answers を既定に戻し、CLAUDE_CONFIG_DIR を空にする。どのケースもここから始める。
 new_repo() {
+  config_dir
   rm -rf "${repo:?}"
   mkdir -p "$repo"
   printf '%s\n' "$base_detect" >"$detect_json"
@@ -608,10 +671,11 @@ if [ -f "$repo/harness/scaffold.json" ]; then
   recorded_conflict="$(python3 -c '
 import json, sys
 files = json.load(open(sys.argv[1], encoding="utf-8")).get("files", {})
-print("present" if "rules/coding.md" in files else "absent")
+print(files.get("rules/coding.md", "absent"))
 ' "$repo/harness/scaffold.json" 2>/dev/null || printf 'error(json)')"
 fi
-report_case absent "$recorded_conflict" "conflict のパスは scaffold.json の files に入らない"
+report_case "$(sha256sum "$fixture_library/common/rules/coding.md" | cut -d' ' -f1)" "$recorded_conflict" \
+  "init で conflict を残したパスも、files にはそのとき生成した中身の sha256 が入る"
 
 new_repo
 put rules/coding.md $'# 対象リポジトリが持っていた coding.md\n\n生成するものより長い'
@@ -988,6 +1052,1030 @@ printf '%s\n' '{"stacks":["rust","tauri"],"package_manager":null,"check_commands
 run_scaffold apply "$real_library" >/dev/null
 report_case '["Checkout","clippy と rustfmt を入れる","Tauri のシステムライブラリを入れる","cargo test"]' "$(stack_checks_of names)" \
   "実ライブラリで rust と tauri を選ぶと、cargo の検査の前に Tauri のシステムライブラリを入れる"
+
+# ---- harness-sync（init の記録・sync-plan・sync-diff・sync-apply） ----
+
+changed_library_dir="$work/library2"
+choices_json="$work/choices.json"
+library_line='ライブラリが足した行'
+local_line='対象リポジトリが足した行'
+fake_sha=1111111111111111111111111111111111111111
+other_fake_sha=2222222222222222222222222222222222222222
+old_pre_push="$work/pre-push.old"
+new_pre_push="$work/pre-push.new"
+printf '%s\n' '#!/usr/bin/env bash' '# 古い pre-push' >"$old_pre_push"
+
+# プラグインの写しを作る（.git も __pycache__ も持たない）。
+#
+# @param $1 写す先（無いこと）
+plugin_copy() {
+  mkdir -p "$(dirname "${1:?}")"
+  cp -R "$plugin_root" "$1"
+  rm -rf "${1:?}/scaffold/__pycache__"
+}
+
+# 写したプラグインの scaffold.py で、フィクスチャのライブラリを使って apply する。
+#
+# @param $1 プラグインのディレクトリ
+apply_from() {
+  python3 "$1/scaffold/scaffold.py" apply "$repo" --detect "$detect_json" --answers "$answers_json" \
+    --library "$fixture_library" >/dev/null 2>&1
+}
+
+# CLAUDE_CONFIG_DIR の installed_plugins.json を書く。
+#
+# @param $1 中身
+installed_plugins() {
+  printf '%s\n' "$1" >"$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json"
+}
+
+# installed_plugins.json の entry を 1 つ書く。
+#
+# @param $1 installPath
+# @param $2 gitCommitSha
+installed_entry() {
+  printf '{"scope":"user","installPath":"%s","version":"0.1.0","gitCommitSha":"%s"}' "$1" "$2"
+}
+
+# git の作業ツリーを作って commit する。
+#
+# @param $1 作業ツリー
+# @param $@ 残りは `git init` に渡す引数
+commit_tree() {
+  local tree="$1"
+  shift
+  git init -q "$@" "$tree"
+  git -C "$tree" add -A
+  git -C "$tree" -c user.name=scaffold-cases -c user.email=scaffold-cases@example.invalid commit -q -m fixture
+}
+
+# harness/scaffold.json から 1 つの値を取り出す（文字列はそのまま、他は JSON）。キーが無い・ファイルが無いなら `absent`。
+#
+# @param $1 Python の式（`record` が読んだ JSON）
+record_value() {
+  [ -f "$repo/harness/scaffold.json" ] || {
+    printf 'absent'
+    return 0
+  }
+  python3 -c '
+import json, sys
+record = json.load(open(sys.argv[1], encoding="utf-8"))
+try:
+    value = eval(sys.argv[2])
+except KeyError:
+    value = "absent"
+print(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+' "$repo/harness/scaffold.json" "$1" 2>/dev/null || printf 'error(json)'
+}
+
+# harness/scaffold.json を書き換える。
+#
+# @param $1 Python の文（`record` が読んだ JSON。書き換えた `record` を書き戻す。`sys.argv[3:]` に残りの引数）
+edit_record() {
+  python3 -c '
+import json, sys
+path = sys.argv[1]
+record = json.load(open(path, encoding="utf-8"))
+exec(sys.argv[2])
+open(path, "w", encoding="utf-8").write(json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+' "$repo/harness/scaffold.json" "$@"
+}
+
+# ファイルの中身の sha256 を書く。
+#
+# @param $1 ファイル
+sha_of_file() {
+  sha256sum "$1" | cut -d' ' -f1
+}
+
+# 文字列（改行を足さない）の sha256 を書く。
+#
+# @param $1 文字列
+sha_of_text() {
+  printf '%s' "$1" | sha256sum | cut -d' ' -f1
+}
+
+# 対象リポジトリのファイルの末尾に 1 行足す。
+#
+# @param $1 対象リポジトリからの相対パス
+# @param $2 足す行
+append_to_repo() {
+  printf '%s\n' "$2" >>"$repo/$1"
+}
+
+# 対象リポジトリの中のパスを消す（ディレクトリなら中身ごと）。
+#
+# @param $1 対象リポジトリからの相対パス
+remove_from_repo() {
+  rm -rf "${repo:?}/${1:?}"
+}
+
+# 対象リポジトリを作り直し、フィクスチャのライブラリで apply する。
+#
+# @param $1 detect の stacks の JSON（既定は `[]`）
+applied_repo() {
+  new_repo
+  printf '{"stacks":%s,"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}\n' "${1:-[]}" >"$detect_json"
+  run_scaffold apply >/dev/null
+}
+
+# フィクスチャのライブラリを、変えずに `$changed_library_dir` へ写す。
+copy_library() {
+  rm -rf "${changed_library_dir:?}"
+  cp -R "$fixture_library" "$changed_library_dir"
+}
+
+# 写したライブラリのファイルの末尾に 1 行足す。
+#
+# @param $1 写したライブラリからの相対パス
+# @param $2 足す行（既定は `library_line`）
+change_library_file() {
+  printf '%s\n' "${2:-$library_line}" >>"$changed_library_dir/$1"
+}
+
+# フィクスチャのライブラリを写し、common の coding.md だけを変える。
+changed_library() {
+  copy_library
+  change_library_file common/rules/coding.md
+}
+
+# 写したライブラリのスタックに規約を足し、stack.json の rules にも足す。
+#
+# @param $1 スタック
+# @param $2 rules/ からの相対パス
+# @param $3 中身
+add_library_rule() {
+  mkdir -p "$(dirname "$changed_library_dir/$1/rules/$2")"
+  printf '%s\n' "$3" >"$changed_library_dir/$1/rules/$2"
+  python3 -c '
+import json, sys
+path = sys.argv[1]
+stack = json.load(open(path, encoding="utf-8"))
+stack["rules"] = sorted(stack["rules"] + [sys.argv[2]])
+open(path, "w", encoding="utf-8").write(json.dumps(stack) + "\n")
+' "$changed_library_dir/$1/stack.json" "$2"
+}
+
+# 写したライブラリのスタックから規約を消し、stack.json の rules からも消す。
+#
+# @param $1 スタック
+# @param $2 rules/ からの相対パス
+remove_library_rule() {
+  rm -f "${changed_library_dir:?}/${1:?}/rules/${2:?}"
+  python3 -c '
+import json, sys
+path = sys.argv[1]
+stack = json.load(open(path, encoding="utf-8"))
+stack["rules"] = [rule for rule in stack["rules"] if rule != sys.argv[2]]
+open(path, "w", encoding="utf-8").write(json.dumps(stack) + "\n")
+' "$changed_library_dir/$1/stack.json" "$2"
+}
+
+# sync のサブコマンドを対象リポジトリへ当てる（ライブラリは写したライブラリ。後ろの引数の --library が優先する）。
+#
+# @param $1 サブコマンド（sync-plan / sync-diff / sync-apply）
+# @param $@ 残りはサブコマンドへ渡す引数
+run_sync() {
+  local command="$1"
+  shift
+  python3 "$scaffold" "$command" "$repo" --library "$changed_library_dir" "$@"
+}
+
+# sync-plan を当て、出力から値を取り出す。sync-plan が 0 以外で終わったら `error(exit=N)`。
+#
+# @param $1 projector のモード
+# @param $@ 残りは、`--library` で始まるなら sync-plan へ渡す 2 語、そうでなければ projector の引数
+synced() {
+  local output status mode="$1" plan_args=()
+  shift
+  if [ "${1:-}" = --library ]; then
+    plan_args=("$1" "$2")
+    shift 2
+  fi
+  output="$(run_sync sync-plan "${plan_args[@]}" 2>/dev/null)"
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    printf 'error(exit=%s)' "$status"
+    return 0
+  fi
+  printf '%s' "$output" | python3 -c "$projector" "$mode" "$@" 2>/dev/null || printf 'error(json)'
+}
+
+# sync-plan の終了コードを書く。
+sync_plan_exit_code() {
+  run_sync sync-plan >/dev/null 2>&1
+  printf '%s' "$?"
+}
+
+# sync-plan を当て、出力の choices_template を `choices_json` に書く（字下げ 2）。終了コードを `plan_status` に残す
+# （出力が読めなければ `json`）。前のケースの choices を使い回さないよう、先に `{}` に戻す。
+plan_choices() {
+  local output
+  printf '%s\n' '{}' >"$choices_json"
+  output="$(run_sync sync-plan 2>/dev/null)"
+  plan_status=$?
+  [ "$plan_status" -eq 0 ] || return 0
+  printf '%s' "$output" | python3 -c '
+import json, sys
+template = json.load(sys.stdin)["choices_template"]
+open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(template, ensure_ascii=False, indent=2) + "\n")
+' "$choices_json" 2>/dev/null || plan_status=json
+}
+
+# `choices_json` の選択を埋める・崩す。キーの無いパスは `{"choice": null, "generated": null}` から始める。
+#
+# @param $@ `<パス>=<選択>`（choice を置く）/ `<パス>.generated=<値>`（generated を置く。`null` は null、`drop` はキーを消す）/
+#           `-<パス>`（そのパスを消す）
+fill_choices() {
+  python3 -c '
+import json, sys
+path = sys.argv[1]
+choices = json.load(open(path, encoding="utf-8"))
+for operation in sys.argv[2:]:
+    if operation.startswith("-"):
+        choices.pop(operation[1:], None)
+        continue
+    key, value = operation.split("=", 1)
+    if key.endswith(".generated"):
+        entry = choices.setdefault(key[: -len(".generated")], {"choice": None, "generated": None})
+        if value == "drop":
+            entry.pop("generated", None)
+            continue
+        entry["generated"] = None if value == "null" else value
+        continue
+    choices.setdefault(key, {"choice": None, "generated": None})["choice"] = value
+open(path, "w", encoding="utf-8").write(json.dumps(choices, ensure_ascii=False, indent=2) + "\n")
+' "$choices_json" "$@"
+}
+
+# sync-plan で choices を作り、選択を埋めて sync-apply を当てる。
+#
+# @param $@ `fill_choices` の引数
+apply_choices() {
+  plan_choices
+  fill_choices "$@"
+  run_sync sync-apply --choices "$choices_json" >/dev/null 2>&1
+}
+
+# 対象リポジトリのパスの状態を 1 語で書く（symlink は `link:<向き先>`、通常ファイルは sha256、ディレクトリは `dir`、無ければ `absent`）。
+#
+# @param $1 対象リポジトリからの相対パス
+path_digest() {
+  if [ -L "$repo/$1" ]; then
+    printf 'link:%s' "$(readlink "$repo/$1")"
+    return 0
+  fi
+  if [ -f "$repo/$1" ]; then
+    sha_of_file "$repo/$1"
+    return 0
+  fi
+  if [ -d "$repo/$1" ]; then
+    printf 'dir'
+    return 0
+  fi
+  printf 'absent'
+}
+
+# 前後の状態が同じなら `same`、違えば `changed` を書く。
+#
+# @param $1 前
+# @param $2 後
+same_or_changed() {
+  if [ "$1" = "$2" ]; then
+    printf 'same'
+  else
+    printf 'changed'
+  fi
+}
+
+# 埋めてある `choices_json` で sync-apply を当て、`<exit>:<正しい take の対象>:<拒むべき対象>:<scaffold.json>` を書く
+# （拒むべき対象を省くと `<exit>:<正しい take の対象>:<scaffold.json>`）。各値は書く前と同じなら `same`、違えば `changed`。
+# 先の plan_choices が 0 以外で終わっていたら `error(sync-plan=N)`。
+#
+# @param $1 正しい take の対象
+# @param $2 拒むべき対象（省いてよい）
+apply_tuple() {
+  local take_before reject_before="" record_before status reject_part=""
+  if [ "$plan_status" != 0 ]; then
+    printf 'error(sync-plan=%s)' "$plan_status"
+    return 0
+  fi
+  take_before="$(path_digest "$1")"
+  [ -n "${2:-}" ] && reject_before="$(path_digest "$2")"
+  record_before="$(path_digest harness/scaffold.json)"
+  run_sync sync-apply --choices "$choices_json" >/dev/null 2>&1
+  status=$?
+  [ -n "${2:-}" ] && reject_part=":$(same_or_changed "$reject_before" "$(path_digest "$2")")"
+  printf '%s:%s%s:%s' "$status" "$(same_or_changed "$take_before" "$(path_digest "$1")")" "$reject_part" \
+    "$(same_or_changed "$record_before" "$(path_digest harness/scaffold.json)")"
+}
+
+# 対象リポジトリのファイルが、新しい中身・古い中身のどちらと同じかを書く（`new` / `old` / `other` / `absent`）。
+#
+# @param $1 対象リポジトリからの相対パス
+# @param $2 新しい中身のファイル
+# @param $3 古い中身のファイル
+same_as() {
+  if [ ! -f "$repo/$1" ]; then
+    printf 'absent'
+    return 0
+  fi
+  if cmp -s "$repo/$1" "$2"; then
+    printf 'new'
+    return 0
+  fi
+  if cmp -s "$repo/$1" "$3"; then
+    printf 'old'
+    return 0
+  fi
+  printf 'other'
+}
+
+# scaffold.json の files にあるそのパスの sha256 が、新しい中身・古い中身のどちらのものかを書く（`new` / `old` / `other` / `absent`）。
+#
+# @param $1 対象リポジトリからの相対パス
+# @param $2 新しい中身のファイル
+# @param $3 古い中身のファイル
+recorded_state() {
+  local recorded
+  recorded="$(record_value "record[\"files\"][\"$1\"]")"
+  if [ "$recorded" = absent ]; then
+    printf 'absent'
+    return 0
+  fi
+  if [ "$recorded" = "$(sha_of_file "$2")" ]; then
+    printf 'new'
+    return 0
+  fi
+  if [ "$recorded" = "$(sha_of_file "$3")" ]; then
+    printf 'old'
+    return 0
+  fi
+  printf 'other'
+}
+
+# 対象リポジトリにそのパスがあるかを書く（`present` / `absent`）。
+#
+# @param $1 対象リポジトリからの相対パス
+presence_of() {
+  if [ -e "$repo/$1" ] || [ -L "$repo/$1" ]; then
+    printf 'present'
+  else
+    printf 'absent'
+  fi
+}
+
+# scaffold.json の files にそのパスがあるかを書く（`present` / `absent`）。
+#
+# @param $1 対象リポジトリからの相対パス
+recorded_presence_of() {
+  if [ "$(record_value "record[\"files\"][\"$1\"]")" = absent ]; then
+    printf 'absent'
+  else
+    printf 'present'
+  fi
+}
+
+# templates とフィクスチャのライブラリで、init の時点のプラグインを `$work/base-plugin` に組んで、そのパスを書く。
+base_plugin() {
+  rm -rf "${work:?}/base-plugin"
+  mkdir -p "$work/base-plugin/scaffold"
+  cp -R "$fixture_library" "$work/base-plugin/library"
+  cp -R "$plugin_root/scaffold/templates" "$work/base-plugin/scaffold/templates"
+  printf '%s' "$work/base-plugin"
+}
+
+# sync-plan で choices を作り、sync-diff を当てて標準出力を書く（標準エラーは捨てる）。
+#
+# @param $@ sync-diff へ足す引数
+planned_diff() {
+  plan_choices
+  run_sync sync-diff --choices "$choices_json" "$@" 2>/dev/null
+}
+
+# 出力にすべての文字列が入っていれば `present`、1 つでも欠ければ `absent` を書く。
+#
+# @param $1 出力
+# @param $@ 残りは探す文字列
+mentions_all() {
+  local output="$1" needle
+  shift
+  for needle in "$@"; do
+    printf '%s\n' "$output" | grep -qF -- "$needle" || {
+      printf 'absent'
+      return 0
+    }
+  done
+  printf 'present'
+}
+
+# 埋めてある `choices_json` で sync-diff を当て、`<exit>:<標準出力が空なら empty、でなければ written>` を書く。
+diff_exit_and_output() {
+  local output status
+  output="$(run_sync sync-diff --choices "$choices_json" 2>/dev/null)"
+  status=$?
+  if [ -z "$output" ]; then
+    printf '%s:empty' "$status"
+  else
+    printf '%s:written' "$status"
+  fi
+}
+
+head_sha="$(git -C "$plugin_root" rev-parse HEAD)"
+copied_plugin="$work/plugin-copy"
+plugin_copy "$copied_plugin"
+
+# R: init の記録（apply）
+
+new_repo
+printf '%s\n' '{"stacks":[],"package_manager":"pnpm","check_commands":["pnpm run test:run"],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply >/dev/null
+report_case '["pnpm run test:run"]' "$(record_value 'record["check_commands"]')" \
+  "answers で上書きしていない check_commands は、detect の値が scaffold.json に残る"
+
+new_repo
+printf '%s\n' '{"stacks":[],"package_manager":"pnpm","check_commands":["pnpm run test:run"],"ambiguous":[],"github":null}' >"$detect_json"
+printf '%s\n' '{"summary":"テスト用のリポジトリ","check_commands":["make check"]}' >"$answers_json"
+run_scaffold apply >/dev/null
+report_case '["make check"]' "$(record_value 'record["check_commands"]')" \
+  "answers で check_commands を上書きしたときは answers の値が scaffold.json に残る"
+
+new_repo
+run_scaffold apply >/dev/null
+report_case "$head_sha" "$(record_value 'record["source_commit"]')" \
+  "ルートに marketplace.json を持つ git 作業ツリーのプラグインから書き出すと、source_commit はその HEAD"
+
+new_repo
+installed_plugins "{\"version\":2,\"plugins\":{\"harness-core@agent-harness\":[$(installed_entry "$copied_plugin" "$fake_sha")]}}"
+apply_from "$copied_plugin"
+report_case "$fake_sha" "$(record_value 'record["source_commit"]')" \
+  ".git を持たない写しから書き出すと、source_commit は installed_plugins.json で installPath が一致する entry の gitCommitSha"
+
+new_repo
+installed_plugins "{\"version\":2,\"plugins\":{\"harness-core@agent-harness\":[$(installed_entry "$work/elsewhere" "$fake_sha")]}}"
+apply_from "$copied_plugin"
+report_case null "$(record_value 'record["source_commit"]')" \
+  "installPath の一致する entry が無く .git も無ければ source_commit は null"
+
+new_repo
+dotfiles="$work/dotfiles"
+plugin_copy "$dotfiles/plugins/cache/agent-harness/harness-core/0.1.0"
+commit_tree "$dotfiles"
+apply_from "$dotfiles/plugins/cache/agent-harness/harness-core/0.1.0"
+report_case null "$(record_value 'record["source_commit"]')" \
+  "ルートに marketplace.json の無い git 作業ツリー（ドットファイルの repo の下のキャッシュ）の HEAD は source_commit に使わない"
+
+new_repo
+installed_plugins '{"version":2,"plugins":'
+apply_from "$copied_plugin"
+report_case null "$(record_value 'record["source_commit"]')" \
+  "installed_plugins.json が JSON として読めなくても落ちず、.git の無い写しでは source_commit は null"
+
+new_repo
+ln -s "$copied_plugin" "$work/plugin-copy-link"
+installed_plugins "{\"version\":2,\"plugins\":{\"harness-core@agent-harness\":[$(installed_entry "$work/plugin-copy-link" "$fake_sha")]}}"
+apply_from "$copied_plugin"
+report_case "$fake_sha" "$(record_value 'record["source_commit"]')" \
+  "installPath が symlink を通した綴りでも、resolve して一致した entry の gitCommitSha を source_commit に使う"
+
+new_repo
+put .claude/settings.json '{"enabledPlugins":'
+run_scaffold apply >/dev/null
+report_case absent "$(recorded_presence_of .claude/settings.json)" \
+  "init で .claude/settings.json が JSON として読めず conflict のとき、files に .claude/settings.json は入らない"
+
+new_repo
+sha256_market="$work/sha256-market"
+mkdir -p "$sha256_market/.claude-plugin"
+cp "$plugin_root/../../.claude-plugin/marketplace.json" "$sha256_market/.claude-plugin/marketplace.json"
+plugin_copy "$sha256_market/plugins/harness-core"
+commit_tree "$sha256_market" --object-format=sha256
+apply_from "$sha256_market/plugins/harness-core"
+report_case "$(git -C "$sha256_market" rev-parse HEAD)" "$(record_value 'record["source_commit"]')" \
+  "SHA-256 の作業ツリー（toplevel に marketplace.json）から書き出すと、source_commit はその 64 桁の HEAD"
+
+new_repo
+installed_plugins "{\"version\":2,\"plugins\":{\"harness-core@agent-harness\":[$(installed_entry "$copied_plugin" "$fake_sha"),$(installed_entry "$copied_plugin" "$other_fake_sha")]}}"
+apply_from "$copied_plugin"
+report_case null "$(record_value 'record["source_commit"]')" \
+  "installPath が一致する entry が 2 つあり gitCommitSha が違うと、.git の無い写しでは source_commit は null"
+
+new_repo
+installed_plugins "{\"version\":2,\"plugins\":{\"harness-core@agent-harness\":[$(installed_entry "$copied_plugin" abc1234)]}}"
+apply_from "$copied_plugin"
+report_case null "$(record_value 'record["source_commit"]')" \
+  "installPath が一致する entry の gitCommitSha が commit の形でない（短い sha）と使わず、.git の無い写しでは source_commit は null"
+
+# S: sync-plan（フィクスチャのライブラリで apply した後、写したライブラリを変えて当てる）
+
+applied_repo
+changed_library
+report_case upstream-changed "$(synced action-of rules/coding.md)" "ライブラリだけ変わった規約は upstream-changed"
+
+applied_repo
+append_to_repo rules/naming.md "$local_line"
+changed_library
+report_case '["rules/coding.md"]' "$(synced paths)" "対象だけ変えた規約は出ず、同じ入力でライブラリだけ変えた規約だけが出る"
+
+applied_repo
+changed_library
+report_case '["rules/coding.md"]' "$(synced paths)" \
+  "ライブラリの変更で常時ロードの行が増えても always-loaded-cap と symlink は出ない"
+
+applied_repo
+put .claude/settings.json '{"permissions":{"allow":["Bash(ls)"]}}'
+changed_library
+report_case '["rules/coding.md"]' "$(synced paths)" "対象で .claude/settings.json を書き換えても出ない"
+
+applied_repo
+append_to_repo rules/coding.md "$local_line"
+changed_library
+report_case both-changed "$(synced action-of rules/coding.md)" "両方が違う中身に変わった規約は both-changed"
+
+applied_repo
+append_to_repo rules/coding.md "$library_line"
+changed_library
+report_case converged "$(synced action-of rules/coding.md)" "両方が同じ中身に変わった規約は converged"
+
+applied_repo
+copy_library
+add_library_rule common zz-new.md '# ライブラリに足された規約'
+report_case added "$(synced action-of rules/zz-new.md)" "ライブラリに足された規約で対象に無いものは added"
+
+applied_repo
+copy_library
+add_library_rule common zz-new.md '# ライブラリに足された規約'
+report_case upstream-changed "$(synced action-of AGENTS.md)" \
+  "ライブラリに規約が足されると AGENTS.md（@rules/ の並び）も upstream-changed"
+
+applied_repo
+copy_library
+add_library_rule common zz-new.md '# ライブラリに足された規約'
+put rules/zz-new.md '# 対象リポジトリが置いていた同じ名前の規約'
+report_case both-changed:unrecorded "$(synced action-of rules/zz-new.md)" \
+  "ライブラリに足された規約と同じパスに違う中身があれば both-changed（unrecorded）"
+
+applied_repo
+copy_library
+remove_library_rule common naming.md
+report_case removed "$(synced action-of rules/naming.md)" "ライブラリから消えた規約は、対象が変わっていなければ removed"
+
+applied_repo
+append_to_repo rules/naming.md "$local_line"
+copy_library
+remove_library_rule common naming.md
+report_case removed:local-changed "$(synced action-of rules/naming.md)" \
+  "ライブラリから消えた規約は、対象が変わっていれば removed（local-changed）"
+
+applied_repo
+remove_from_repo rules/coding.md
+changed_library
+report_case both-changed:deleted-locally "$(synced action-of rules/coding.md)" \
+  "記録にあり対象で消したファイルをライブラリが変えたら both-changed（deleted-locally）"
+
+applied_repo
+changed_library
+report_case "$head_sha" "$(synced top recorded_commit)" "sync-plan の recorded_commit は init で記録した source_commit"
+
+new_repo
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "harness/scaffold.json が無いと sync-plan は exit 2"
+
+applied_repo
+edit_record 'record.pop("check_commands", None)'
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "scaffold.json に check_commands が無い（#28 より前の init）と sync-plan は exit 2"
+
+new_repo
+put rules/naming.md '# 対象リポジトリが持っていた naming.md'
+run_scaffold apply >/dev/null
+append_to_repo rules/coding.md "$local_line"
+copy_library
+report_case absent "$(synced actions)" \
+  "ライブラリが変わっていなければ、対象だけ変えた規約と init で conflict を残した規約があっても actions は空"
+
+new_repo
+run_scaffold apply "$real_library" >/dev/null
+report_case absent "$(synced actions --library "$real_library")" "実ライブラリで apply した直後の sync-plan は actions が空"
+
+applied_repo
+remove_from_repo rules/naming.md
+copy_library
+remove_library_rule common naming.md
+report_case converged "$(synced action-of rules/naming.md)" "記録にあり、ライブラリから消え、対象でも消した規約は converged"
+
+new_repo
+mkdir -p "$repo/.claude/rules"
+run_scaffold apply >/dev/null
+changed_library
+report_case '["rules/coding.md"]' "$(synced paths)" \
+  ".claude/rules がディレクトリのまま残ったリポジトリでも、ライブラリだけ変えた規約だけが出る"
+
+applied_repo
+remove_from_repo rules/coding.md
+mkdir -p "$repo/rules/coding.md"
+changed_library
+report_case both-changed:not-regular "$(synced action-of rules/coding.md)" \
+  "対象で規約のパスがディレクトリになっているのをライブラリが変えたら both-changed（not-regular）"
+
+applied_repo
+edit_record 'record["source_commit"] = "abc1234"'
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "source_commit が null でも 40 桁・64 桁の 16 進でもない scaffold.json は exit 2"
+
+applied_repo
+edit_record 'record["files"]["rules/coding.md"] = "abc"'
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "files の値が 64 桁の 16 進でない scaffold.json は exit 2"
+
+applied_repo
+edit_record 'record["check_commands"] = "npm test"'
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "check_commands が文字列のリストでない scaffold.json は exit 2"
+
+printf '%s\n' '# リポジトリの外のファイル' >"$work/outside"
+
+applied_repo
+edit_record 'record["files"]["../outside"] = sys.argv[3]' "$(sha_of_file "$work/outside")"
+copy_library
+report_case 2 "$(sync_plan_exit_code)" \
+  "files のキーに ../outside を持つ scaffold.json は exit 2（ライブラリから消えた規約の removed と同じ形にしても読まない）"
+
+applied_repo
+edit_record 'record["files"][sys.argv[3]] = sys.argv[4]' "$work/outside" "$(sha_of_file "$work/outside")"
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "files のキーに絶対パスを持つ scaffold.json は exit 2"
+
+applied_repo
+put .git/hooks/pre-push '# .git の下のファイル'
+edit_record 'record["files"][".git/hooks/pre-push"] = sys.argv[3]' "$(sha_of_file "$repo/.git/hooks/pre-push")"
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "files のキーに .git/ の下のパスを持つ scaffold.json は exit 2"
+
+applied_repo
+edit_record 'record["files"]["."] = sys.argv[3]' "$(sha_of_text .)"
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "files のキーに . を持つ scaffold.json は exit 2"
+
+applied_repo
+edit_record 'record["check_commands"] = ["fixture-tool ${{ github.token }}"]'
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "check_commands に \${{ を含む scaffold.json は exit 2"
+
+applied_repo
+remove_from_repo CLAUDE.md
+printf '%s' OTHER.md >"$repo/CLAUDE.md"
+edit_record 'record["files"]["CLAUDE.md"] = sys.argv[3]' "$(sha_of_text OTHER.md)"
+copy_library
+report_case both-changed:not-regular "$(synced action-of CLAUDE.md)" \
+  "CLAUDE.md が記録の向き先と同じ文字列を中身に持つ通常ファイルなら、記録と違う向き先のとき both-changed（not-regular）"
+
+applied_repo
+edit_record 'record["files"]["harness/githooks/pre-push"] = sys.argv[3]' "$(sha_of_file "$old_pre_push")"
+rm -rf "${work:?}/outside-githooks"
+mkdir -p "$work/outside-githooks"
+cp "$old_pre_push" "$work/outside-githooks/pre-push"
+remove_from_repo harness/githooks
+ln -s "$work/outside-githooks" "$repo/harness/githooks"
+copy_library
+report_case both-changed:not-regular "$(synced action-of harness/githooks/pre-push)" \
+  "harness/githooks がリポジトリの外のディレクトリへの symlink なら、ライブラリが変えた pre-push は both-changed（not-regular）"
+
+applied_repo
+edit_record 'record["source_commit"] = sys.argv[3]' "$(sha_of_text sha256-object-format)"
+copy_library
+report_case 0 "$(sync_plan_exit_code)" "source_commit が 64 桁の 16 進の scaffold.json は受け入れる"
+
+applied_repo
+changed_library
+report_case "$(sha_of_file "$changed_library_dir/common/rules/coding.md")" "$(synced generated-of rules/coding.md)" \
+  "upstream-changed の choices_template の generated は新しい生成物の sha256"
+
+applied_repo
+cp "$repo/rules/coding.md" "$work/coding-copy.md"
+remove_from_repo rules/coding.md
+ln -s "$work/coding-copy.md" "$repo/rules/coding.md"
+changed_library
+report_case both-changed:not-regular "$(synced action-of rules/coding.md)" \
+  "symlink 2 パス以外の規約が記録と同じ中身のファイルへの symlink なら、ライブラリが変えると both-changed（not-regular）"
+
+applied_repo
+copy_library
+add_library_rule common zz-new.md '# ライブラリに足された規約'
+put rules/zz-new.md '# ライブラリに足された規約'
+report_case converged "$(synced action-of rules/zz-new.md)" \
+  "ライブラリに足された規約と同じ中身のファイルが対象に既にあれば converged"
+
+applied_repo
+edit_record 'record["files"][".GIT/hooks/pre-push"] = sys.argv[3]' "$(sha_of_text '# .GIT の下のファイル')"
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "files のキーに .GIT/ の下のパス（大文字の .git）を持つ scaffold.json は exit 2"
+
+applied_repo
+rm -rf "${work:?}/outside-harness"
+mv "$repo/harness" "$work/outside-harness"
+ln -s "$work/outside-harness" "$repo/harness"
+copy_library
+report_case 2 "$(sync_plan_exit_code)" \
+  "harness/ がリポジトリの外のディレクトリへの symlink なら、scaffold.json を読まずに sync-plan は exit 2"
+
+applied_repo
+other_git_tree="$work/other-git-tree"
+rm -rf "${other_git_tree:?}"
+mkdir -p "$other_git_tree"
+printf '%s\n' '# 別のリポジトリ' >"$other_git_tree/README.md"
+commit_tree "$other_git_tree"
+changed_library
+report_case "$head_sha" "$(GIT_DIR="$other_git_tree/.git" synced top current_commit)" \
+  "GIT_DIR が別のリポジトリを指していても、sync-plan の current_commit はプラグインの作業ツリーの HEAD"
+
+# D: sync-diff
+
+applied_repo
+changed_library
+report_case present "$(mentions_all "$(planned_diff)" '--- a/rules/coding.md' '+++ b/rules/coding.md' "+$library_line")" \
+  "upstream-changed は a/（対象）→ b/（新しい生成物）の差分を出し、足された行が入る"
+
+applied_repo
+append_to_repo rules/coding.md "$local_line"
+changed_library
+base_diff="$(planned_diff --base-plugin "$(base_plugin)")"
+base_diff_got=absent
+[ "$(mentions_all "$base_diff" '--- base/rules/coding.md' '+++ new/rules/coding.md' "+$library_line")" = present ] && base_diff_got=lib-only
+[ "$base_diff_got" = lib-only ] && [ "$(mentions_all "$base_diff" "$local_line")" = present ] && base_diff_got=mixed
+report_case lib-only "$base_diff_got" \
+  "both-changed に --base-plugin を渡すと base/ → new/ の差分を出し、そこに対象だけの行は入らない"
+
+applied_repo
+append_to_repo rules/coding.md "$local_line"
+changed_library
+unverified_base="$(base_plugin)"
+printf '%s\n' '記録と合わない base の行' >>"$unverified_base/library/common/rules/coding.md"
+report_case present "$(mentions_all "$(planned_diff --base-plugin "$unverified_base")" base-unverified)" \
+  "base の再生成が記録の sha256 と合わなければ base の差分を出さず base-unverified と書く"
+
+applied_repo
+append_to_repo rules/coding.md "$local_line"
+changed_library
+report_case present "$(mentions_all "$(planned_diff)" '--- a/rules/coding.md' base-unavailable)" \
+  "--base-plugin が無いとき both-changed は a/ → b/ の差分と base-unavailable を書く"
+
+applied_repo
+copy_library
+add_library_rule common zz-new.md '# ライブラリに足された規約'
+report_case present "$(mentions_all "$(planned_diff)" '--- /dev/null' '+++ b/rules/zz-new.md')" "added は /dev/null → b/ の差分を出す"
+
+applied_repo
+append_to_repo rules/coding.md "$local_line"
+changed_library
+broken_base="$(base_plugin)"
+printf '%s\n' '{"name":"common","rules":' >"$broken_base/library/common/stack.json"
+report_case present "$(mentions_all "$(planned_diff --base-plugin "$broken_base")" base-unverified base-library-invalid)" \
+  "base のライブラリの stack.json が読めないと、例外で落ちずに base-unverified（base-library-invalid）を書く"
+
+applied_repo
+copy_library
+add_library_rule common zz-new.md '# ライブラリに足された規約'
+put rules/zz-new.md '# 対象リポジトリが置いていた同じ名前の規約'
+report_case present "$(mentions_all "$(planned_diff --base-plugin "$(base_plugin)")" '--- a/rules/zz-new.md' 'base-unavailable: unrecorded')" \
+  "記録に無いパスの both-changed は、--base-plugin があっても a/ → b/ の差分と base-unavailable: unrecorded を書く"
+
+applied_repo
+changed_library
+plan_choices
+change_library_file common/rules/coding.md 'plan の後にライブラリが足した行'
+report_case 2:empty "$(diff_exit_and_output)" "plan の後に写したライブラリを変えると、sync-diff は差分を書かずに exit 2"
+
+applied_repo
+changed_library
+plan_choices
+fill_choices rules/coding.md.generated=null
+report_case 2:empty "$(diff_exit_and_output)" \
+  "新しい生成物があるパスの generated が null の choices を渡すと、sync-diff は差分を書かずに exit 2"
+
+# A: sync-apply
+
+old_coding="$fixture_library/common/rules/coding.md"
+new_coding="$changed_library_dir/common/rules/coding.md"
+
+applied_repo
+changed_library
+apply_choices rules/coding.md=take
+report_case new "$(same_as rules/coding.md "$new_coding" "$old_coding")" "upstream-changed に take を選ぶと、対象が新しい生成物になる"
+
+applied_repo
+changed_library
+apply_choices rules/coding.md=take
+report_case new "$(recorded_state rules/coding.md "$new_coding" "$old_coding")" "take の後の files はそのパスの新しい生成物の sha256"
+
+applied_repo
+changed_library
+apply_choices rules/coding.md=keep
+report_case new "$(recorded_state rules/coding.md "$new_coding" "$old_coding")" \
+  "keep を選ぶと files は新しい生成物の sha256 になる（次に出るのはライブラリがまた変わったとき）"
+
+applied_repo
+changed_library
+apply_choices rules/coding.md=keep
+report_case old "$(same_as rules/coding.md "$new_coding" "$old_coding")" "keep を選んだ対象の中身は変わらない"
+
+applied_repo
+cp "$repo/harness/githooks/pre-push" "$new_pre_push"
+cp "$old_pre_push" "$repo/harness/githooks/pre-push"
+chmod 644 "$repo/harness/githooks/pre-push"
+edit_record 'record["files"]["harness/githooks/pre-push"] = sys.argv[3]' "$(sha_of_file "$old_pre_push")"
+copy_library
+apply_choices harness/githooks/pre-push=take
+report_case new:755 "$(same_as harness/githooks/pre-push "$new_pre_push" "$old_pre_push"):$(file_mode_of harness/githooks/pre-push)" \
+  "記録の sha256 を古い中身に合わせた pre-push に take を選ぶと、新しい生成物になり mode 755"
+
+applied_repo '["scoped-stack"]'
+copy_library
+remove_library_rule scoped-stack scoped-stack.md
+apply_choices rules/scoped-stack.md=take
+report_case absent:absent "$(presence_of rules/scoped-stack.md):$(recorded_presence_of rules/scoped-stack.md)" \
+  "removed に take を選ぶと対象から消え、files からも消える"
+
+applied_repo
+append_to_repo rules/coding.md "$local_line"
+changed_library
+apply_choices rules/coding.md=keep
+report_case new "$(recorded_state rules/coding.md "$new_coding" "$old_coding")" \
+  "both-changed に keep を選ぶと、対象は変えずに files を新しい生成物の sha256 にする"
+
+applied_repo
+append_to_repo rules/naming.md "$local_line"
+changed_library
+change_library_file common/rules/naming.md
+plan_choices
+fill_choices rules/coding.md=take rules/naming.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+  "both-changed に take を選ぶと、正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+changed_library
+change_library_file common/rules/naming.md
+plan_choices
+fill_choices rules/coding.md=take -rules/naming.md
+report_case 2:same:same "$(apply_tuple rules/coding.md)" \
+  "選択が要るパスの選択が欠けていると、正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+append_to_repo rules/naming.md "$local_line"
+changed_library
+change_library_file common/case-law/README.md
+plan_choices
+fill_choices rules/coding.md=take rules/naming.md=take harness/case-law/README.md=merge
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+  "区分の付いていないパス・take / keep 以外の選択があると、正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+edit_record 'record["source_commit"] = sys.argv[3]' "$fake_sha"
+changed_library
+apply_choices rules/coding.md=take
+report_case "$head_sha" "$(record_value 'record["source_commit"]')" \
+  "sync-apply が書いた後の scaffold.json の source_commit は今のもの"
+
+applied_repo
+changed_library
+change_library_file common/rules/naming.md
+plan_choices
+change_library_file common/rules/naming.md 'plan の後にライブラリが足した行'
+fill_choices rules/coding.md=take rules/naming.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+  "plan の後に写したライブラリの同じ規約を変えると、upstream-changed への take は正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+append_to_repo rules/coding.md "$local_line"
+changed_library
+plan_choices
+cp "$new_coding" "$repo/rules/coding.md"
+fill_choices rules/coding.md=keep
+run_sync sync-apply --choices "$choices_json" >/dev/null 2>&1
+merged_status=$?
+report_case 0:new "$merged_status:$(recorded_state rules/coding.md "$new_coding" "$old_coding")" \
+  "both-changed を手で新しい生成物と同じ中身にしてから keep を選ぶと、exit 0 で files がその sha256 になる"
+
+applied_repo '["scoped-stack"]'
+append_to_repo rules/scoped-stack.md "$local_line"
+changed_library
+remove_library_rule scoped-stack scoped-stack.md
+plan_choices
+fill_choices rules/coding.md=take rules/scoped-stack.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/scoped-stack.md)" \
+  "removed（local-changed）に take を選ぶと、正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+cp "$repo/harness/githooks/pre-push" "$new_pre_push"
+remove_from_repo harness/githooks/pre-push
+edit_record 'del record["files"]["harness/githooks/pre-push"]'
+copy_library
+apply_choices harness/githooks/pre-push=take
+report_case new:755 "$(same_as harness/githooks/pre-push "$new_pre_push" "$old_pre_push"):$(file_mode_of harness/githooks/pre-push)" \
+  "記録から外して対象から消した pre-push は added で、take を選ぶと新しい生成物が mode 755 で書かれる"
+
+applied_repo
+cp "$repo/harness/githooks/pre-push" "$new_pre_push"
+remove_from_repo harness/githooks/pre-push
+edit_record 'del record["files"]["harness/githooks/pre-push"]'
+copy_library
+apply_choices harness/githooks/pre-push=keep
+report_case absent:new "$(presence_of harness/githooks/pre-push):$(recorded_state harness/githooks/pre-push "$new_pre_push" "$old_pre_push")" \
+  "added に keep を選ぶと、対象には書かれず files には新しい生成物の sha256 が入る"
+
+applied_repo '["scoped-stack"]'
+copy_library
+remove_library_rule scoped-stack scoped-stack.md
+apply_choices rules/scoped-stack.md=keep
+report_case present:absent "$(presence_of rules/scoped-stack.md):$(recorded_presence_of rules/scoped-stack.md)" \
+  "removed に keep を選ぶと、対象のファイルは残り files から消える"
+
+applied_repo '["scoped-stack"]'
+remove_from_repo rules/scoped-stack.md
+copy_library
+remove_library_rule scoped-stack scoped-stack.md
+apply_choices
+report_case absent "$(recorded_presence_of rules/scoped-stack.md)" \
+  "ライブラリから消え対象でも消した規約は、選択が空の sync-apply で files から消える"
+
+applied_repo
+remove_from_repo CLAUDE.md
+ln -s OTHER.md "$repo/CLAUDE.md"
+edit_record 'record["files"]["CLAUDE.md"] = sys.argv[3]' "$(sha_of_text OTHER.md)"
+copy_library
+apply_choices CLAUDE.md=take
+report_case AGENTS.md "$(readlink "$repo/CLAUDE.md")" \
+  "記録と向き先を合わせて別の先へ張り替えた CLAUDE.md に take を選ぶと、AGENTS.md への symlink に張り直る"
+
+applied_repo
+changed_library
+change_library_file common/rules/naming.md
+change_library_file common/case-law/README.md
+plan_choices
+fill_choices rules/coding.md=take rules/naming.md=take rules/naming.md.generated=drop
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+  "choice が null のまま・generated の欠けた選択があると、正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+copy_library
+add_library_rule common x/new.md '# 入れ子に足された規約'
+put rules/x '# 規約のフォルダと同じ名前のファイル'
+plan_choices
+fill_choices rules/x/new.md=take AGENTS.md=keep
+record_before="$(path_digest harness/scaffold.json)"
+failed_write_stderr="$(run_sync sync-apply --choices "$choices_json" 2>&1 >/dev/null)"
+failed_write_status=$?
+failed_write_trace=no-traceback
+printf '%s\n' "$failed_write_stderr" | grep -q Traceback && failed_write_trace=traceback
+report_case 2:no-traceback:same \
+  "$failed_write_status:$failed_write_trace:$(same_or_changed "$record_before" "$(path_digest harness/scaffold.json)")" \
+  "書き出しの途中で OSError になると（added の親がファイル）、exit 2 で traceback を出さず scaffold.json は変わらない"
+
+applied_repo '["scoped-stack"]'
+changed_library
+remove_library_rule scoped-stack scoped-stack.md
+plan_choices
+fill_choices rules/coding.md=take rules/scoped-stack.md=take "rules/scoped-stack.md.generated=$(sha_of_text removed)"
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/scoped-stack.md)" \
+  "新しい生成物の無いパスの generated が null でないと、正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+changed_library
+change_library_file common/rules/naming.md
+plan_choices
+fill_choices rules/coding.md=take rules/naming.md=take rules/naming.md.generated=null
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+  "新しい生成物のあるパスの generated が null だと、正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+changed_library
+printf '%s\n' '# 一時名の symlink の先' >"$work/temp-link-target"
+temp_target_before="$(sha_of_file "$work/temp-link-target")"
+ln -s "$work/temp-link-target" "$repo/rules/.coding.md.harness-sync"
+plan_choices
+fill_choices rules/coding.md=take
+record_before="$(path_digest harness/scaffold.json)"
+run_sync sync-apply --choices "$choices_json" >/dev/null 2>&1
+temp_status=$?
+report_case 2:same:same \
+  "$temp_status:$(same_or_changed "$temp_target_before" "$(sha_of_file "$work/temp-link-target")"):$(same_or_changed "$record_before" "$(path_digest harness/scaffold.json)")" \
+  "upstream-changed の規約の一時名が既に外への symlink としてあると、take は exit 2 で symlink の先も scaffold.json も変えない"
+
+applied_repo
+append_to_repo rules/naming.md "$local_line"
+changed_library
+plan_choices
+fill_choices rules/coding.md=take rules/naming.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+  "区分の付いていないパスへの take だけがあっても、正しい take を混ぜて exit 2 で何も書かない"
+
+applied_repo
+unsynced_before="$(record_value 'record["files"][".claude/settings.json"]'):$(record_value 'record["files"]["harness/records/always-loaded-cap"]')"
+changed_library
+apply_choices rules/coding.md=take
+report_case "$unsynced_before" \
+  "$(record_value 'record["files"][".claude/settings.json"]'):$(record_value 'record["files"]["harness/records/always-loaded-cap"]')" \
+  "sync-apply の後も、files の .claude/settings.json と always-loaded-cap の記録は init のまま残る"
 
 report_cases_ran scaffold "$cases_before"
 
