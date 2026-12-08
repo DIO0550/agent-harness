@@ -67,7 +67,7 @@ README 自身も対象に含める。移植元（design-composer #938）で規�
 
 | 判例 | 対応する規範 |
 | --- | --- |
-| [architecture.md](architecture.md) | **まだ無い**（移植元の `rules/architecture.md` はフォルダ構成そのものを規定していて持ってこられなかった。このリポジトリの構成が決まったら立てる） |
+| [architecture.md](architecture.md) | `rules/structure.md`（言語に依らない構造の核。移植元の `rules/architecture.md` が規定するフォルダ構成そのものは持ってきていない） |
 | [coding.md](coding.md) | `rules/coding.md`（記録で 2 回出た言語に依らない核（値の語彙を型で閉じる・取れなかった値を既定値で埋めない）は規範側にある。TypeScript 固有の節は規範側に無く、判例の側に残っている） |
 | [naming.md](naming.md) | `rules/naming.md` |
 | [testing.md](testing.md) | `rules/testing.md` |

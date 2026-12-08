@@ -421,28 +421,28 @@ report_case conflict "$(planned action CLAUDE.md reason=differs)" "CLAUDE.md が
 new_repo
 printf '%s\n' '{"stacks":["swift"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","rule-upkeep.md","swift.md","testing.md"]' \
+report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","rule-upkeep.md","structure.md","swift.md","testing.md"]' \
   "$(imported_rules)" \
   "実ライブラリで swift を選んで apply すると swift.md を書き出し、AGENTS.md の @rules/ には入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["aws-cdk","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["aws-cdk.md","coding.md","naming.md","process.md","rule-upkeep.md","testing.md","typescript.md"]' \
+report_case 'imported=["coding.md","naming.md","process.md"] written=["aws-cdk.md","coding.md","naming.md","process.md","rule-upkeep.md","structure.md","testing.md","typescript.md"]' \
   "$(imported_rules)" \
   "実ライブラリで aws-cdk と typescript を選んで apply すると aws-cdk.md と typescript.md を書き出し、AGENTS.md の @rules/ には入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["java","spring-boot"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","java.md","naming.md","process.md","rule-upkeep.md","spring-boot.md","testing.md"]' \
+report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","java.md","naming.md","process.md","rule-upkeep.md","spring-boot.md","structure.md","testing.md"]' \
   "$(imported_rules)" \
   "実ライブラリで java と spring-boot を選んで apply すると java.md と spring-boot.md を書き出し、AGENTS.md の @rules/ には入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["react","tanstack-query","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","react.md","rule-upkeep.md","tanstack-query.md","testing.md","typescript.md"]' \
+report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","react.md","rule-upkeep.md","structure.md","tanstack-query.md","testing.md","typescript.md"]' \
   "$(imported_rules)" \
   "実ライブラリで react・tanstack-query・typescript を選んで apply すると tanstack-query.md を書き出し、AGENTS.md の @rules/ には入れない"
 
@@ -644,9 +644,9 @@ report_case '[]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" 
 
 new_repo
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","rule-upkeep.md","testing.md"]' \
+report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","rule-upkeep.md","structure.md","testing.md"]' \
   "$(imported_rules)" \
-  "実ライブラリの共通の規約だけで apply すると、rule-upkeep.md と testing.md を書き出し、AGENTS.md の @rules/ には入れない"
+  "実ライブラリの共通の規約だけで apply すると、rule-upkeep.md・structure.md・testing.md を書き出し、AGENTS.md の @rules/ には入れない"
 
 new_repo
 run_scaffold apply >/dev/null

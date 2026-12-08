@@ -116,6 +116,9 @@ report_case '**/*test*,**/*test*/**,**/*spec*,**/*spec*/**,**/*-cases.*' "$(path
   "rules/testing.md の paths の並びが、言語に依らない「テストらしい名前」の 5 本と一致する"
 report_case 'rules/**,case-law/**,harness/records/**,AGENTS.md,CLAUDE.md' "$(paths_of "$repo_root/rules/rule-upkeep.md")" \
   "rules/rule-upkeep.md の paths の並びが、規約・判例・記録の 5 本と一致する"
+report_case '**/src/**,**/Sources/**,**/lib/**,**/libs/**,**/domain*/**,**/feature*/**,**/service*/**,**/adapter*/**,**/infra*/**' \
+  "$(paths_of "$repo_root/rules/structure.md")" \
+  "rules/structure.md の paths の並びが、言語に依らない「ソース・層・機能のフォルダらしい名前」の 9 本と一致する"
 
 # `## ` の見出しから次の `## ` の前までを 1 節とし、写しの各節を原本の同じ見出しの節と比べて、
 # 食い違う・原本に無い節の数を書く（節末の空行は比べない）。

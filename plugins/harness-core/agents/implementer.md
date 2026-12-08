@@ -23,6 +23,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 
 - `${CLAUDE_PLUGIN_ROOT}/skills/claim-verification/SKILL.md` — 事実の主張を書いたら確かめる手順
 - `rules/process.md`「実装を始める前に」の読む順と、そこが指す `rules/` の節
+- `rules/structure.md`（あれば）— モジュールの境界・置き場所を作る・変えるときは、`paths:` が触るファイルに合わなくても開く
 - 種類のファイル(`${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/SKILL.md`「作業の種類」の表)があれば、その全体 —
   フェーズ 5 の工程ごとに書いてよい範囲だけでなく、フェーズ 5 の外の節(書き換えない範囲など)と、
   直しのときに掛かるフェーズ 6・7 の決まりも持つ
