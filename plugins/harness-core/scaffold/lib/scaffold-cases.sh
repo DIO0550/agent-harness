@@ -38,6 +38,7 @@ base_answers='{"summary":"テスト用のリポジトリ"}'
 #   添えた条件が満たされなければ、満たされなかった条件を括弧で添える
 # - `unsupported <スタック>`: そのスタックを指す unsupported-stack があれば `unsupported-stack`、無ければ `absent`
 # - `unsupported-stacks`: unsupported-stack のパス（`library/<スタック>`）から取り出したスタック名を整列した一覧
+# - `ci-unprepared-paths`: ci-unprepared のパスを plan に出た順に並べた一覧
 projector="$(cat <<'PY'
 import json
 import sys
@@ -77,6 +78,9 @@ elif mode == "unsupported":
 elif mode == "unsupported-stacks":
     stacks = sorted(entry["path"].split("/", 1)[1] for entry in actions if entry["action"] == "unsupported-stack")
     print(json.dumps(stacks, ensure_ascii=False, separators=(",", ":")))
+elif mode == "ci-unprepared-paths":
+    paths = [entry["path"] for entry in actions if entry["action"] == "ci-unprepared"]
+    print(json.dumps(paths, ensure_ascii=False, separators=(",", ":")))
 PY
 )"
 
@@ -145,13 +149,21 @@ build_fixture_library() {
   done
 }
 
-# scaffold.py のサブコマンドを対象リポジトリへ当てる。
+# scaffold.py のサブコマンドを対象リポジトリへ当てる（標準エラーもそのまま出す）。
+#
+# @param $1 サブコマンド（plan / apply / diff）
+# @param $2 ライブラリ（既定はフィクスチャのライブラリ）
+run_scaffold_keeping_stderr() {
+  python3 "$scaffold" "$1" "$repo" --detect "$detect_json" --answers "$answers_json" \
+    --library "${2:-$fixture_library}"
+}
+
+# scaffold.py のサブコマンドを対象リポジトリへ当てる（標準エラーは捨てる）。
 #
 # @param $1 サブコマンド（plan / apply / diff）
 # @param $2 ライブラリ（既定はフィクスチャのライブラリ）
 run_scaffold() {
-  python3 "$scaffold" "$1" "$repo" --detect "$detect_json" --answers "$answers_json" \
-    --library "${2:-$fixture_library}" 2>/dev/null
+  run_scaffold_keeping_stderr "$@" 2>/dev/null
 }
 
 # plan を当て、出力から値を取り出す。plan が 0 以外で終わったら `error(exit=N)`。
@@ -285,9 +297,17 @@ file_mode_of() {
 # @param $1 answers の JSON
 # @param $2 detect の JSON（既定は `base_detect`）
 plan_exit_code_with_answers() {
-  printf '%s\n' "$1" >"$answers_json"
-  printf '%s\n' "${2:-$base_detect}" >"$detect_json"
+  write_plan_inputs "$1" "${2:-$base_detect}"
   plan_exit_code
+}
+
+# plan に渡す answers と detect を書く。
+#
+# @param $1 answers の JSON
+# @param $2 detect の JSON
+write_plan_inputs() {
+  printf '%s\n' "$1" >"$answers_json"
+  printf '%s\n' "$2" >"$detect_json"
 }
 
 # detect.py の出力をそのまま --detect に渡す（スキルが加工せずに渡す形）。
@@ -709,6 +729,244 @@ report_case file "$(link_state_of rules/sub/nested.md)" "ライブラリの入�
 
 report_case none "$(problem_kinds_of "$fixture_library")" \
   "入れ子を stack.json に sub/nested.md と書いたライブラリは check-library に通る"
+
+# CI の準備手順のフィクスチャ。ci-alpha と ci-beta は同じツール fixture-tool の準備手順を持ち、1 歩は同じ中身。
+# ci-gamma は選ばないときに混ざらないことを見るためのスタック、ci-delta は準備の要らない（空のリストの）ツールを持つスタック。
+build_ci_fixture_stacks() {
+  local stack
+  for stack in ci-alpha ci-beta ci-gamma ci-delta; do
+    mkdir -p "$fixture_library/$stack"
+  done
+  printf '%s\n' '{"name":"ci-alpha","rules":[],"ci_setup":{"fixture-tool":[{"name":"共通の準備","run":"true shared"},{"name":"alpha の準備","run":"true alpha\ntrue alpha-second"}]}}' >"$fixture_library/ci-alpha/stack.json"
+  printf '%s\n' '{"name":"ci-beta","rules":[],"ci_setup":{"fixture-tool":[{"name":"共通の準備","run":"true shared"},{"name":"beta の準備","run":"true beta"}]}}' >"$fixture_library/ci-beta/stack.json"
+  printf '%s\n' '{"name":"ci-gamma","rules":[],"ci_setup":{"fixture-tool":[{"name":"gamma の準備","run":"true gamma"}]}}' >"$fixture_library/ci-gamma/stack.json"
+  printf '%s\n' '{"name":"ci-delta","rules":[],"ci_setup":{"fixture-tool":[]}}' >"$fixture_library/ci-delta/stack.json"
+}
+
+# apply の後の stack-checks.yml を step ごとの {"name","run"} に読む（`run: |` のブロックだけを run とみなす）。
+# name は JSON の文字列として読む（生成物は name を必ず JSON の文字列で書く）。
+# 無ければ `absent`、name が JSON の文字列でない・step の形が読めなければ `error(shape)`。
+#
+# @param $1 `names`（name を並べた JSON の配列）または `run <name>`（その name の step の run を JSON の文字列。無ければ `no-step`）
+stack_checks_of() {
+  local workflow="$repo/.github/workflows/stack-checks.yml"
+  [ -f "$workflow" ] || {
+    printf 'absent'
+    return 0
+  }
+  python3 -c '
+import json, re, sys
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+steps = []
+body = None
+for line in lines:
+    step = re.match(r"^      - name: (.*)$", line)
+    if step:
+        name = json.loads(step.group(1))
+        if not isinstance(name, str):
+            sys.exit(1)
+        steps.append({"name": name, "run": None})
+        body = None
+        continue
+    if steps and line == "        run: |":
+        body = []
+        steps[-1]["run"] = body
+        continue
+    if body is not None and (line == "" or line.startswith("          ")):
+        body.append(line[10:])
+        continue
+    body = None
+runs = {step["name"]: "\n".join(step["run"]).strip("\n") if step["run"] is not None else None for step in steps}
+mode = sys.argv[2]
+if mode == "names":
+    print(json.dumps([step["name"] for step in steps], ensure_ascii=False, separators=(",", ":")))
+else:
+    name = sys.argv[3]
+    print(json.dumps(runs[name], ensure_ascii=False) if name in runs else "no-step")
+' "$workflow" "$@" 2>/dev/null || printf 'error(shape)'
+}
+
+# answers に stacks と check_commands を書いて apply する。
+#
+# @param $1 stacks の JSON
+# @param $2 check_commands の JSON
+apply_with_checks() {
+  printf '{"summary":"テスト用のリポジトリ","stacks":%s,"check_commands":%s}\n' "$1" "$2" >"$answers_json"
+  run_scaffold apply >/dev/null
+}
+
+# answers と detect を書いて plan を当て、標準エラーに出た行を書く。
+#
+# @param $1 answers の JSON
+# @param $2 detect の JSON（既定は `base_detect`）
+plan_stderr_with_answers() {
+  write_plan_inputs "$1" "${2:-$base_detect}"
+  run_scaffold_keeping_stderr plan 2>&1 >/dev/null
+}
+
+# answers に stacks と check_commands を書く（plan で見るケース用）。
+#
+# @param $1 stacks の JSON
+# @param $2 check_commands の JSON
+answer_checks() {
+  printf '{"summary":"テスト用のリポジトリ","stacks":%s,"check_commands":%s}\n' "$1" "$2" >"$answers_json"
+}
+
+# ci_setup を 1 つだけ持つスタック broken を入れた、誤りのあるライブラリを作り直す。
+#
+# @param $1 broken の stack.json
+invalid_setup_library_with() {
+  printf '%s\n' "$1" >"$invalid_setup_library/broken/stack.json"
+  printf '%s' "$invalid_setup_library"
+}
+
+build_ci_fixture_stacks
+invalid_setup_library="$work/invalid-setup-library"
+mkdir -p "$invalid_setup_library/common/rules" "$invalid_setup_library/broken"
+printf '%s\n' '{"name":"common","rules":["coding.md"]}' >"$invalid_setup_library/common/stack.json"
+printf '%s\n' '# common' >"$invalid_setup_library/common/rules/coding.md"
+
+new_repo
+apply_with_checks '["ci-alpha"]' '[]'
+report_case absent "$(link_state_of .github/workflows/stack-checks.yml)" "check_commands が無ければ stack-checks.yml を書き出さない"
+
+new_repo
+apply_with_checks '["ci-alpha"]' '["other-tool --check"]'
+report_case absent "$(link_state_of .github/workflows/stack-checks.yml)" \
+  "準備手順のあるツールの検査コマンドが 1 つも無ければ stack-checks.yml を書き出さない"
+
+new_repo
+answer_checks '["ci-alpha"]' '["fixture-tool --check"]'
+report_case create "$(planned action .github/workflows/stack-checks.yml)" \
+  "準備手順のあるツールの検査コマンドがあれば stack-checks.yml を create で書き出す"
+
+new_repo
+apply_with_checks '["ci-alpha"]' '["fixture-tool --second","fixture-tool --first"]'
+report_case '["Checkout","共通の準備","alpha の準備","fixture-tool --second","fixture-tool --first"]' "$(stack_checks_of names)" \
+  "stack-checks.yml は checkout・準備手順・検査コマンドの順に並べ、検査コマンドは check_commands の順"
+
+new_repo
+apply_with_checks '["ci-alpha","ci-beta"]' '["fixture-tool --check"]'
+report_case '["Checkout","共通の準備","alpha の準備","beta の準備","fixture-tool --check"]' "$(stack_checks_of names)" \
+  "2 つのスタックが同じ中身の準備手順を持てば 1 回だけ置き、スタックの順に並べる"
+
+new_repo
+apply_with_checks '["ci-beta"]' '["fixture-tool --check"]'
+report_case '["Checkout","共通の準備","beta の準備","fixture-tool --check"]' "$(stack_checks_of names)" \
+  "選んでいないスタックの準備手順は stack-checks.yml に入れない"
+
+new_repo
+apply_with_checks '["ci-alpha"]' '["other-tool --check","fixture-tool --check"]'
+report_case '["Checkout","共通の準備","alpha の準備","fixture-tool --check"]' "$(stack_checks_of names)" \
+  "準備手順の無いツールの検査コマンドは stack-checks.yml に入れない"
+
+new_repo
+answer_checks '["ci-alpha"]' '["other-tool --check","fixture-tool --check"]'
+report_case ci-unprepared "$(planned action ci_setup/other-tool)" "準備手順の無いツールは ci_setup/<ツール> の ci-unprepared で報告する"
+
+new_repo
+apply_with_checks '["ci-alpha"]' '["fixture-tool a: \"b\" # c"]'
+report_case '["Checkout","共通の準備","alpha の準備","fixture-tool a: \"b\" # c"]' "$(stack_checks_of names)" \
+  "検査コマンドに「: 」「\"」「#」があっても step の name にそのまま入る"
+
+new_repo
+apply_with_checks '["ci-alpha"]' '["fixture-tool --check"]'
+report_case '"fixture-tool --check"' "$(stack_checks_of run 'fixture-tool --check')" \
+  "検査コマンドの step はそのコマンドを run に持つ"
+
+new_repo
+apply_with_checks '["ci-alpha"]' '["fixture-tool --check"]'
+report_case '"true alpha\ntrue alpha-second"' "$(stack_checks_of run 'alpha の準備')" \
+  "2 行の準備手順は 2 行のまま 1 つの step の run に入る"
+
+new_repo
+apply_with_checks '["ci-alpha"]' '["fixture-tool a: \"b\" # c"]'
+report_case '"fixture-tool a: \"b\" # c"' "$(stack_checks_of run 'fixture-tool a: "b" # c')" \
+  "検査コマンドに「: 」「\"」「#」があっても step の run にそのまま入る"
+
+new_repo
+answer_checks '["ci-alpha"]' '["other-tool --a","other-tool --b","fixture-tool --check"]'
+report_case '["ci_setup/other-tool"]' "$(planned ci-unprepared-paths)" \
+  "ci-unprepared は準備手順の無いツールごとに 1 件だけ出し、準備手順のあるツールには出さない"
+
+new_repo
+answer_checks '["ci-alpha"]' '["other-tool --a","other-tool --b","fixture-tool --check"]'
+report_case ci-unprepared \
+  "$(planned action ci_setup/other-tool 'reason=library に other-tool の CI の準備手順が無い（pre-push だけで走らせる）: other-tool --a, other-tool --b')" \
+  "ci-unprepared の reason にそのツールの検査コマンドを check_commands の順で並べる"
+
+new_repo
+apply_with_checks '["ci-delta"]' '["fixture-tool --check"]'
+report_case '["Checkout","fixture-tool --check"]' "$(stack_checks_of names)" \
+  "準備手順が空のリストのツールは、準備の step を置かずに検査コマンドを CI に入れる"
+
+new_repo
+answer_checks '["ci-delta"]' '["other-tool --check","fixture-tool --check"]'
+report_case '["ci_setup/other-tool"]' "$(planned ci-unprepared-paths)" \
+  "準備手順が空のリストのツールは ci-unprepared に出さない"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","check_commands":["fixture-tool ${{ github.token }}"]}')" \
+  "answers の検査コマンドが Actions の式 \${{ を含めば exit 2"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ"}' \
+  '{"stacks":[],"package_manager":null,"check_commands":["fixture-tool ${{ github.token }}"],"ambiguous":[],"github":null}')" \
+  "detect の検査コマンドが Actions の式 \${{ を含めば exit 2"
+
+new_repo
+report_case 'check_commands: Actions の式 ${{ を含む: fixture-tool ${{ github.token }}' \
+  "$(plan_stderr_with_answers '{"summary":"テスト用のリポジトリ","check_commands":["fixture-tool --check","fixture-tool ${{ github.token }}"]}')" \
+  "検査コマンドが Actions の式 \${{ を含めば、そのコマンドだけを理由として stderr に出す"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"uses を持つ","uses":"actions/setup-node@v4"}]}}')")" \
+  "ci_setup の歩が run の代わりに uses を持てば invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":[{"name":"ツールの名前が無い","run":"true"}]}')")" \
+  "ci_setup がツールの名前からの object でなければ invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture tool":[{"name":"空白を含むツール","run":"true"}]}}')")" \
+  "ci_setup のツールの名前に空白があれば invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"式を含む","run":"echo ${{ github.token }}"}]}}')")" \
+  "ci_setup の run が Actions の式 \${{ を含めば invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"${{ github.token }}","run":"true"}]}}')")" \
+  "ci_setup の name が Actions の式 \${{ を含めば invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"字下げで始まる","run":"  true\ntrue"}]}}')")" \
+  "ci_setup の run が空白で始まれば invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"改行で始まる","run":"\ntrue"}]}}')")" \
+  "ci_setup の run が改行で始まれば invalid-ci-setup"
+
+report_case none \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"改行で終わる","run":"true\ntrue  \n"},{"name":"空白で終わる","run":"true  "}]}}')")" \
+  "ci_setup の run が空白・改行で終わっても invalid-ci-setup にしない"
+
+new_repo
+report_case 2 "$(plan_exit_code "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"uses を持つ","uses":"actions/setup-node@v4"}]}}')")" \
+  "ライブラリに誤り（invalid-ci-setup）があれば plan は exit 2"
+
+new_repo
+put Cargo.toml $'[package]\nname = "fixture"'
+detect_from_repo
+run_scaffold apply "$real_library" >/dev/null
+report_case '["Checkout","clippy と rustfmt を入れる","cargo fmt --check","cargo clippy --all-targets -- -D warnings","cargo test"]' \
+  "$(stack_checks_of names)" "実ライブラリで Rust を検出すると、cargo の検査の前に clippy と rustfmt を入れる"
+
+new_repo
+printf '%s\n' '{"stacks":["rust","tauri"],"package_manager":null,"check_commands":["cargo test"],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply "$real_library" >/dev/null
+report_case '["Checkout","clippy と rustfmt を入れる","Tauri のシステムライブラリを入れる","cargo test"]' "$(stack_checks_of names)" \
+  "実ライブラリで rust と tauri を選ぶと、cargo の検査の前に Tauri のシステムライブラリを入れる"
 
 report_cases_ran scaffold "$cases_before"
 
