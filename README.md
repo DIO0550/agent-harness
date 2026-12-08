@@ -77,7 +77,7 @@ echo hook-canary                          # フックが発火する環境かを
 GitHub ソースで入れた利用者の `claude plugin update` は版だけを比べ、同じ版なら新しい commit を入れない。
 上げ忘れた変更は、その版を入れ済みの利用者へ届かない。agent-harness 自身の開発セッションはディレクトリソースなので、版に依らず効く。
 
-版は `X.Y.Z`（先頭 0 なし・プレリリース無し）で書く。0.x の間は major を 0 のまま置き、次で分ける。
+版は数字 3 つを `.` でつないだ形（`X.Y.Z`）だけで書く（`v`・プレリリース・ビルド・先頭 0 は不可）。0.x の間は major を 0 のまま置き、次で分ける。
 
 - **minor**: 利用者のリポジトリ側で何かが要る・変わる変更 — スキル・エージェント・フックの追加・削除・改名、`scaffold/templates/`・`library/` の書き出し物や `harness/scaffold.json` の形の変更（`/harness-sync` で取り込むものが出る）、[`plugins/harness-core/README.md`](plugins/harness-core/README.md)「対象リポジトリに要るもの」が増える・変わる
 - **patch**: それ以外 — スキル・エージェントの文の手直し、フックの判定の修正、判定表・README だけ

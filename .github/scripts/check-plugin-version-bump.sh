@@ -5,10 +5,15 @@
 #
 # 使い方: bash .github/scripts/check-plugin-version-bump.sh <base>
 # 終了コード: 0 = 変えていない・上げた / 1 = 上げていない・HEAD の plugin.json が読めない・版の形が崩れた /
-# 2 = 比べられない(base を渡していない・引けない・共通の祖先が見えない・base 側の版が読めない)
+# 2 = 比べられない(jq が無い・base を渡していない・引けない・共通の祖先が見えない・base 側の版が読めない)
 #
 # 手続きのスクリプトで、関数は HEAD・base・merge-base から呼ぶ補助。ファイル名は手続きの名前にする(前例 `check-pr-closing-issue.sh`)。
 set -uo pipefail
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "比べられない: jq が無い"
+  exit 2
+fi
 
 if [ $# -ne 1 ]; then
   echo "使い方: check-plugin-version-bump.sh <base>"

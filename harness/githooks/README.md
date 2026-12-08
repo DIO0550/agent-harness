@@ -40,8 +40,8 @@ git config --get core.hooksPath   # → harness/githooks
 `shellcheck` / `python3` / `jq` / `claude` が無い環境では、それを使う検査だけを飛ばして通す。
 検査できないことを理由に push を止めても検査の質は上がらないため。
 
-版の上げ忘れの検査は `jq` だけを見て飛ばす（判定表とは別の文言で出る）。`origin/main` が無いときも飛ばす。
-浅い clone で `origin/main` との共通の祖先が見えないときは止める（`git fetch --unshallow` で直る。道具ではなく clone の状態なので）。
+版の上げ忘れの検査は `jq` だけを見て飛ばす（判定表とは別の文言で出る）。比べる相手の `origin/main` がこの環境に無いときも飛ばす。
+`origin/main` はあるが浅い clone で共通の祖先が見えないときは止める（相手はあり、履歴が足りないだけで `git fetch --unshallow` の 1 コマンドで直るため）。
 
 ## なぜ git 側にも置くのか
 

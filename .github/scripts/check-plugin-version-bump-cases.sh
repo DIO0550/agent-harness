@@ -288,5 +288,9 @@ init_repo; start_branch
 echo x >>plugins/harness-core/a.md; commit_all plugin
 judge unchecked '使い方' 'base を渡さなければ、使い方を出して比べられないと返す'
 
+init_repo 0.2; start_branch
+echo x >>plugins/harness-core/a.md; write_version 0.2.0; commit_all plugin
+judge unchecked 'main の版の形が X.Y.Z でない（0.2）' 'base 側の版の形が X.Y.Z でなければ、比べられないと返す（base `0.2`）' main
+
 report_cases_ran 'プラグインの版の上げ忘れの判定表' "$reported_before"
 exit "$cases_failed"

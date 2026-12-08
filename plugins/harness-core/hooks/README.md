@@ -45,7 +45,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 
 | ファイル | 使う側 | 内容 |
 | --- | --- | --- |
-| `lib/case-table.sh` | 下の `*-cases.sh` がすべてと、`.github/scripts/check-plugin-version-bump-cases.sh`（`report_case` / `report_cases_ran` だけ）が `source` する | 判定表の走行部。フックへ JSON を流し、`permissionDecision` が `deny` か・JSON として妥当か・フックが 0 で終わるかまで見る。**判定表は共有してよいが、フック本体は共有しない**（表は `source` の失敗がその場で落ちて分かるのに対し、フックは PreToolUse のフェイルオープンに吸われて黙って素通りするため） |
+| `lib/case-table.sh` | 下の `*-cases.sh` が表の走行部を使う（`hooks-wiring-cases.sh`・`issue-flow-kind-real-gh-cases.sh` は除く）。その 2 つと `scaffold/lib/` の `*-cases.sh`・`.github/scripts/check-plugin-version-bump-cases.sh` は `report_case` / `report_cases_ran` だけを使う | 判定表の走行部。フックへ JSON を流し、`permissionDecision` が `deny` か・JSON として妥当か・フックが 0 で終わるかまで見る。**判定表は共有してよいが、フック本体は共有しない**（表は `source` の失敗がその場で落ちて分かるのに対し、フックは PreToolUse のフェイルオープンに吸われて黙って素通りするため） |
 | `lib/canary-cases.sh` | 手で実行する（「動作確認」） | `hook-canary.sh` へ判定表を流す |
 | `lib/run-without-install-cases.sh` | 手で実行する（「動作確認」） | `block-run-without-install.sh` へ判定表を流す。あわせて jq の無い経路（PATH を絞って狙って踏む）も検算する |
 | `lib/hooks-wiring-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `hooks.json` の配線の判定表。期待する (イベント; matcher; スクリプト) の組を表に持ち、`hooks.json` から取り出した組と過不足なく照合する。直下のスクリプトがすべて配線されていること・command の指すスクリプトの実在・command の形も見る（他の判定表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは全件通る） |
