@@ -697,8 +697,10 @@ def record_errors(record):
 def read_record(root):
     """対象リポジトリの harness/scaffold.json を読んで検査する。
 
-    @returns (記録, 誤り)。無い・読めない・形が違うなら記録は None で、誤りに理由が入る
+    @returns (記録, 誤り)。親が symlink・無い・読めない・形が違うなら記録は None で、誤りに理由が入る
     """
+    if has_symlinked_parent(root, RecordPath):
+        return None, [f"scaffold.json: {RecordPath} の親が symlink（読み書きするとリポジトリの外を指しうる）"]
     try:
         record = json.loads((root / RecordPath).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -708,14 +710,11 @@ def read_record(root):
 
 
 def recorded_values(record):
-    """記録から、書き出しに使った値（`effective_values` と同じ形）を作り直す。"""
-    answers = record["answers"]
-    return {
-        "summary": answers["summary"].strip(),
-        "stacks": record["stacks"],
-        "check_commands": record["check_commands"],
-        "answers": answers,
-    }
+    """記録から、書き出しに使った値（`effective_values` と同じ形）を作り直す。
+
+    記録の stacks・check_commands は answers で上書きした後の値なので、detect の結果の代わりに記録を渡す。
+    """
+    return effective_values(record, record["answers"])
 
 
 def generated_contents(library, values, templates):
@@ -724,15 +723,20 @@ def generated_contents(library, values, templates):
     return {**generated_files(library, values, templates), **links}
 
 
+def has_symlinked_parent(root, path):
+    """root から path までの親（root 自身は除く）のどれかが symlink か（書くと symlink の先＝リポジトリの外へ書ける）。"""
+    parents = list(PurePosixPath(path).parents)[:-1]
+    return any((root / parent).is_symlink() for parent in parents)
+
+
 def current_digest(root, path):
     """対象リポジトリのそのパスの sha256 を、生成物と同じ空間で返す。
 
     symlink のパスは向き先の文字列、それ以外は通常ファイルの中身の sha256。パスの種類が生成物と違う、または
-    親のどれかが symlink（書くと symlink の先＝リポジトリの外へ書ける）なら NotRegular。
+    `has_symlinked_parent` なら NotRegular。
     @returns 何も無ければ None（壊れた symlink は有ると数える）
     """
-    parents = list(PurePosixPath(path).parents)[:-1]
-    if any((root / parent).is_symlink() for parent in parents):
+    if has_symlinked_parent(root, path):
         return NotRegular
     target = root / path
     if is_absent(target):
@@ -1141,6 +1145,16 @@ def advanced_record(state):
     }
 
 
+def record_write_failure(root, state):
+    """sync-apply の後の記録を scaffold.json へ書く。
+
+    @returns 書けなかった理由（親が symlink・書けない）。書けたら None
+    """
+    if has_symlinked_parent(root, RecordPath):
+        return "親が symlink"
+    return write_replacing(root / RecordPath, file_filler(record_bytes(advanced_record(state)), None))
+
+
 def run_sync_apply(root, state, choices_path):
     """sync-apply を実行し、終了コードを返す。選択をすべて確かめてから書き、scaffold.json は最後に 1 回だけ書く。"""
     choices, errors = read_choices(choices_path)
@@ -1154,12 +1168,12 @@ def run_sync_apply(root, state, choices_path):
         if failure is not None:
             print(f"書き出しの途中で失敗: {action.path}: {failure}", file=sys.stderr)
             return 2
-    failure = write_replacing(root / RecordPath, file_filler(record_bytes(advanced_record(state)), None))
+    failure = record_write_failure(root, state)
     if failure is not None:
         print(f"書き出しの途中で失敗: {RecordPath}: {failure}", file=sys.stderr)
         return 2
     applied = [
-        {"path": action.path, "action": action.action, "choice": choices.get(action.path, {}).get("choice") if action.choices() else None}
+        {"path": action.path, "action": action.action, "choice": choices[action.path]["choice"] if action.choices() else None}
         for action in state.actions
     ]
     print(json.dumps({"applied": applied}, ensure_ascii=False))

@@ -129,8 +129,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" sync-apply . --choices .git
 
 `sync-apply` は書く直前に区分し直し、選択をすべて確かめてから書く。確かめで外れたら何も書かずに exit 2。
 
-- 「選択が無い」「選べない」「区分の付いていないパスへの選択」: `choices.json` を直して Step 7 をやり直す
-- 「plan の後に生成物が変わった」・Step 2 の後に対象を変えて区分が変わった: Step 2 からやり直す
+- 「選択が無い」「選べない」「区分の付いていないパスへの選択」: 区分が Step 2 の後に変わった(対象やライブラリが変わった)かもしれない。
+  `choices.json` をエージェントが直さず、Step 2 からやり直して人に見せ直す
+- 「plan の後に生成物が変わった」: Step 2 からやり直す
 - 「書き出しの途中で失敗」: 人に渡す。`scaffold.json` は前のままで、書き終えたパスは次の `sync-plan` で `converged` になる。
   原因を直してから Step 2 からやり直す
 

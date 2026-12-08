@@ -62,14 +62,20 @@ def action_of(path):
     return by_path[path]["action"] if path in by_path else "absent"
 
 
-if mode == "create-paths":
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def create_paths():
     others = sorted(f"{entry['path']}={entry['action']}" for entry in actions if entry["action"] != "create")
-    value = others if others else sorted(entry["path"] for entry in actions)
-    print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
-elif mode == "actions":
-    print(",".join(sorted({entry["action"] for entry in actions})) or "absent")
-elif mode == "action":
-    path, conditions = rest[0], rest[1:]
+    return compact(others if others else sorted(entry["path"] for entry in actions))
+
+
+def action_kinds():
+    return ",".join(sorted({entry["action"] for entry in actions})) or "absent"
+
+
+def action_with_conditions(path, *conditions):
     got = action_of(path)
     unmet = []
     for condition in conditions:
@@ -77,34 +83,59 @@ elif mode == "action":
         actual = by_path.get(path, {}).get("reason") if key == "reason" else action_of(key)
         if actual != expected:
             unmet.append(f"{key}={actual}")
-    print(got if got == "absent" or not unmet else f"{got}({' '.join(unmet)})")
-elif mode == "unsupported":
-    stack = rest[0]
+    return got if got == "absent" or not unmet else f"{got}({' '.join(unmet)})"
+
+
+def unsupported(stack):
     hit = any(
         entry["action"] == "unsupported-stack" and (stack in entry["path"] or stack in entry.get("reason", ""))
         for entry in actions
     )
-    print("unsupported-stack" if hit else "absent")
-elif mode == "unsupported-stacks":
-    stacks = sorted(entry["path"].split("/", 1)[1] for entry in actions if entry["action"] == "unsupported-stack")
-    print(json.dumps(stacks, ensure_ascii=False, separators=(",", ":")))
-elif mode == "ci-unprepared-paths":
-    paths = [entry["path"] for entry in actions if entry["action"] == "ci-unprepared"]
-    print(json.dumps(paths, ensure_ascii=False, separators=(",", ":")))
-elif mode == "paths":
-    print(json.dumps(sorted(entry["path"] for entry in actions), ensure_ascii=False, separators=(",", ":")))
-elif mode == "top":
-    value = output.get(rest[0], "absent")
-    print(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":")))
-elif mode == "action-of":
-    entry = by_path.get(rest[0])
+    return "unsupported-stack" if hit else "absent"
+
+
+def unsupported_stacks():
+    return compact(sorted(entry["path"].split("/", 1)[1] for entry in actions if entry["action"] == "unsupported-stack"))
+
+
+def ci_unprepared_paths():
+    return compact([entry["path"] for entry in actions if entry["action"] == "ci-unprepared"])
+
+
+def paths():
+    return compact(sorted(entry["path"] for entry in actions))
+
+
+def top(key):
+    value = output.get(key, "absent")
+    return value if isinstance(value, str) else compact(value)
+
+
+def action_and_reason(path):
+    entry = by_path.get(path)
     if entry is None:
-        print("absent")
-    else:
-        print(f"{entry['action']}:{entry['reason']}" if entry.get("reason") else entry["action"])
-elif mode == "generated-of":
-    value = output.get("choices_template", {}).get(rest[0], {}).get("generated", "absent")
-    print(value if isinstance(value, str) else json.dumps(value))
+        return "absent"
+    return f"{entry['action']}:{entry['reason']}" if entry.get("reason") else entry["action"]
+
+
+def generated_of(path):
+    value = output.get("choices_template", {}).get(path, {}).get("generated", "absent")
+    return value if isinstance(value, str) else json.dumps(value)
+
+
+modes = {
+    "create-paths": create_paths,
+    "actions": action_kinds,
+    "action": action_with_conditions,
+    "unsupported": unsupported,
+    "unsupported-stacks": unsupported_stacks,
+    "ci-unprepared-paths": ci_unprepared_paths,
+    "paths": paths,
+    "top": top,
+    "action-of": action_and_reason,
+    "generated-of": generated_of,
+}
+print(modes[mode](*rest))
 PY
 )"
 
@@ -1091,7 +1122,7 @@ import json, sys
 record = json.load(open(sys.argv[1], encoding="utf-8"))
 try:
     value = eval(sys.argv[2])
-except (KeyError, TypeError):
+except KeyError:
     value = "absent"
 print(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 ' "$repo/harness/scaffold.json" "$1" 2>/dev/null || printf 'error(json)'
@@ -1292,13 +1323,17 @@ apply_choices() {
 path_digest() {
   if [ -L "$repo/$1" ]; then
     printf 'link:%s' "$(readlink "$repo/$1")"
-  elif [ -f "$repo/$1" ]; then
-    sha_of_file "$repo/$1"
-  elif [ -d "$repo/$1" ]; then
-    printf 'dir'
-  else
-    printf 'absent'
+    return 0
   fi
+  if [ -f "$repo/$1" ]; then
+    sha_of_file "$repo/$1"
+    return 0
+  fi
+  if [ -d "$repo/$1" ]; then
+    printf 'dir'
+    return 0
+  fi
+  printf 'absent'
 }
 
 # 前後の状態が同じなら `same`、違えば `changed` を書く。
@@ -1343,13 +1378,17 @@ apply_tuple() {
 same_as() {
   if [ ! -f "$repo/$1" ]; then
     printf 'absent'
-  elif cmp -s "$repo/$1" "$2"; then
-    printf 'new'
-  elif cmp -s "$repo/$1" "$3"; then
-    printf 'old'
-  else
-    printf 'other'
+    return 0
   fi
+  if cmp -s "$repo/$1" "$2"; then
+    printf 'new'
+    return 0
+  fi
+  if cmp -s "$repo/$1" "$3"; then
+    printf 'old'
+    return 0
+  fi
+  printf 'other'
 }
 
 # scaffold.json の files にあるそのパスの sha256 が、新しい中身・古い中身のどちらのものかを書く（`new` / `old` / `other` / `absent`）。
@@ -1362,13 +1401,17 @@ recorded_state() {
   recorded="$(record_value "record[\"files\"][\"$1\"]")"
   if [ "$recorded" = absent ]; then
     printf 'absent'
-  elif [ "$recorded" = "$(sha_of_file "$2")" ]; then
-    printf 'new'
-  elif [ "$recorded" = "$(sha_of_file "$3")" ]; then
-    printf 'old'
-  else
-    printf 'other'
+    return 0
   fi
+  if [ "$recorded" = "$(sha_of_file "$2")" ]; then
+    printf 'new'
+    return 0
+  fi
+  if [ "$recorded" = "$(sha_of_file "$3")" ]; then
+    printf 'old'
+    return 0
+  fi
+  printf 'other'
 }
 
 # 対象リポジトリにそのパスがあるかを書く（`present` / `absent`）。
@@ -1708,6 +1751,44 @@ changed_library
 report_case "$(sha_of_file "$changed_library_dir/common/rules/coding.md")" "$(synced generated-of rules/coding.md)" \
   "upstream-changed の choices_template の generated は新しい生成物の sha256"
 
+applied_repo
+cp "$repo/rules/coding.md" "$work/coding-copy.md"
+remove_from_repo rules/coding.md
+ln -s "$work/coding-copy.md" "$repo/rules/coding.md"
+changed_library
+report_case both-changed:not-regular "$(synced action-of rules/coding.md)" \
+  "symlink 2 パス以外の規約が記録と同じ中身のファイルへの symlink なら、ライブラリが変えると both-changed（not-regular）"
+
+applied_repo
+copy_library
+add_library_rule common zz-new.md '# ライブラリに足された規約'
+put rules/zz-new.md '# ライブラリに足された規約'
+report_case converged "$(synced action-of rules/zz-new.md)" \
+  "ライブラリに足された規約と同じ中身のファイルが対象に既にあれば converged"
+
+applied_repo
+edit_record 'record["files"][".GIT/hooks/pre-push"] = sys.argv[3]' "$(sha_of_text '# .GIT の下のファイル')"
+copy_library
+report_case 2 "$(sync_plan_exit_code)" "files のキーに .GIT/ の下のパス（大文字の .git）を持つ scaffold.json は exit 2"
+
+applied_repo
+rm -rf "${work:?}/outside-harness"
+mv "$repo/harness" "$work/outside-harness"
+ln -s "$work/outside-harness" "$repo/harness"
+copy_library
+report_case 2 "$(sync_plan_exit_code)" \
+  "harness/ がリポジトリの外のディレクトリへの symlink なら、scaffold.json を読まずに sync-plan は exit 2"
+
+applied_repo
+other_git_tree="$work/other-git-tree"
+rm -rf "${other_git_tree:?}"
+mkdir -p "$other_git_tree"
+printf '%s\n' '# 別のリポジトリ' >"$other_git_tree/README.md"
+commit_tree "$other_git_tree"
+changed_library
+report_case "$head_sha" "$(GIT_DIR="$other_git_tree/.git" synced top current_commit)" \
+  "GIT_DIR が別のリポジトリを指していても、sync-plan の current_commit はプラグインの作業ツリーの HEAD"
+
 # D: sync-diff
 
 applied_repo
@@ -1965,6 +2046,36 @@ plan_choices
 fill_choices rules/coding.md=take rules/naming.md=take rules/naming.md.generated=null
 report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
   "新しい生成物のあるパスの generated が null だと、正しい take を混ぜても exit 2 で何も書かない"
+
+applied_repo
+changed_library
+printf '%s\n' '# 一時名の symlink の先' >"$work/temp-link-target"
+temp_target_before="$(sha_of_file "$work/temp-link-target")"
+ln -s "$work/temp-link-target" "$repo/rules/.coding.md.harness-sync"
+plan_choices
+fill_choices rules/coding.md=take
+record_before="$(path_digest harness/scaffold.json)"
+run_sync sync-apply --choices "$choices_json" >/dev/null 2>&1
+temp_status=$?
+report_case 2:same:same \
+  "$temp_status:$(same_or_changed "$temp_target_before" "$(sha_of_file "$work/temp-link-target")"):$(same_or_changed "$record_before" "$(path_digest harness/scaffold.json)")" \
+  "upstream-changed の規約の一時名が既に外への symlink としてあると、take は exit 2 で symlink の先も scaffold.json も変えない"
+
+applied_repo
+append_to_repo rules/naming.md "$local_line"
+changed_library
+plan_choices
+fill_choices rules/coding.md=take rules/naming.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+  "区分の付いていないパスへの take だけがあっても、正しい take を混ぜて exit 2 で何も書かない"
+
+applied_repo
+unsynced_before="$(record_value 'record["files"][".claude/settings.json"]'):$(record_value 'record["files"]["harness/records/always-loaded-cap"]')"
+changed_library
+apply_choices rules/coding.md=take
+report_case "$unsynced_before" \
+  "$(record_value 'record["files"][".claude/settings.json"]'):$(record_value 'record["files"]["harness/records/always-loaded-cap"]')" \
+  "sync-apply の後も、files の .claude/settings.json と always-loaded-cap の記録は init のまま残る"
 
 report_cases_ran scaffold "$cases_before"
 
