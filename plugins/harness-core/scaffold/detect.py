@@ -99,12 +99,10 @@ def cargo_members(cargo_manifests):
 
 
 class ScannedTree(NamedTuple):
-    """root の下を node_modules などの下を除いて歩いた結果。"""
+    """root の下を node_modules などの下を除いて歩いた結果。`named_files` は名前が `ManifestNames` か `JavaBuildFileNames` に合うファイルのパス、`has_java_source` は *.java が 1 つでもあるか。"""
 
     named_files: list
-    """名前が `ManifestNames` か `JavaBuildFileNames` に合うファイルのパス"""
     has_java_source: bool
-    """*.java が 1 つでもあるか"""
 
 
 def scanned_tree_of(root):

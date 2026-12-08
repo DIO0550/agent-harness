@@ -29,8 +29,8 @@ Spring Boot のアプリケーションの規範。共通の規範（`rules/codi
 
 - Bean にするクラスはコンストラクタ注入にする
 - ドメインの型から Spring の Bean を呼ばない（`ApplicationContext` から取り出さない・`@Value` で設定値を読まない）。設定値は Bean の側で読んで渡す
-- ドメインを Spring から切り離すなら、ドメインのクラスにアノテーションを付けず、`@Configuration` の `@Bean` メソッドで登録する
 - ドメインが Spring の Bean やアプリケーション層に依存しないことは、ArchUnit・jMolecules・Spring Modulith などのテストで固定する
+- ドメインのクラスに Spring のアノテーションも置かないなら、`@Configuration` の `@Bean` メソッドで登録する
 
 ## テスト
 
