@@ -856,6 +856,11 @@ report_case '["Checkout","共通の準備","beta の準備","fixture-tool --chec
   "選んでいないスタックの準備手順は stack-checks.yml に入れない"
 
 new_repo
+apply_with_checks '["ci-alpha","fixture-stack"]' '["fixture-tool --check"]'
+report_case '["Checkout","共通の準備","alpha の準備","fixture-tool --check"]' "$(stack_checks_of names)" \
+  "準備手順を持つスタックの後に持たないスタックを選んでも、検査コマンドを stack-checks.yml に入れる"
+
+new_repo
 apply_with_checks '["ci-alpha"]' '["other-tool --check","fixture-tool --check"]'
 report_case '["Checkout","共通の準備","alpha の準備","fixture-tool --check"]' "$(stack_checks_of names)" \
   "準備手順の無いツールの検査コマンドは stack-checks.yml に入れない"
@@ -946,6 +951,22 @@ report_case invalid-ci-setup \
 report_case invalid-ci-setup \
   "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"改行で始まる","run":"\ntrue"}]}}')")" \
   "ci_setup の run が改行で始まれば invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"uses も持つ","run":"true","uses":"actions/setup-node@v4"}]}}')")" \
+  "ci_setup の歩が name と run に加えて uses を持てば invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"空の run","run":""}]}}')")" \
+  "ci_setup の run が空なら invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"1 行目\n2 行目","run":"true"}]}}')")" \
+  "ci_setup の name が改行を含めば invalid-ci-setup"
+
+report_case invalid-ci-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":{}}}')")" \
+  "ci_setup のツールの準備手順がリストでなければ invalid-ci-setup"
 
 report_case none \
   "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"改行で終わる","run":"true\ntrue  \n"},{"name":"空白で終わる","run":"true  "}]}}')")" \

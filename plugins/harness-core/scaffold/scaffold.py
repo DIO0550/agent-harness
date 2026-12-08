@@ -136,7 +136,7 @@ def is_ci_setup(value):
     """stack.json の ci_setup（ツールの名前から準備手順の 1 歩のリストへの object）か。"""
     if not isinstance(value, dict):
         return False
-    tools_are_words = all(tool != "" and tool.split() == [tool] for tool in value)
+    tools_are_words = all(tool.split() == [tool] for tool in value)
     return tools_are_words and all(isinstance(steps, list) and all(is_ci_step(step) for step in steps) for steps in value.values())
 
 
@@ -208,8 +208,8 @@ def ci_checks(library, values):
     steps, prepared, unprepared = [], [], {}
     for command in values["check_commands"]:
         tool = tool_of(command)
-        known = any(tool in setup for setup in setups)
-        if not known:
+        has_setup = any(tool in setup for setup in setups)
+        if not has_setup:
             unprepared.setdefault(tool, []).append(command)
             continue
         prepared.append(command)
