@@ -29,6 +29,8 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 - `.github/workflows/pr-closing-issue.yml` / `.github/workflows/harness.yml` — 閉じる Issue を持たない PR を落とす検査と、常時ロードの上限・記録の集計の判定表
 - `harness/scaffold.json` — `harness-init` が書き出したときの答えとファイルの sha256
 
+このほか、検査コマンドに library の CI の準備手順があれば `.github/workflows/stack-checks.yml` も書き出す（スキル・エージェント・フックはどれも読まない）。
+
 リポジトリのルート・origin・ブランチを要るフック（`block-parent-session-edit.sh` / `block-issue-without-flow-kind.sh` /
 `session-url-notice.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
 フォルダかクローン先にあり、置き場所から辿っても対象リポジトリにならない）。

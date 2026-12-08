@@ -1,1 +1,1 @@
-{"name":"rust","rules":["rust.md"]}
+{"name":"rust","rules":["rust.md"],"ci_setup":{"cargo":[{"name":"clippy と rustfmt を入れる","run":"rustup component add clippy rustfmt"}]}}
