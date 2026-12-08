@@ -330,6 +330,115 @@ put cdk.json '{"app":"npx ts-node infra/bin/app.ts"}'
 put infra/package.json '{"dependencies":{"aws-cdk-lib":"2.170.0","constructs":"10.0.0"}}'
 check '["aws-cdk","typescript"]' stacks "ルートの cdk.json と workspace の infra パッケージの aws-cdk-lib を合わせて aws-cdk に数える"
 
+new_fixture
+put pom.xml '<project><groupId>com.example</groupId><artifactId>app</artifactId></project>'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java"]' stacks_if_unambiguous "ルートの pom.xml と *.java で java（ambiguous は空）"
+
+new_fixture
+put build.gradle.kts 'plugins { java }'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java"]' stacks "ルートの build.gradle.kts（Kotlin DSL）と *.java でも java"
+
+new_fixture
+put settings.gradle "include 'app'"
+put app/build.gradle "plugins { id 'java' }"
+put app/src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java"]' stacks "ルートが settings.gradle だけでもサブプロジェクトの *.java で java"
+
+new_fixture
+put settings.gradle.kts 'include("app")'
+put app/build.gradle.kts 'plugins { java }'
+put app/src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java"]' stacks "ルートが settings.gradle.kts だけでもサブプロジェクトの *.java で java"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put pom.xml '<project><artifactId>app</artifactId></project>'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java","typescript"]' stacks "ルートに package.json と pom.xml があれば typescript と java の両方"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put fixtures/java/Sample.java 'class Sample {}'
+check '["typescript"]' stacks "ルートに Maven・Gradle のビルドファイルが無ければ *.java があっても java に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put build.gradle.kts 'plugins { kotlin("jvm") version "2.1.0" }'
+put src/main/kotlin/com/example/App.kt 'package com.example'
+check '["typescript"]' stacks "ルートの build.gradle.kts があっても *.java が無ければ（Kotlin だけ）java に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put backend/pom.xml '<project><artifactId>backend</artifactId></project>'
+put backend/src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["typescript"]' stacks "ルートより下の pom.xml は java に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put pom.xml/README '// 通常のファイル'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["typescript"]' stacks "ルートの pom.xml という名前のディレクトリは java に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put pom.xml '<project><artifactId>app</artifactId></project>'
+put target/generated-sources/com/example/Generated.java 'class Generated {}'
+check '["typescript"]' stacks "target の下の *.java だけなら java に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put build.gradle 'plugins { id "java" }'
+put build/generated/sources/annotationProcessor/java/main/com/example/Generated.java 'class Generated {}'
+check '["typescript"]' stacks "build の下の生成された *.java だけなら java に数えない"
+
+new_fixture
+put settings.gradle "include 'app'"
+put app/src/main/java/com/example/App.java 'package com.example; class App {}'
+ln -s missing "$fixture/app/build.gradle"
+check '[{"kind":"unreadable-manifest","path":"app/build.gradle"}]' ambiguous \
+  "java のときに読めないビルドファイル（壊れたシンボリックリンクの app/build.gradle）は ambiguous unreadable-manifest（path 付き）"
+
+new_fixture
+put pom.xml '<project><parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId></parent></project>'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java","spring-boot"]' stacks_if_unambiguous "pom.xml の org.springframework.boot で java と spring-boot（ambiguous は空）"
+
+new_fixture
+put build.gradle.kts 'plugins { java; id("org.springframework.boot") version "3.5.0" }'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java","spring-boot"]' stacks "build.gradle.kts の id(\"org.springframework.boot\") でも spring-boot"
+
+new_fixture
+put settings.gradle "include 'app'"
+put app/build.gradle "plugins { id 'java'; id 'org.springframework.boot' version '3.5.0' }"
+put app/src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java","spring-boot"]' stacks "サブプロジェクトの build.gradle だけが org.springframework.boot を持っていても spring-boot"
+
+new_fixture
+put build.gradle 'plugins { id "java"; alias(libs.plugins.spring.boot) }'
+put gradle/libs.versions.toml $'[plugins]\nspring-boot = { id = "org.springframework.boot", version = "3.5.0" }'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java","spring-boot"]' stacks "gradle/libs.versions.toml の org.springframework.boot でも spring-boot"
+
+new_fixture
+put pom.xml '<project><dependencies><dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId></dependency></dependencies></project>'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java"]' stacks "Spring Boot の無い Spring Framework（spring-context）だけなら spring-boot に数えない"
+
+new_fixture
+put pom.xml '<project><artifactId>app</artifactId></project>'
+put node_modules/some-tool/pom.xml '<project><parent><groupId>org.springframework.boot</groupId></parent></project>'
+put src/main/java/com/example/App.java 'package com.example; class App {}'
+check '["java"]' stacks "node_modules の下の pom.xml の org.springframework.boot は spring-boot に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put build.gradle.kts 'plugins { kotlin("jvm"); id("org.springframework.boot") version "3.5.0" }'
+put src/main/kotlin/com/example/App.kt 'package com.example'
+check '["typescript"]' stacks "*.java の無い Kotlin の Spring Boot は java にも spring-boot にも数えない"
+
 # tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
 new_fixture
 mkdir -p "$work/no-tomllib"
