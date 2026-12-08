@@ -35,7 +35,7 @@ TypeScript 固有の節を前提にしている。対応する規範がこのリ
 指摘は返さない（`rules/` に何があるかで判断する）。観点の文面を残してあるのは、
 スタックが決まって規範を足すときの下敷きにするため。
 `rules/structure.md` の規範は、ほかの `rules/` と同じく根拠にしてよい。移植元の語彙で書かれた下の観点のうち、
-それで返してよくなるのは deep import・循環・公開の範囲・I/O を包むモジュールに業務の判断を入れない、に当たる部分だけ
+それで返してよくなるのは deep import・公開の範囲に当たる部分だけ
 （`index.ts` 以外への実装の切り出し・`libs/` の名指しなど、ほかの部分は引き続き返さない）。
 
 ---
@@ -104,7 +104,7 @@ TypeScript 固有の節を前提にしている。対応する規範がこのリ
 `分類: module-api`。**typecheck も lint も落ちないので、見なければ通る。**
 
 - **deep import・index.ts 以外への実装の切り出し・index.ts の export の増加が無いか**（移植元の
-  `rules/architecture.md`「モジュールの公開API」）。見方は `harness/case-law/architecture.md`「`module-api`」
+  `rules/architecture.md`「モジュールの公開API」と、`rules/structure.md`「モジュールの公開口」）。見方は `harness/case-law/architecture.md`「`module-api`」
 
 ## 引数の約束の観点
 
