@@ -25,6 +25,7 @@ Lockfiles = {
 }
 CheckScripts = ("typecheck", "lint", "test:run")
 UnscannedDirectories = {"node_modules", "target", ".git", "dist", "build"}
+XcodeProjectGlobs = ("*.xcodeproj", "*.xcworkspace")
 
 
 def read_json(path):
@@ -166,6 +167,13 @@ def cargo_roots_of(root, is_tauri):
     return roots
 
 
+def has_swift_project(root):
+    """ルートに Package.swift か、*.xcodeproj / *.xcworkspace のディレクトリがあれば True を返す。"""
+    if (root / "Package.swift").is_file():
+        return True
+    return any(path.is_dir() for pattern in XcodeProjectGlobs for path in root.glob(pattern))
+
+
 def javascript_stacks(root, packages):
     """ルートと workspace の package.json の依存から、JavaScript 側のスタックを返す。ルートの package.json が無ければ空。
 
@@ -220,6 +228,8 @@ def detect(root):
         stacks.add("tauri")
     if cargo_manifests:
         stacks.add("rust")
+    if has_swift_project(root):
+        stacks.add("swift")
 
     ambiguous = unreadable_manifests(root, read_manifests)
     managers = package_manager_candidates(root, package)
