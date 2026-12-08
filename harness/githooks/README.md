@@ -25,7 +25,7 @@ git config --get core.hooksPath   # → harness/githooks
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計・検出器・フックの配線・harness-init・harness-sync の判定表 / マニフェスト | `bash -n`・`shellcheck`・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`plugins/harness-core/hooks/lib/canary-cases.sh`・`plugins/harness-core/hooks/lib/run-without-install-cases.sh`・`plugins/harness-core/hooks/lib/verification-agent-cases.sh`・`plugins/harness-core/hooks/lib/parent-session-edit-cases.sh`・`plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh`・`plugins/harness-core/hooks/lib/issue-assign-cases.sh`・`plugins/harness-core/hooks/lib/issue-comment-format-cases.sh`・`plugins/harness-core/hooks/lib/git-add-all-cases.sh`・`plugins/harness-core/hooks/lib/commit-md-heading-cases.sh`・`plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh`・`plugins/harness-core/hooks/lib/hooks-wiring-cases.sh`・`.github/scripts/check-pr-closing-issue-cases.sh`・`plugins/harness-core/scaffold/lib/detect-cases.sh`・`plugins/harness-core/scaffold/lib/scaffold-cases.sh`・`plugins/harness-core/scaffold/lib/drift-cases.sh`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計・検出器・フックの配線・harness-init・harness-sync の判定表 / プラグインの版の上げ忘れ（と判定表） / マニフェスト | `bash -n`・`shellcheck`・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`plugins/harness-core/hooks/lib/canary-cases.sh`・`plugins/harness-core/hooks/lib/run-without-install-cases.sh`・`plugins/harness-core/hooks/lib/verification-agent-cases.sh`・`plugins/harness-core/hooks/lib/parent-session-edit-cases.sh`・`plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh`・`plugins/harness-core/hooks/lib/issue-assign-cases.sh`・`plugins/harness-core/hooks/lib/issue-comment-format-cases.sh`・`plugins/harness-core/hooks/lib/git-add-all-cases.sh`・`plugins/harness-core/hooks/lib/commit-md-heading-cases.sh`・`plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh`・`plugins/harness-core/hooks/lib/hooks-wiring-cases.sh`・`.github/scripts/check-pr-closing-issue-cases.sh`・`.github/scripts/check-plugin-version-bump-cases.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`plugins/harness-core/scaffold/lib/detect-cases.sh`・`plugins/harness-core/scaffold/lib/scaffold-cases.sh`・`plugins/harness-core/scaffold/lib/drift-cases.sh`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
@@ -39,6 +39,9 @@ git config --get core.hooksPath   # → harness/githooks
 
 `shellcheck` / `python3` / `jq` / `claude` が無い環境では、それを使う検査だけを飛ばして通す。
 検査できないことを理由に push を止めても検査の質は上がらないため。
+
+版の上げ忘れの検査は `jq` だけを見て飛ばす（判定表とは別の文言で出る）。`origin/main` が無いときも飛ばす。
+浅い clone で `origin/main` との共通の祖先が見えないときは止める（`git fetch --unshallow` で直る。道具ではなく clone の状態なので）。
 
 ## なぜ git 側にも置くのか
 

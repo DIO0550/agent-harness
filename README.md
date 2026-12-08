@@ -69,6 +69,32 @@ bash harness/githooks/pre-push            # 検査をその場で走らせる
 echo hook-canary                          # フックが発火する環境かを確かめる（deny されれば発火）
 ```
 
+### プラグインを変えたら版を上げる
+
+**`plugins/harness-core/` を変える PR は、`plugins/harness-core/.claude-plugin/plugin.json` の `version` を上げる。**
+版は plugin.json にだけ書き、`.claude-plugin/marketplace.json` には書かない。
+
+GitHub ソースで入れた利用者の `claude plugin update` は版だけを比べ、同じ版なら新しい commit を入れない。
+上げ忘れた変更は、その版を入れ済みの利用者へ届かない。agent-harness 自身の開発セッションはディレクトリソースなので、版に依らず効く。
+
+版は `X.Y.Z`（先頭 0 なし・プレリリース無し）で書く。0.x の間は major を 0 のまま置き、次で分ける。
+
+- **minor**: 利用者のリポジトリ側で何かが要る・変わる変更 — スキル・エージェント・フックの追加・削除・改名、`scaffold/templates/`・`library/` の書き出し物や `harness/scaffold.json` の形の変更（`/harness-sync` で取り込むものが出る）、[`plugins/harness-core/README.md`](plugins/harness-core/README.md)「対象リポジトリに要るもの」が増える・変わる
+- **patch**: それ以外 — スキル・エージェントの文の手直し、フックの判定の修正、判定表・README だけ
+- minor を上げたら patch は 0 に戻す。数字を飛ばしてもよい
+
+上げ忘れは [`.github/scripts/check-plugin-version-bump.sh`](.github/scripts/check-plugin-version-bump.sh) が落とす。検査が見るのは
+版が大きくなったかだけで、minor と patch のどちらを上げたかは見ない。走る場所は 3 つ。
+
+| 場所 | 比べる相手 |
+| --- | --- |
+| `harness/githooks/pre-push` | `origin/main` |
+| PR の CI（[`plugin-version-bump.yml`](.github/workflows/plugin-version-bump.yml)） | PR の base の先端 |
+| main への push の CI（同じワークフロー） | push の前の main の先端 |
+
+変えたかは base との分岐から、版は base の先端と比べる。同じ版へ上げた PR が 2 本とも緑のまま入ると、
+main への push の CI が赤くなる。**赤くなったら版を上げる PR を出す。**
+
 ## 何が入っているか
 
 | 置き場所 | 中身 |
@@ -125,6 +151,7 @@ bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh # 保護ブ�
 bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh # プラグインのフックの配線の判定表
 claude plugin validate --strict . && claude plugin validate --strict plugins/harness-core  # マニフェストの検査
 bash .github/scripts/check-pr-closing-issue-cases.sh  # 閉じる Issue の検査の判定表
+bash .github/scripts/check-plugin-version-bump-cases.sh  # プラグインの版の上げ忘れの検査の判定表
 ```
 
 ## 移植元から持ってこなかったもの

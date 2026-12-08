@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # 判定表の走行部。フックへ JSON を流し、期待どおりの判定になるかを 1 行ずつ報告する。
-# `hooks/lib/` の `*-cases.sh` が source する(どれが使うかは `hooks/README.md`「配線」)。
+# `hooks/lib/` の `*-cases.sh` と `.github/scripts/check-plugin-version-bump-cases.sh` が source する(どれが使うかは `hooks/README.md`「配線」)。
+# 後者は `report_case` / `report_cases_ran` だけを使い、期待の語(`pass` / `fail` / `unchecked`)は自前で持つ。
 #
 # 使い方: source したうえで次のどれかを呼ぶ。
 #   run_case_table <フックのパス>              # 標準入力から `期待|コマンド` の表を読む

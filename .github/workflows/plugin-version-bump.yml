@@ -1,0 +1,51 @@
+# `plugins/harness-core/` を変えた差分が plugin.json の version を上げているかの検査
+# （README.md「プラグインを変えたら版を上げる」）。
+#
+# - PR ではマージコミット（`refs/pull/N/merge`）を checkout するので、`HEAD^1` が base の先端になる
+# - main の push では push 前の先端（`github.event.before`）と比べ、同じ版へ上げた PR が 2 本とも入ったのを赤く出す。
+#   赤くなったら版を上げる PR を出す
+# - `pull_request` は `branches` で絞らない。積み重ね PR は自分の base の先端と比べ、main へは main に入るときの push で見る
+# - 必須チェックへの登録はリポジトリ設定で、ここからは変えられない。登録したらジョブ名を変えない
+# - main を force push すると `before` が履歴に無くなり、`比べられない` で赤（exit 2）になる。そのときは版を手で確かめる
+#
+# `edited` は入れない（`pr-closing-issue.yml` 冒頭の方針）。`paths` で絞らないのは、必須チェックに登録したとき
+# 走らなかった PR がマージできなくなるため。
+name: plugin-version-bump
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+# main の push は commit ごとに別の組にする。同じ組だと、後のマージが前のマージの検査を打ち切るか待ちの run を置き換え、
+# その run がまさに同じ版のすり抜けを拾う検査になりうる。
+concurrency:
+  group: plugin-version-bump-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  version-bump:
+    name: プラグインの版の上げ忘れ
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # 変えたかを merge-base から見るのと、rebase マージで積まれる commit 数に上限が無いので、履歴を全部取る
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: プラグインの版の上げ忘れ（PR の base の先端と比べる）
+        if: github.event_name == 'pull_request'
+        run: bash .github/scripts/check-plugin-version-bump.sh HEAD^1
+
+      # `${{ }}` を `run:` に直接展開しない
+      - name: プラグインの版の上げ忘れ（push 前の main と比べる）
+        if: github.event_name == 'push'
+        env:
+          BASE: ${{ github.event.before }}
+        run: bash .github/scripts/check-plugin-version-bump.sh "$BASE"
