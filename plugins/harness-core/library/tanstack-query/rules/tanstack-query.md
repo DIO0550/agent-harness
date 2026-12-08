@@ -12,7 +12,7 @@ TanStack Query（v5）の規範。共通の規範（`rules/coding.md` ほか）�
   Query で扱う取得・送信の状態は自前の state に持たず、Query の状態で受ける。送信中の連打防止は `useMutation` の `isPending` を `disabled` に渡す
 - TypeScript なら、`rules/typescript.md`「エラーと不在」の「例外を投げない」と「同じモジュールの中で `throw` と `Result` を混ぜない」:
   `queryFn`・`mutationFn` は失敗を throw / reject で表す（query は throw を見て `status` が `'error'` に遷移し、mutation の失敗は `error` の状態と `onError` に届く）。
-  `Result` を返す処理を呼ぶときは、この 2 つの関数の中でだけ `Result` を throw / reject に直してよい
+  `Result` を throw / reject に直してよいのは、この 2 つの関数の中と、この 2 つの関数からだけ呼ぶ変換の関数（直す処理を 1 か所にまとめたもの）に限る
 
 ## QueryClient
 
@@ -43,14 +43,14 @@ TanStack Query（v5）の規範。共通の規範（`rules/coding.md` ほか）�
 - 楽観的更新は、表示する箇所が 1 つ（同じコンポーネントか `useMutationState` で届く範囲）なら `variables` を描く方式にし、
   複数の箇所へ一斉に反映したいときだけキャッシュを書き換える方式にする
 - キャッシュを書き換える方式では、`onMutate` の最初の `cancelQueries`・現在の値の退避・`setQueryData`・`onError` での復元・`onSettled` での invalidate をそろえて書く
-- 同じデータへの mutation が並行しうるなら、`mutationKey` と `queryClient.isMutating()` で invalidate を最後の 1 つに絞る
+- キャッシュを書き換える方式で、同じデータへの mutation が並行しうるなら、`mutationKey` と `queryClient.isMutating()` で invalidate を最後の 1 つに絞る
 
 ## テスト
 
 - テストごとに `QueryClient` を作って wrapper で渡し、テストの間で使い回さない
 - テストの `QueryClient` は query の `retry` を切る（`retry: false`）
-- クエリのリトライ回数を変えるなら、`useQuery`・`queryOptions` に直書きせず `QueryClient` の側（`setQueryDefaults` など）に寄せておくと、
-  テストで差し替えやすい（`defaultOptions` は直書きした値に効かない）
+- クエリごとにリトライ回数を変えるなら、`useQuery`・`queryOptions` に直書きせず `QueryClient` の側（`setQueryDefaults` など）に置く
+  （直書きした値には `defaultOptions` が効かず、テストで `retry: false` に切れない）
 
 ## SPA で TanStack Router の loader と併用するとき
 
