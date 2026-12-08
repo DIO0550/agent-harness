@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 try:
     import tomllib
@@ -26,6 +27,10 @@ Lockfiles = {
 CheckScripts = ("typecheck", "lint", "test:run")
 UnscannedDirectories = {"node_modules", "target", ".git", "dist", "build"}
 XcodeProjectGlobs = ("*.xcodeproj", "*.xcworkspace")
+JavaRootBuildFiles = ("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")
+JavaBuildFileNames = ("pom.xml", "build.gradle", "build.gradle.kts", "libs.versions.toml")
+ScannedNames = frozenset(ManifestNames + JavaBuildFileNames)
+SpringBootMarker = b"org.springframework.boot"
 
 
 def read_json(path):
@@ -93,13 +98,22 @@ def cargo_members(cargo_manifests):
     return found
 
 
-def all_manifests(root):
-    """node_modules などの下を除いて、root の下の package.json と Cargo.toml を返す。"""
-    found = []
+class ScannedTree(NamedTuple):
+    """root の下を node_modules などの下を除いて歩いた結果。`named_files` は名前が `ManifestNames` か `JavaBuildFileNames` に合うファイルのパス、`has_java_source` は *.java が 1 つでもあるか。"""
+
+    named_files: list
+    has_java_source: bool
+
+
+def scanned_tree_of(root):
+    """node_modules などの下を除いて root の下を 1 度だけ歩いた結果を返す。"""
+    named_files = []
+    has_java_source = False
     for directory, subdirectories, files in os.walk(root):
         subdirectories[:] = [name for name in subdirectories if name not in UnscannedDirectories]
-        found.extend(Path(directory) / name for name in files if name in ManifestNames)
-    return found
+        named_files.extend(Path(directory) / name for name in files if name in ScannedNames)
+        has_java_source = has_java_source or any(name.endswith(".java") for name in files)
+    return ScannedTree(named_files, has_java_source)
 
 
 def package_manager_candidates(root, package):
@@ -174,6 +188,30 @@ def has_swift_project(root):
     return any(path.is_dir() for pattern in XcodeProjectGlobs for path in root.glob(pattern))
 
 
+def java_stacks(root, tree):
+    """ルートの Maven / Gradle のビルドファイルと *.java から、Java 側のスタックと、読めなかったビルドファイルを返す。
+
+    @param tree `scanned_tree_of` が root を歩いた結果
+    @returns (スタックの集合, 読めなかったビルドファイルのパスの一覧)。ルートにビルドファイルが無い・*.java が無ければ (空, 空)
+    """
+    has_root_build_file = any((root / name).is_file() for name in JavaRootBuildFiles)
+    is_java = has_root_build_file and tree.has_java_source
+    if not is_java:
+        return set(), []
+    stacks = {"java"}
+    unreadable = []
+    build_files = [path for path in tree.named_files if path.name in JavaBuildFileNames]
+    for path in build_files:
+        try:
+            mentions_spring_boot = SpringBootMarker in path.read_bytes()
+        except OSError:
+            unreadable.append(path)
+            continue
+        if mentions_spring_boot:
+            stacks.add("spring-boot")
+    return stacks, unreadable
+
+
 def javascript_stacks(root, packages):
     """ルートと workspace の package.json の依存と、それらのフォルダの cdk.json から、JavaScript 側のスタックを返す。ルートの package.json が無ければ空。
 
@@ -201,12 +239,14 @@ def javascript_stacks(root, packages):
     return stacks
 
 
-def nested_manifests(root, counted):
+def nested_manifests(root, counted, tree):
     """スタックの判定に数えなかった package.json と Cargo.toml を、root からの相対パスで返す。
 
     @param counted スタックの判定に数えたマニフェストのパス
+    @param tree `scanned_tree_of` が root を歩いた結果
     """
-    return sorted(path.relative_to(root).as_posix() for path in all_manifests(root) if path not in counted)
+    manifests = [path for path in tree.named_files if path.name in ManifestNames]
+    return sorted(path.relative_to(root).as_posix() for path in manifests if path not in counted)
 
 
 def unreadable_manifests(root, read_manifests):
@@ -235,8 +275,11 @@ def detect(root):
         stacks.add("rust")
     if has_swift_project(root):
         stacks.add("swift")
+    tree = scanned_tree_of(root)
+    found_java_stacks, unreadable_build_files = java_stacks(root, tree)
+    stacks |= found_java_stacks
 
-    ambiguous = unreadable_manifests(root, read_manifests)
+    ambiguous = unreadable_manifests(root, {**read_manifests, **dict.fromkeys(unreadable_build_files)})
     managers = package_manager_candidates(root, package)
     package_manager = managers[0] if len(managers) == 1 else None
     runner = package_manager or "npm"
@@ -251,7 +294,7 @@ def detect(root):
         ambiguous.append({"kind": "test-script", "candidates": [f"{runner} run test"]})
     readable_cargo_manifests = {path: manifest for path, manifest in cargo_manifests.items() if manifest is not None}
     counted = {*read_manifests, *cargo_members(readable_cargo_manifests)}
-    nested = nested_manifests(root, counted)
+    nested = nested_manifests(root, counted, tree)
     if nested:
         ambiguous.append({"kind": "nested-manifest", "candidates": nested})
 
