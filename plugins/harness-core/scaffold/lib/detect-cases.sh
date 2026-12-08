@@ -331,6 +331,28 @@ put infra/package.json '{"dependencies":{"aws-cdk-lib":"2.170.0","constructs":"1
 check '["aws-cdk","typescript"]' stacks "ルートの cdk.json と workspace の infra パッケージの aws-cdk-lib を合わせて aws-cdk に数える"
 
 new_fixture
+put package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-query":"5.90.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","tanstack-query","typescript"]' stacks_if_unambiguous "@tanstack/react-query の依存で tanstack-query が react に重なる（ambiguous は空）"
+
+new_fixture
+put package.json '{"name":"root","devDependencies":{"typescript":"5.0.0"}}'
+put pnpm-workspace.yaml $'packages:\n  - \'apps/*\''
+put apps/web/package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-query":"5.90.0"}}'
+check '["react","tanstack-query","typescript"]' stacks "workspace のパッケージの @tanstack/react-query でも tanstack-query"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-table":"8.21.0","@tanstack/react-router":"1.170.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks "@tanstack/react-query の無い TanStack の他のライブラリ（react-table・react-router）は tanstack-query に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"vue":"3.5.0","@tanstack/vue-query":"5.90.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["typescript"]' stacks "React 以外の版（@tanstack/vue-query）は tanstack-query に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"react":"18.0.0","react-query":"3.39.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks "改名前の react-query（v3 まで）は tanstack-query に数えない"
+
+new_fixture
 put pom.xml '<project><groupId>com.example</groupId><artifactId>app</artifactId></project>'
 put src/main/java/com/example/App.java 'package com.example; class App {}'
 check '["java"]' stacks_if_unambiguous "ルートの pom.xml と *.java で java（ambiguous は空）"
