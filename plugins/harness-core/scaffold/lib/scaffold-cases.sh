@@ -426,6 +426,13 @@ report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md
   "実ライブラリで swift を選んで apply すると swift.md を書き出し、AGENTS.md の @rules/ には入れない"
 
 new_repo
+printf '%s\n' '{"stacks":["aws-cdk","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply "$real_library" >/dev/null
+report_case 'imported=["coding.md","naming.md","process.md"] written=["aws-cdk.md","coding.md","naming.md","process.md","rule-upkeep.md","testing.md","typescript.md"]' \
+  "$(imported_rules)" \
+  "実ライブラリで aws-cdk と typescript を選んで apply すると aws-cdk.md と typescript.md を書き出し、AGENTS.md の @rules/ には入れない"
+
+new_repo
 run_scaffold apply >/dev/null
 report_case symlink:AGENTS.md "$(link_state_of CLAUDE.md)" "apply で書いた CLAUDE.md は AGENTS.md を指す symlink"
 
@@ -617,9 +624,9 @@ for manifest in package.json Cargo.toml; do
 done
 
 new_repo
-printf '%s\n' '{"stacks":["react","rust","storybook","swift","tauri","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+printf '%s\n' '{"stacks":["aws-cdk","react","rust","storybook","swift","tauri","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 report_case '[]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" unsupported-stacks 2>/dev/null || printf 'error')" \
-  "detect が返す typescript・react・rust・tauri・storybook・swift はどれも unsupported-stack にならない"
+  "detect が返す typescript・react・rust・tauri・storybook・swift・aws-cdk はどれも unsupported-stack にならない"
 
 new_repo
 run_scaffold apply "$real_library" >/dev/null

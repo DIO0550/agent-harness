@@ -278,6 +278,58 @@ put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
 put Package.swift/README '// 通常のファイル'
 check '["typescript"]' stacks "ルートの Package.swift という名前のディレクトリは swift に数えない"
 
+new_fixture
+put package.json '{"dependencies":{"aws-cdk-lib":"2.170.0","constructs":"10.0.0"},"devDependencies":{"aws-cdk":"2.170.0","typescript":"5.0.0"}}'
+put cdk.json '{"app":"npx ts-node --prefer-ts-exts bin/app.ts"}'
+check '["aws-cdk","typescript"]' stacks_if_unambiguous "ルートの package.json の aws-cdk-lib で aws-cdk（ambiguous は空）"
+
+new_fixture
+put package.json '{"name":"root"}'
+put pnpm-workspace.yaml $'packages:\n  - \'apps/*\'\n  - \'infra\''
+put apps/web/package.json '{"dependencies":{"react":"19.0.0"},"devDependencies":{"typescript":"5.0.0"}}'
+put infra/package.json '{"dependencies":{"aws-cdk-lib":"2.170.0"},"devDependencies":{"typescript":"5.0.0"}}'
+put infra/cdk.json '{"app":"npx ts-node bin/app.ts"}'
+check '["aws-cdk","react","typescript"]' stacks_if_unambiguous "workspace の infra パッケージの aws-cdk-lib でも aws-cdk（react と並ぶ）"
+
+new_fixture
+put package.json '{"dependencies":{"aws-cdk-lib":"2.170.0"}}'
+put cdk.json '{"app":"node bin/app.js"}'
+check '["javascript"]' stacks "typescript が無ければ aws-cdk-lib があっても aws-cdk に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"aws-cdk":"2.170.0","typescript":"5.0.0"}}'
+put cdk.json '{"app":"npx ts-node bin/app.ts"}'
+check '["typescript"]' stacks "CLI の aws-cdk だけで aws-cdk-lib が無ければ aws-cdk に数えない"
+
+new_fixture
+put cdk.json '{"app":"python3 app.py"}'
+put requirements.txt 'aws-cdk-lib==2.170.0'
+check '[]' stacks "package.json が無くルートの cdk.json だけ（Python の CDK）なら aws-cdk に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put infra/package.json '{"dependencies":{"aws-cdk-lib":"2.170.0"}}'
+put infra/cdk.json '{"app":"npx ts-node bin/app.ts"}'
+check '["typescript"]' stacks "workspace に入っていない infra/package.json の aws-cdk-lib は aws-cdk に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"aws-cdk-lib":"2.170.0","constructs":"10.0.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["typescript"]' stacks "cdk.json の無い Construct ライブラリは aws-cdk-lib があっても aws-cdk に数えない"
+
+new_fixture
+put package.json '{"name":"root","devDependencies":{"typescript":"5.0.0"}}'
+put pnpm-workspace.yaml $'packages:\n  - \'constructs\''
+put constructs/package.json '{"dependencies":{"aws-cdk-lib":"2.170.0","constructs":"10.0.0"}}'
+put tools/cdk.json '{"app":"npx ts-node bin/app.ts"}'
+check '["typescript"]' stacks "cdk.json が root と workspace のパッケージのフォルダの外にしか無ければ aws-cdk に数えない"
+
+new_fixture
+put package.json '{"name":"root","devDependencies":{"typescript":"5.0.0"}}'
+put pnpm-workspace.yaml $'packages:\n  - \'infra\''
+put cdk.json '{"app":"npx ts-node infra/bin/app.ts"}'
+put infra/package.json '{"dependencies":{"aws-cdk-lib":"2.170.0","constructs":"10.0.0"}}'
+check '["aws-cdk","typescript"]' stacks "ルートの cdk.json と workspace の infra パッケージの aws-cdk-lib を合わせて aws-cdk に数える"
+
 # tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
 new_fixture
 mkdir -p "$work/no-tomllib"
