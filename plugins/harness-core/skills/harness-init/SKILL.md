@@ -1,6 +1,6 @@
 ---
 name: harness-init
-description: "新しいリポジトリへハーネスを入れる。スタック・構成を調べ、コードから分からないことだけを人に聞いて、AGENTS.md(CLAUDE.md はその symlink)・rules/・harness/ の骨組み・git hooks・CI・プラグインの有効化設定を書き出し、一度走らせて確かめてから渡す。「ハーネスを入れて」「harness-init」「このリポジトリにハーネスを導入して」といった依頼で、人が /harness-init で起動する。既に入っているリポジトリの更新には使わない。"
+description: "新しいリポジトリへハーネスを入れる。スタック・構成を調べ、コードから分からないことだけを人に聞いて、AGENTS.md(CLAUDE.md はその symlink)・rules/・harness/ の骨組み・git hooks・CI・プラグインの有効化設定を書き出し、一度走らせて確かめてから渡す。「ハーネスを入れて」「harness-init」「このリポジトリにハーネスを導入して」といった依頼で、人が /harness-init で起動する。既に入っているリポジトリの更新には使わない(`harness-sync` を使う)。"
 disable-model-invocation: true
 ---
 
@@ -10,8 +10,8 @@ disable-model-invocation: true
 
 決まった部分(検出・書き出し・食い違いの判定)は `${CLAUDE_PLUGIN_ROOT}/scaffold/` のスクリプトが持つ。
 **このスキルが持つのは、人に聞くこと・食い違いを人に渡すこと・一度走らせて確かめることだけ。**
-スクリプトの出力を手で書き換えない・書き出すファイルを手で作らない(書き出したものの sha256 を
-`harness/scaffold.json` に残し、後の更新がそれを読むため)。
+スクリプトの出力を手で書き換えない・書き出すファイルを手で作らない(書き出したもの(conflict を残したパスは
+そのとき生成した中身)の sha256 を `harness/scaffold.json` に残し、`harness-sync` がそれを読むため)。
 
 **既存のファイルは上書きしない。** 食い違うものは差分を見せ、人が選んだ手順だけを行う。
 

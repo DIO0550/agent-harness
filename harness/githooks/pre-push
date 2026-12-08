@@ -86,7 +86,7 @@ if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   echo "pre-push: harness-init の検出の判定表"
   bash plugins/harness-core/scaffold/lib/detect-cases.sh
 
-  echo "pre-push: harness-init の書き出しの判定表"
+  echo "pre-push: harness-init の書き出しと harness-sync の取り込みの判定表"
   bash plugins/harness-core/scaffold/lib/scaffold-cases.sh
 
   echo "pre-push: harness-init の写しと原本の照合の判定表"

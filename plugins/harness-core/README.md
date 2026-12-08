@@ -7,10 +7,10 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 
 | 置き場所 | 中身 | 起動のしかた |
 | --- | --- | --- |
-| `skills/` | `implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `claim-verification` / `grill` / `why` / `commit` / `pull-request` | 素の名前でも `harness-core:<名前>` でも起動できる |
+| `skills/` | `implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `harness-sync` / `claim-verification` / `grill` / `why` / `commit` / `pull-request` | 素の名前でも `harness-core:<名前>` でも起動できる |
 | `agents/` | `planner` / `implementer` / `investigator` / `plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter` | `harness-core:<名前>` でしか起動できない |
 | `hooks/` | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` | プラグインを有効にしたリポジトリのセッションで発火する |
-| `scaffold/` `library/` | `harness-init` が対象リポジトリを調べて書き出すための `detect.py` / `scaffold.py`・テンプレートと、スタック別の規範の集まり | `harness-init` のスキルから呼ぶ（判定表は `scaffold/lib/`） |
+| `scaffold/` `library/` | `harness-init` が対象リポジトリを調べて書き出し、`harness-sync` が書き出した後の変更を取り込むための `detect.py` / `scaffold.py`・テンプレートと、スタック別の規範の集まり | `harness-init` / `harness-sync` のスキルから呼ぶ（判定表は `scaffold/lib/`） |
 
 フックの入力には呼ばれた綴りのまま（`harness-core:planner` など）載る。そのため発火ログと実行中の印を書くフック
 （`record-firings.sh` / `track-verification-agent-activity.sh`）は `harness-core:` を外した素の名前で書き、
@@ -27,7 +27,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 - `harness/githooks/pre-push` — push 前検査
 - `.claude/.commit-template.yml` / `.claude/.pr-template.yml` — `commit` / `pull-request` が読むテンプレート。無ければスキルの既定
 - `.github/workflows/pr-closing-issue.yml` / `.github/workflows/harness.yml` — 閉じる Issue を持たない PR を落とす検査と、常時ロードの上限・記録の集計の判定表
-- `harness/scaffold.json` — `harness-init` が書き出したときの答えとファイルの sha256
+- `harness/scaffold.json` — `harness-init` が書き出したときの答え・検査コマンド・書き出した版の commit と、ファイルの sha256（conflict を残したパスはそのとき生成した中身。`harness-sync` が取り込んだ後は、最後に人が見た生成物）。`harness-sync` が読む
 
 このほか、検査コマンドに library の CI の準備手順があれば `.github/workflows/stack-checks.yml` も書き出す（スキル・エージェント・フックはどれも読まない）。
 
