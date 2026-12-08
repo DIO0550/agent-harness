@@ -69,6 +69,18 @@ def parse_args(argv):
         command.add_argument("--library", type=Path, default=DefaultLibrary)
     check = commands.add_parser("check-library")
     check.add_argument("library", nargs="?", type=Path, default=DefaultLibrary)
+    sync_plan = commands.add_parser("sync-plan")
+    sync_plan.add_argument("root")
+    sync_plan.add_argument("--library", type=Path, default=DefaultLibrary)
+    sync_diff = commands.add_parser("sync-diff")
+    sync_diff.add_argument("root")
+    sync_diff.add_argument("--library", type=Path, default=DefaultLibrary)
+    sync_diff.add_argument("--base-plugin", type=Path)
+    sync_diff.add_argument("--choices")
+    sync_apply = commands.add_parser("sync-apply")
+    sync_apply.add_argument("root")
+    sync_apply.add_argument("--choices", required=True)
+    sync_apply.add_argument("--library", type=Path, default=DefaultLibrary)
     return parser.parse_args(argv)
 
 
@@ -474,6 +486,11 @@ def main(argv):
         for problem in problems:
             print(problem)
         return 1 if problems else 0
+    if args.command == "sync-plan":
+        print(json.dumps({"recorded_commit": None, "current_commit": None, "source_url": None, "actions": [], "choices_template": {}}))
+        return 0
+    if args.command in ("sync-diff", "sync-apply"):
+        return 0
 
     try:
         answers = json.loads(Path(args.answers).read_text(encoding="utf-8"))
