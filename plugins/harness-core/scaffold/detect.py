@@ -232,6 +232,8 @@ def javascript_stacks(root, packages):
         stacks.add("storybook")
     if any(name.startswith("@tauri-apps/") for name in dependencies):
         stacks.add("tauri")
+    if "@tanstack/react-query" in dependencies:
+        stacks.add("tanstack-query")
     has_cdk_app = any((path.parent / "cdk.json").is_file() for path in packages)
     uses_typescript_cdk = is_typescript and "aws-cdk-lib" in dependencies and has_cdk_app
     if uses_typescript_cdk:
