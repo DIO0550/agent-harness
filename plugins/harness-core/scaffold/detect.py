@@ -175,14 +175,14 @@ def has_swift_project(root):
 
 
 def javascript_stacks(root, packages):
-    """ルートと workspace の package.json の依存から、JavaScript 側のスタックを返す。ルートの package.json が無ければ空。
+    """ルートと workspace の package.json の依存と、それらのフォルダの cdk.json から、JavaScript 側のスタックを返す。ルートの package.json が無ければ空。
 
-    @param packages ルートと workspace の package.json の中身
+    @param packages ルートと workspace の package.json のパスから中身への対応
     """
     if not (root / "package.json").is_file():
         return set()
     dependencies = {}
-    for manifest in packages:
+    for manifest in packages.values():
         dependencies.update(manifest.get("dependencies", {}))
         dependencies.update(manifest.get("devDependencies", {}))
     is_typescript = (root / "tsconfig.json").is_file() or "typescript" in dependencies
@@ -194,6 +194,10 @@ def javascript_stacks(root, packages):
         stacks.add("storybook")
     if any(name.startswith("@tauri-apps/") for name in dependencies):
         stacks.add("tauri")
+    has_cdk_app = any((path.parent / "cdk.json").is_file() for path in packages)
+    uses_typescript_cdk = is_typescript and "aws-cdk-lib" in dependencies and has_cdk_app
+    if uses_typescript_cdk:
+        stacks.add("aws-cdk")
     return stacks
 
 
@@ -223,7 +227,8 @@ def detect(root):
     cargo_manifests = {path: read_toml(path) for path in cargo_paths}
     read_manifests = {root_package_path: root_package, **members, **cargo_manifests}
 
-    stacks = javascript_stacks(root, [package, *(member or {} for member in members.values())])
+    counted_packages = {root_package_path: package, **{path: member or {} for path, member in members.items()}}
+    stacks = javascript_stacks(root, counted_packages)
     if is_tauri:
         stacks.add("tauri")
     if cargo_manifests:
