@@ -13,8 +13,8 @@ library/<スタック>/
 - `name` はフォルダ名と同じにする
 - `rules` は `rules/` にある `.md` の名前と過不足なく揃える（`scaffold.py check-library` が `rules-list-mismatch` を出す）
 - `rules/` のファイル名はスタックをまたいで重ねない（同じく `duplicate-rule-file`）
-- `common` だけは `rules/` に 5 本を持ち、`case-law/` も持つ
-- スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）と `rule-upkeep.md`（規約・判例・記録）は言語に依らない glob で絞り、`coding.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
+- `common` だけは `rules/` に 6 本を持ち、`case-law/` も持つ
+- スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）・`rule-upkeep.md`（規約・判例・記録）・`structure.md`（ソース・層・機能のフォルダらしい名前。モジュールの境界と置き場所の規範は、そこに置くコードを書くときだけ要る）は言語に依らない glob で絞り、`coding.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
 
 ## 選ばれ方
 
@@ -28,7 +28,7 @@ library/<スタック>/
 スタックの rules を書く・足すときに従う。
 
 1. **言語に依らない核は書かず、そのスタックでの表し方だけを書く。** 核（その規則は誰の性質か・不正な状態を作れなくする・
-   既定値で埋めない・生成時に検証する・語彙を閉じる）を各スタックに書くと、複数のスタックを選んだ生成先で二重に載る
+   既定値で埋めない・生成時に検証する・語彙を閉じる・`rules/structure.md` の構造の規範）を各スタックに書くと、複数のスタックを選んだ生成先で二重に載る
 2. **`common` と食い違う表し方は、ファイル冒頭の「共通の規範の読み替え」で `common` の節を名指して書く**
    （`rules/<x>.md「見出し」` の形。名指す見出しが `common` に実在することを確かめる）。一般の優先則は置かない。
    スタック同士で答えが分かれるときも、相手のファイルの節を同じ形で名指す

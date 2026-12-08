@@ -63,7 +63,7 @@ README 自身も対象に含める。同じ PR で直さないと、判例が追
 
 | 判例 | 対応する規範 |
 | --- | --- |
-| [architecture.md](architecture.md) | `rules/` のスタック別のファイルのうち構成を規定するもの（無ければ、このリポジトリの構成が決まったら立てる） |
+| [architecture.md](architecture.md) | `rules/structure.md` と、`rules/` のスタック別のファイルのうち構成を規定するもの |
 | [coding.md](coding.md) | `rules/coding.md` と、`rules/` のスタック別のファイル |
 | [naming.md](naming.md) | `rules/naming.md` |
 | [testing.md](testing.md) | `rules/testing.md` |

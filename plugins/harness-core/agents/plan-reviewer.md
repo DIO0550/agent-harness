@@ -24,7 +24,7 @@ tools: Read, Grep, Glob, Bash
 - `rules/coding.md` — イミュータブル・関数のシグネチャ・値の語彙を型で閉じる・取れなかった値を既定値で埋めない・コメント・規約の適用範囲
 - `rules/naming.md` — 名前と実体の一致
 - `rules/testing.md` — 振る舞いのテスト・配置と命名
-- `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep とスタック別）も開く
+- `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep・structure とスタック別）も開く
 - `harness/case-law/planning.md` — 計画で過去に踏んだ実例
 - `harness/case-law/README.md`「ファイルの対応」が該当する規約に対応させる判例 — その観点で過去に踏んだ実例
 
@@ -38,6 +38,9 @@ tools: Read, Grep, Glob, Bash
 には無い。**該当する規範が `rules/` に入るまでは、その観点の指摘は返さない**（`rules/` に
 何があるかで判断する）。観点の文面を残してあるのは、スタックが決まって規範を
 足すときの下敷きにするため。
+`rules/structure.md` の規範は、ほかの `rules/` と同じく根拠にしてよい。移植元の語彙で書かれた以下の観点のうち、
+それで返してよくなるのは deep import・循環・公開の範囲・I/O を包むモジュールに業務の判断を入れない、に当たる部分だけ
+（`app → features → services → domains` の向き・`libs/` の名指し・services の責務など、ほかの部分は引き続き返さない）。
 
 ---
 

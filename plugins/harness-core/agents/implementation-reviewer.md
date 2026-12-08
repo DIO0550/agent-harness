@@ -22,7 +22,7 @@ tools: Read, Grep, Glob, Bash
 - `rules/coding.md` — 値の語彙を型で閉じる・取れなかった値を既定値で埋めない・コメント(doc と Why / Why not)・規約の適用範囲
 - `rules/naming.md` — 名前と実体を一致させる・内容を表さない汎用語を使わない
 - `rules/testing.md` — assert は「落ちうるか」と「1 つの仕様か」で見る
-- `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep とスタック別）も開く
+- `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep・structure とスタック別）も開く
 - `harness/case-law/coding.md` / `naming.md` / `testing.md` / `ui.md` — 過去に踏んだ実例
 
 **判断基準は `rules/`、実例は `harness/case-law/`。**
@@ -34,6 +34,9 @@ tools: Read, Grep, Glob, Bash
 TypeScript 固有の節を前提にしている。対応する規範がこのリポジトリに入るまでは、その観点の
 指摘は返さない（`rules/` に何があるかで判断する）。観点の文面を残してあるのは、
 スタックが決まって規範を足すときの下敷きにするため。
+`rules/structure.md` の規範は、ほかの `rules/` と同じく根拠にしてよい。移植元の語彙で書かれた下の観点のうち、
+それで返してよくなるのは deep import・循環・公開の範囲・I/O を包むモジュールに業務の判断を入れない、に当たる部分だけ
+（`index.ts` 以外への実装の切り出し・`libs/` の名指しなど、ほかの部分は引き続き返さない）。
 
 ---
 

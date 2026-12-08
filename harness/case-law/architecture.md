@@ -1,6 +1,6 @@
 # 判例: アーキテクチャ
 
-規範は [`rules/architecture.md`](../../rules/architecture.md)。ここはその実例。
+規範は [`rules/structure.md`](../../rules/structure.md)（言語に依らない構造の核）。ここはその実例で、移植元の `rules/architecture.md` を前提にした実例も残している。
 
 ## `ownership-reasoning` — 帰属の理由が理由になっていない
 
