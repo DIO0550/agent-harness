@@ -59,7 +59,7 @@ cat .git/harness-init/detect.json
 
 1. **何を作るリポジトリか、1 行**(`summary`。必須)
 2. `ambiguous` の各項目(下の表の答えのキーで受ける)
-3. `check_commands` がこれでよいか(push 前に走らせる検査。足す・外すなら答えで置き換える)
+3. `check_commands` がこれでよいか(push 前に走らせる検査。library に CI の準備手順があるツールのものは CI でも走る。足す・外すなら答えで置き換える)
 4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:refactor` / `flow:investigation`)を
    作るか(作るのは Step 8 で人が行う)
 
@@ -74,7 +74,10 @@ cat .git/harness-init/detect.json
 答えを `.git/harness-init/answers.json` に書く。answers は object で、キーは `summary`(必須。空白だけでない
 1 行)・`stacks`(文字列のリスト)・`check_commands`(文字列のリスト)だけ(`stacks` と `check_commands` は
 detect の値を上書きする)。形の誤り・知らないキー・解いていない `ambiguous` があると、次の Step の
-スクリプトが exit 2 で理由を出す。
+スクリプトが exit 2 で理由を出す。ほかに exit 2 になるのは次の 2 つ。
+
+- library に誤りがあると、`check-library` の種別を出して exit 2 になる。answers では直せないので、出た行を人へ報告して止まる
+- 検査コマンドが Actions の式 `${{` を含むと、そのコマンドを出して exit 2 になる。answers の `check_commands` で書き換える
 
 ## Step 4: ブランチを切る
 
@@ -99,6 +102,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" diff . --detect .git/harnes
 | `merge` | `.claude/settings.json` に元のキーを残してプラグインの 2 つのキーを足す |
 | `conflict` | 既に違う中身がある。**書き出さない** |
 | `unsupported-stack` | そのスタックの規範がまだライブラリに無い。共通の規範だけを置く |
+| `ci-unprepared` | library にそのツールの CI の準備手順が無い。そのツールの検査コマンドは CI に入れず、pre-push だけで走る |
 
 `conflict` があれば `diff` の出力を貼り、パスごとに人に選んでもらう。エージェントが行うのは人が選んだ
 手順だけ。終わったら `plan` を取り直し、`conflict` が残っていない(または残すと人が決めた)ことを
@@ -145,11 +149,12 @@ echo hook-canary
 次を 1 つのメッセージで渡す。commit と PR は `commit` / `pull-request` スキルで行う(人が頼んだとき)。
 
 1. `apply` の `actions` を action ごとにまとめた一覧(`create` / `merge` / `same` / `conflict`)
-2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)
+2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)と、`ci-unprepared` のツールとその検査コマンド(CI では走らず、pre-push だけで走る)
 3. Step 7 の各コマンドの終了コードと、飛ばした検査
 4. 人の作業
    - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
-     ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する
+     ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する。`stack-checks.yml` を書き出したときは、
+     ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する
    - Step 3 で作ると答えたなら `flow:*` の 4 つのラベルを作る。宛先は Step 2 の `detect.json` の `github`
      (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。
      `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く

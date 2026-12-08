@@ -7,11 +7,12 @@
   python3 scaffold.py check-library [<dir>]
 
 plan / apply は `{"actions": [{"path", "action", "reason"}]}` を書く（action は create / same / conflict /
-merge / unsupported-stack）。apply が書くのは create と merge だけで、既存のファイルを上書きしない。
+merge / unsupported-stack / ci-unprepared）。apply が書くのは create と merge だけで、既存のファイルを上書きしない。
 `.claude/rules` は `rules/` への symlink として書き、`paths:` を持つ規約は AGENTS.md の `@rules/` に並べずここから読み込ませる。
 diff は conflict の各パスについて、既存（a/）と生成したもの（b/）の unified diff を書く。
 check-library はライブラリの誤りを `<種別>: <場所>` で 1 行ずつ書いて exit 1、無ければ何も書かず exit 0。
-answers の誤り・detect の ambiguous を answers が解いていない（`unresolved: <kind>`）ときは exit 2。
+answers の誤り・detect の ambiguous を answers が解いていない（`unresolved: <kind>`）・ライブラリの誤り・
+検査コマンドが Actions の式 `${{` を含むときは exit 2。
 """
 
 import argparse
@@ -21,6 +22,7 @@ import json
 import os
 import shlex
 import sys
+from typing import NamedTuple
 from pathlib import Path
 
 # 下の import がプラグインの作業ツリーに __pycache__ を書き、git status に出るのを止める
@@ -37,6 +39,9 @@ ScopedRulesLink = ".claude/rules"
 ScopedRulesTarget = "../rules"
 ExecutableMode = 0o755
 PrePushPath = "harness/githooks/pre-push"
+StackChecksPath = ".github/workflows/stack-checks.yml"
+CiStepKeys = {"name", "run"}
+ActionsExpressionOpener = "${{"
 NoCheckCommands = "# 検査コマンドは無い（harness-init で検出・指定されなかった）"
 MarketplaceName = "agent-harness"
 PluginKey = "harness-core@agent-harness"
@@ -97,6 +102,8 @@ def library_problems(library):
         if stack is None:
             problems.append(f"unreadable-stack-json: {stack_dir.name}/stack.json")
             continue
+        if not is_ci_setup(stack.get("ci_setup", {})):
+            problems.append(f"invalid-ci-setup: {stack_dir.name}/stack.json")
         listed = sorted(stack.get("rules", []))
         if present != listed:
             problems.append(f"rules-list-mismatch: {stack_dir.name}/stack.json の rules {listed} と rules/ の {present}")
@@ -104,6 +111,33 @@ def library_problems(library):
         if len(stacks) > 1:
             problems.append(f"duplicate-rule-file: rules/{name}（{', '.join(stacks)}）")
     return problems
+
+
+def has_actions_expression(text):
+    """GitHub Actions が式として展開する `${{` を含むか。"""
+    return ActionsExpressionOpener in text
+
+
+def is_ci_run(run):
+    """準備手順の `run`（空でなく、1 文字目が空白・改行でなく、`${{` を含まない文字列）か。
+
+    1 文字目の字下げは `run: |` のブロックの字下げとして読まれ、ワークフローが YAML として読めなくなる。
+    """
+    return isinstance(run, str) and run != "" and not run[0].isspace() and not has_actions_expression(run)
+
+
+def is_ci_step(step):
+    """CI の準備手順の 1 歩（`${{` を含まない 1 行の `name` と、`is_ci_run` を満たす `run` の 2 つだけを持つ object）か。"""
+    has_keys = isinstance(step, dict) and set(step) == CiStepKeys
+    return has_keys and is_one_line(step["name"]) and not has_actions_expression(step["name"]) and is_ci_run(step["run"])
+
+
+def is_ci_setup(value):
+    """stack.json の ci_setup（ツールの名前から準備手順の 1 歩のリストへの object）か。"""
+    if not isinstance(value, dict):
+        return False
+    tools_are_words = all(tool != "" and tool.split() == [tool] for tool in value)
+    return tools_are_words and all(isinstance(steps, list) and all(is_ci_step(step) for step in steps) for steps in value.values())
 
 
 def is_string_list(value):
@@ -155,6 +189,48 @@ def selected_stacks(library, stacks):
     return [library / "common", *(library / stack for stack in stacks if (library / stack).is_dir())]
 
 
+def tool_of(command):
+    """検査コマンドの先頭の語（pre-push の run_check が有無を確かめるのと同じ切り方）を返す。"""
+    return command.split(" ", 1)[0]
+
+
+class CiChecks(NamedTuple):
+    """stack-checks.yml に置く準備手順と検査コマンド、CI に入れなかった検査コマンド。"""
+
+    setup_steps: list
+    commands: list
+    unprepared: dict
+
+
+def ci_checks(library, values):
+    """CI で走らせる準備手順と検査コマンド、準備手順が無いツールを返す（ライブラリは library_problems を通ったもの）。"""
+    setups = [read_stack(stack_dir).get("ci_setup", {}) for stack_dir in selected_stacks(library, values["stacks"])]
+    steps, prepared, unprepared = [], [], {}
+    for command in values["check_commands"]:
+        tool = tool_of(command)
+        known = any(tool in setup for setup in setups)
+        if not known:
+            unprepared.setdefault(tool, []).append(command)
+            continue
+        prepared.append(command)
+        for setup in setups:
+            steps.extend(step for step in setup.get(tool, []) if step not in steps)
+    return CiChecks(steps, prepared, unprepared)
+
+
+def workflow_step(name, run):
+    """GitHub Actions の `run:` だけの step を、steps の下の字下げで返す。"""
+    body = "\n".join(f"          {line}" if line else "" for line in run.splitlines())
+    return f"      - name: {json.dumps(name, ensure_ascii=False)}\n        run: |\n{body}"
+
+
+def stack_check_steps(steps, commands):
+    """stack-checks.yml の checkout の後に置く step を返す。"""
+    setup = [workflow_step(step["name"], step["run"]) for step in steps]
+    checks = [workflow_step(command, command) for command in commands]
+    return "\n\n".join(setup + checks)
+
+
 def placeholder_values(values, imported_rule_names):
     """テンプレートの `{{…}}` に入れる文字列を返す。"""
     return {
@@ -194,6 +270,7 @@ def generated_files(library, values):
     for case in sorted((library / "common" / "case-law").glob("*.md")):
         files[f"harness/case-law/{case.name}"] = case.read_bytes()
     placeholders = placeholder_values(values, imported_rule_names)
+    ci = ci_checks(library, values)
     for template in sorted(path for path in Templates.rglob("*") if path.is_file()):
         relative = template.relative_to(Templates).as_posix()
         if not relative.endswith(TemplateSuffix):
@@ -203,6 +280,10 @@ def generated_files(library, values):
         own = placeholders
         if path == PrePushPath:
             own = {**placeholders, "check_commands": pre_push_checks(values["check_commands"])}
+        if path == StackChecksPath:
+            if not ci.commands:
+                continue
+            own = {**placeholders, "stack_check_steps": stack_check_steps(ci.setup_steps, ci.commands)}
         files[path] = render(template.read_text(encoding="utf-8"), own).encode("utf-8")
     return files
 
@@ -350,7 +431,12 @@ def planned_entries(root, library, values):
         for stack in values["stacks"]
         if not (library / stack).is_dir()
     ]
-    return sorted(entries, key=lambda entry: entry["path"]) + unsupported
+    unprepared = ci_checks(library, values).unprepared
+    ci_unprepared = [
+        {"path": f"ci_setup/{tool}", "action": "ci-unprepared", "reason": f"library に {tool} の CI の準備手順が無い（pre-push だけで走らせる）: {', '.join(commands)}"}
+        for tool, commands in unprepared.items()
+    ]
+    return sorted(entries, key=lambda entry: entry["path"]) + unsupported + ci_unprepared
 
 
 def write_entries(root, entries):
@@ -401,7 +487,16 @@ def main(argv):
         print("\n".join(errors), file=sys.stderr)
         return 2
 
+    problems = library_problems(args.library)
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 2
+
     values = effective_values(detected, answers)
+    expressions = [f"check_commands: Actions の式 ${{{{ を含む: {command}" for command in values["check_commands"] if has_actions_expression(command)]
+    if expressions:
+        print("\n".join(expressions), file=sys.stderr)
+        return 2
     root = Path(args.root)
     entries = planned_entries(root, args.library, values)
     if args.command == "apply":

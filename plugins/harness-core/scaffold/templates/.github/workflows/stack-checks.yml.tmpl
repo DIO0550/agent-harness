@@ -1,0 +1,28 @@
+# スタックの検査（harness-init が検出し、人が確かめた検査コマンドを、ツールの準備手順の後に走らせる）。
+#
+# 本文の編集（`edited`）では走らせない（pr-closing-issue.yml 冒頭の方針）。
+name: stack-checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: stack-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  stack-checks:
+    name: スタックの検査
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+{{stack_check_steps}}
