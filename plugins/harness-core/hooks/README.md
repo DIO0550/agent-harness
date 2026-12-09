@@ -24,7 +24,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `block-git-add-all.sh` | `PreToolUse` (Bash) | **一括ステージングの禁止**(規範は `commit` スキル「禁止事項」)。`git add -A` / `--all` / `.` / `-a` を拒否する。ヒアドキュメントの本文と引用符の中(コマンド置換を含まないもの)は見ない |
 | `block-commit-md-heading.sh` | `PreToolUse` (Bash) | **コミット本文の行頭 `#` の禁止**(規範は `commit` スキルの本文の「書式」)。引用符の外に `git commit` があれば、ヒアドキュメントの本文(無ければコマンド全体)の行頭 `#` を拒否する |
 | `block-protected-branch-edit.sh` | `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit) | **保護ブランチでの編集の禁止**。フックの作業ディレクトリのブランチが保護ブランチ(一覧はフックの `protected_branches`)なら拒否する。入力は読まず、どのツールで止めるかは matcher が決める |
-| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS の編集が持ち込むコード規約の違反を拒否**(rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違えるの 4 つ。**書き換え前から在った違反は数えない**。構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通し、検出器が異常終了したら deny する |
+| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS と Python の編集が持ち込むコード規約の違反を拒否**(rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違えるの 4 つ。Python は `elif` の連鎖(`else:` の直下に `if` だけを置いた形を含む)だけを見る。**書き換え前から在った違反は数えない**。TS / JS の構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通す。Python は python3 の `ast` を使い、python3 が無ければ通す。検出器が異常終了したら deny する |
 
 **移植元の検査フック（lint / typecheck / doc コメント / テスト規約 / import 規約 / 判別子の
 直読み / lint 抑制の禁止）は持ってきていない。**(`block-code-style-violation.sh` は移植ではなく、agent-harness で新しく足した規約の検査) どれも TypeScript のソースと pnpm を
@@ -64,7 +64,8 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/commit-md-heading-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-commit-md-heading.sh` の判定表(deny / pass / miss / overdeny) |
 | `lib/protected-branch-edit-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-protected-branch-edit.sh` の判定表。一時リポジトリでブランチ・detached HEAD・作業ディレクトリを変えて deny / pass / miss / overdeny を確かめる |
 | `lib/code-style-violations.cjs` | `block-code-style-violation.sh` | コード規約の違反の検出器。書き換え後の内容を組み、`typescript` のコンパイラ API で構文木にして、書き換え前より増えた違反だけを報告する。違反の種類・1 ファイル 1 関数の例外・終了コードは doc と定数が持つ |
-| `lib/code-style-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表(deny / pass / miss)。Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無いの経路を見る。`typescript` は `npm root -g` から読み、node か `typescript` が無ければ飛ばしたと出す |
+| `lib/python-code-style-violations.py` | `block-code-style-violation.sh` | Python のコード規約の違反の検出器。書き換え後の内容を組み(規則は上の検出器と同じ)、`ast` で構文木にして、書き換え前より増えた `elif` の連鎖だけを報告する。終了コードは doc が持つ |
+| `lib/code-style-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)の経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す |
 
 ## 強制力の序列 — フックが発火しない実行環境がある
 
@@ -102,7 +103,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh`(セッション中の行為の禁止) | **無し**。どのコマンドでステージしたかはコミットに残らない |
 | `block-commit-md-heading.sh`(コミット本文の検査) | **無し**。ただし本文はコミットに残るので、push 前・CI へ移せる(まだ移していない) |
 | `block-protected-branch-edit.sh`(セッション中の行為の禁止) | **無し**。取り込む側が GitHub のブランチ保護を掛けていれば、push の時点では止まる |
-| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等。`else if` の連鎖は ESLint に直接禁じる組み込みが無く、`no-restricted-syntax` の `IfStatement > IfStatement.alternate` と `no-lonely-if` で書ける)か push 前の検査へ移せる。スタック別ルール集(#27)では lint 設定を配らない。層 1・2 へ上げるのは、スタック別の CI(#36)から分けた Issue(#83) |
+| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等。`else if` の連鎖は ESLint に直接禁じる組み込みが無く、`no-restricted-syntax` の `IfStatement > IfStatement.alternate` と `no-lonely-if` で書ける)か push 前の検査へ移せる。スタック別ルール集(#27)では lint 設定を配らない。層 1・2 へ上げるのは、スタック別の CI(#36)から分けた Issue(#83)。Python は ruff の PLR5501(pylint 由来)が `else:` の直下の `if` を `elif` へ寄せる逆向きで、`elif` の連鎖を直接禁じる規則は無い(近いのは分岐数の上限 PLR0912) |
 
 `block-parent-session-edit.sh` が発火する環境でも残る穴は 5 つ。
 
@@ -134,10 +135,12 @@ git のイベントに対応物が無い。
 | --- | --- |
 | 見る構文の範囲 | 組んだ条件は `if` の条件だけを見る(`while`・三項演算子の条件・JSX の `{a && b && <X />}` は見ない。規範が `if` だけを名指すため)。条件の中のコールバックの中は数えない。`else` の後は、直接続く `if` と、`if` 1 文だけを包んだブロックを連鎖と見る(ブロックに他の文も並べば数えない) |
 | 関数として数える形 | `function` 宣言と、アロー関数・関数式を(括弧・`as`・`satisfies` を外して)直接入れた `const` / `let` だけ。`memo(() => …)` のように呼び出しで包んだもの・クラス・オブジェクトのメソッドは数えない |
-| 構文解析器が無い | 対象リポジトリに `typescript` が無い(依存を入れる前のクローンを含む)・コンパイラ API を持たない 7 系だけが入っているときは、何も見ずに通す |
-| 対象の言語 | 規範は言語を問わないが、フックが見るのは TS / JS だけ(構文解析器に対象リポジトリの `typescript` を使うため)。他の言語の編集は通す(Python の `elif` の連鎖は #61) |
-| 連鎖の末尾に足す枝 | 既存の連鎖の末尾に `else if` を足す編集は止めない(`else { if … }` の形の連鎖の中の `if` に足すのも同じ)。連鎖は先頭の `if` の条件で突き合わせるので、枝を足しても違反の数が変わらない |
-| 連鎖の先頭の条件の書き換え | 既存の連鎖の先頭の `if` の条件を書き換える編集は、新しい違反として止まる(突き合わせが先頭の条件のため) |
+| 構文解析器が無い | 対象リポジトリに `typescript` が無い(依存を入れる前のクローンを含む)・コンパイラ API を持たない 7 系だけが入っているときは、何も見ずに通す。Python の編集は python3 が無ければ通す |
+| python3 の版 | Python の検出器は `ast.get_source_segment`(3.8 から)を使うので、3.8 より古い python3 では、連鎖を含む内容の編集で検出器が異常終了して deny になる |
+| 対象の言語 | 規範は言語を問わないが、フックが見るのは TS / JS の 4 つと、Python の `elif` の連鎖だけ。他の言語の編集は通す |
+| Python で見ない形 | 構文解析できない内容(書き換え前・後のどちらかが構文エラー・孤立サロゲート・動かした python3 が読めない新しい構文)は見ない。`for`・`while`・`try` の `else:` の直下の `if` は連鎖として数えない。Python で組んだ条件は見ない |
+| 連鎖の末尾に足す枝 | 既存の連鎖の末尾に `else if` を足す編集は止めない(`else { if … }` の形の連鎖の中の `if` に足すのも同じ。Python の `elif` と、`else:` の直下の `if` に `elif` を足すのも同じ)。連鎖は先頭の `if` の条件で突き合わせるので、枝を足しても違反の数が変わらない |
+| 連鎖の先頭の条件の書き換え | 既存の連鎖の先頭の `if` の条件を書き換える編集は、新しい違反として止まる(突き合わせが先頭の条件のため。Python も同じ) |
 | Bash 経由の書き換え | `sed -i` やリダイレクトでの書き換えは見ない(matcher が編集ツールだけのため) |
 
 `block-git-add-all.sh` / `block-commit-md-heading.sh` / `block-protected-branch-edit.sh` が発火する環境でも残る穴は
@@ -171,7 +174,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh` | このセッションで作ったコミットを `git show --stat <コミット>` で見て、意図しないファイル(`.env`・生成物など)が入っていないか確かめる |
 | `block-commit-md-heading.sh` | `git log origin/main..HEAD --format=%B \| grep -n '^#'` が何も出さないこと |
 | `block-protected-branch-edit.sh` | `git branch --show-current` が保護ブランチでなく、`git log origin/main..main` が何も出さないこと |
-| `block-code-style-violation.sh` | `git diff origin/main...HEAD` で足した TS / JS の行に、`if` の条件の `&&` / `\|\|`・三項演算子の入れ子・`else if` と `if` 1 文だけを包んだ `else { if … }`・2 つ目のトップレベルの関数が無いか見る(判定表の入力の形でフックへ流してもよい) |
+| `block-code-style-violation.sh` | `git diff origin/main...HEAD` で足した TS / JS の行に、`if` の条件の `&&` / `\|\|`・三項演算子の入れ子・`else if` と `if` 1 文だけを包んだ `else { if … }`・2 つ目のトップレベルの関数が無いか見る。足した `.py` の行に `elif` と `else:` の直下の `if` だけの形が無いか見る(判定表の入力の形でフックへ流してもよい) |
 
 `session-url-notice.sh` の不発は対応不要(上の表のとおり、失っても情報が 1 つ足りないだけで
 ガードは破れない)。
@@ -271,7 +274,7 @@ bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
 bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh
 bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
 
-# TS / JS のコード規約の判定表(node と typescript が要る。無ければ飛ばしたと出す)
+# TS / JS と Python のコード規約の判定表(python3 が要る。node と typescript が無ければ TS / JS の表だけ飛ばしたと出す)
 bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
 # 個々のフックへ JSON を直接流す
