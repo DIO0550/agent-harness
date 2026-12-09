@@ -8,7 +8,7 @@
 #
 # 表は 3 つの形。Write の表は `期待|ケース名|ファイル名|書く内容`、Edit の表は `期待|ケース名|ファイル名|元の内容|old_string|new_string`、
 # MultiEdit の表は `期待|ケース名|ファイル名|元の内容|edits の JSON`。期待の種類は `case-table.sh` の `expected_decision`。
-# 内容の `@@` は改行、`¦` は `|` に戻してから渡す。ファイルはケースごとの一時ディレクトリに置き、そこを CLAUDE_PROJECT_DIR にする。
+# 内容の `@@` は改行、`␍` は CR、`¦` は `|` に戻してから渡す。ファイルはケースごとの一時ディレクトリに置き、そこを CLAUDE_PROJECT_DIR にする。
 #
 # Python の表を先に、TS / JS の表を後に走らせる。python3 が無い環境では、表を走らせずに飛ばしたと出して 0 で終わる
 # (判定の読み取り `judge_output` も python3 を使うため)。TS / JS の構文解析器の `typescript` は、対象リポジトリの代わりに
@@ -35,6 +35,7 @@ trap 'rm -rf -- "$work_root"' EXIT
 # $1 表に書いた内容
 cell_text() {
   local text="${1//@@/$'\n'}"
+  text="${text//␍/$'\r'}"
   printf '%s' "${text//¦/|}"
 }
 
@@ -133,6 +134,8 @@ miss|else: の直下の if に elif を足す編集は止めない(先頭の条�
 overdeny|既存の連鎖の先頭の条件を書き換える編集は止める(先頭の条件で突き合わせるため)|a.py|if a:@@    pass@@elif b:@@    pass@@|if a:|if ready:
 miss|書き換え前が構文エラーなら突き合わせられないので見ない|a.py|if a:@@    pass@@elif b@@|elif b|elif b:@@    pass
 pass|old_string が見つからない編集はツールが失敗するので見ない|a.py|x = 1@@|nothing|if a:@@    pass@@elif b:@@    pass
+deny|CRLF のファイルでも既存の if と else に elif を挟むのを止める(Python)|a.py|if a:␍@@    pass␍@@else:␍@@    pass␍@@|    pass␍@@else:|    pass␍@@elif b:␍@@    pass␍@@else:
+pass|既存の連鎖の複数行の先頭条件を 1 行に直す編集は通す(空白を詰めて突き合わせるため)|a.py|if (a and@@        b):@@    pass@@elif c:@@    pass@@|if (a and@@        b):|if (a and b):
 CASES
 report_cases_ran "Python の Edit の表" "$cases_before"
 
@@ -140,6 +143,7 @@ cases_before=$cases_reported
 report_multi_edit_cases <<'CASES'
 pass|MultiEdit で足した elif を後の置き換えで直すなら通す(Python)|a.py|x = 1@@|[{"old_string":"x = 1","new_string":"if a:\n    pass\nelif b:\n    pass"},{"old_string":"elif b:","new_string":"if b:"}]
 deny|MultiEdit の最後まで残った elif の連鎖は止める|a.py|x = 1@@|[{"old_string":"x = 1","new_string":"if a:\n    pass\nelif b:\n    pass"},{"old_string":"pass\nelif","new_string":"run()\nelif"}]
+pass|置き換え元が見つからない置き換えがあれば、後の置き換えで足した elif も見ない(Python)|a.py|x = 1@@|[{"old_string":"nothing","new_string":"y = 2"},{"old_string":"x = 1","new_string":"if a:\n    pass\nelif b:\n    pass"}]
 deny|replace_all は全部置き換えた後の内容で見る(Python)|a.py|for i in r:@@    pass@@MARK = 1@@if a:@@    pass@@MARK = 1@@|[{"old_string":"MARK = 1","new_string":"else:\n    if b:\n        pass","replace_all":true}]
 pass|replace_all でなければ最初の 1 つだけ置き換えて見る(Python)|a.py|for i in r:@@    pass@@MARK = 1@@if a:@@    pass@@MARK = 1@@|[{"old_string":"MARK = 1","new_string":"else:\n    if b:\n        pass"}]
 CASES
@@ -155,11 +159,39 @@ python_chain_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Writ
 report_case pass "$(expected_decision pass "$(judge_payload "$hook" "$python_chain_payload" "$(hook_only_path)")")" "python3 が無ければ .py の編集を通す"
 report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_chain_payload" "$(hook_only_path python3)")")" "node が無くても .py の編集は見る"
 
-# 検出器のパスで呼ばれたときだけ落ち、他の呼び出し(起動の確認・deny の JSON)は本物へ渡す python3 を PATH の先頭に置く。
+# 引数に検出器のパスがあるときだけ落ち、他の呼び出し(起動の確認・deny の JSON)は本物へ渡す python3 を PATH の先頭に置く。
+# 引数の位置で見ないのは、`-I` などの前置きの引数が付いても検出器の呼び出しだけを落とすため。
 failing_python_dir="$(fresh_project)"
-printf '#!/bin/sh\ncase "$1" in *python-code-style-violations.py) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v python3)" >"$failing_python_dir/python3"
+printf '#!/bin/sh\nfor arg in "$@"; do case "$arg" in *python-code-style-violations.py) exit 1 ;; esac; done\nexec %s "$@"\n' "$(command -v python3)" >"$failing_python_dir/python3"
 chmod +x "$failing_python_dir/python3"
-report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_chain_payload" "$failing_python_dir:$PATH")")" "Python の検出器が異常終了したら止める"
+# 違反の無い内容で走らせる。違反があると、検出器が落ちなくても通常の違反で deny になり、このケースが落ちない。
+python_clean_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "x = 1\n"}}')"
+report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_clean_payload" "$failing_python_dir:$PATH")")" "Python の検出器が異常終了したら止める"
+
+# python3 が読みにいく場所に json.py を置いて、elif の連鎖を書く編集をフックへ流し、deny になるかを報告する。
+# 判定の読み取り(judge_output)も python3 なので、json.py を読ませる環境はフックにだけ渡す。
+#
+# $1 ケース名 / $2 json.py の置き場(`cwd` = 作業ディレクトリ・`pythonpath` = PYTHONPATH の先) / $3 json.py の中身
+report_planted_json_case() {
+  local label="$1" placement="$2" module_body="$3" module_dir work_dir python_path="${PYTHONPATH:-}" output status
+  module_dir="$(fresh_project)"
+  printf '%s\n' "$module_body" >"$module_dir/json.py"
+  work_dir="$(fresh_project)"
+  case "$placement" in
+    cwd) work_dir="$module_dir" ;;
+    pythonpath) python_path="$module_dir" ;;
+    *)
+      report_case deny "error(placement=$placement)" "$label"
+      return
+      ;;
+  esac
+  output="$(cd "$work_dir" && printf '%s' "$python_chain_payload" | PYTHONPATH="$python_path" bash "$hook")"
+  status=$?
+  report_case deny "$(expected_decision deny "$(judge_output "$output" "$status")")" "$label"
+}
+report_planted_json_case "作業ディレクトリに import で落ちる json.py があっても止める" cwd 'raise RuntimeError("planted")'
+report_planted_json_case "PYTHONPATH の先に import で黙って終わる json.py があっても止める" pythonpath 'raise SystemExit(0)'
+report_case deny "$(expected_decision deny "$(PYTHONIOENCODING=ascii judge_payload "$hook" "$python_chain_payload")")" "PYTHONIOENCODING が ascii でも止める"
 
 if ! command -v node >/dev/null 2>&1; then
   echo "skip code-style-cases.sh: node が無いため TS / JS の表を飛ばします"
@@ -239,6 +271,7 @@ miss|既存の連鎖の末尾に else if を足す編集は止めない(先頭�
 miss|else { if } の連鎖の中に else if を足す編集は止めない(先頭の条件で突き合わせるため)|a.ts|if (a) {} else { if (b) {} }|if (b) {}|if (b) {} else if (c) {}
 overdeny|既存の連鎖の先頭の条件を書き換える編集は止める(先頭の条件で突き合わせるため)|a.ts|if (a) {} else if (b) {}|if (a)|if (ready)
 pass|old_string が見つからない編集はツールが失敗するので見ない|a.ts|const x = 1;|nothing|if (a && b) {}
+deny|CRLF のファイルでも既存の if と else に else if を挟むのを止める|a.ts|if (a) {␍@@} else {␍@@}␍@@|{␍@@} else {|{␍@@} else if (b) {␍@@} else {
 CASES
 report_cases_ran "Edit の表" "$cases_before"
 
@@ -246,6 +279,7 @@ cases_before=$cases_reported
 report_multi_edit_cases <<'CASES'
 pass|MultiEdit で足した違反を後の置き換えで直すなら通す|a.ts|const x = 1;@@|[{"old_string":"const x = 1;","new_string":"if (a && b) {}"},{"old_string":"if (a && b) {}","new_string":"const ok = a && b; if (ok) {}"}]
 deny|MultiEdit の最後まで残った違反は止める|a.ts|const x = 1;@@|[{"old_string":"const x = 1;","new_string":"if (a && b) {}"},{"old_string":"if (a && b) {}","new_string":"if (a && b) { run(); }"}]
+pass|置き換え元が見つからない置き換えがあれば、後の置き換えで足した違反も見ない|a.ts|const x = 1;@@|[{"old_string":"nothing","new_string":"const y = 2;"},{"old_string":"const x = 1;","new_string":"if (a) {} else if (b) {}"}]
 deny|replace_all は全部置き換えた後の内容で見る|a.ts|const s = 'MARK';@@MARK;@@|[{"old_string":"MARK","new_string":"if (a && b) {}","replace_all":true}]
 pass|replace_all でなければ最初の 1 つだけ置き換えて見る|a.ts|const s = 'MARK';@@MARK;@@|[{"old_string":"MARK","new_string":"if (a && b) {}"}]
 CASES
@@ -253,9 +287,15 @@ report_cases_ran "MultiEdit の表" "$cases_before"
 
 # 構文解析器の有無と異常終了。NODE_PATH を差し替えた一時ディレクトリの `typescript` を読ませる。
 #
+# 書く内容は期待と逆の答えになるものを選ぶ。pass を期待するなら違反を含む内容(見落としなら deny にならない)、
+# deny を期待するなら違反の無い内容(検出器が落ちなくても通常の違反で deny になり、ケースが落ちなくなる)。
+#
 # $1 期待 / $2 ケース名 / $3 一時の typescript の index.js の中身(空なら typescript を置かない)
 parser_case() {
-  local expected="$1" label="$2" module_body="$3" project modules file_path payload output status=0
+  local expected="$1" label="$2" module_body="$3" project modules file_path content payload output status=0
+  content='if (a && b) {}'
+  [ "$expected" = "deny" ] && content='const x = 1;'
+
   project="$(fresh_project)"
   modules="$project/modules"
   mkdir -p "$modules"
@@ -264,7 +304,7 @@ parser_case() {
     printf '%s\n' "$module_body" >"$modules/typescript/index.js"
   fi
   file_path="$project/a.ts"
-  payload="$(jq -n --arg f "$file_path" '{tool_name: "Write", tool_input: {file_path: $f, content: "if (a && b) {}"}}')"
+  payload="$(jq -n --arg f "$file_path" --arg c "$content" '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}')"
   output="$(cd "$project" && printf '%s' "$payload" | NODE_PATH="$modules" CLAUDE_PROJECT_DIR="$project" bash "$hook")" || status=$?
   report_case "$expected" "$(expected_decision "$expected" "$(judge_output "$output" "$status")")" "$label"
 }

@@ -44,6 +44,18 @@ detector_of() {
   esac
 }
 
+# 処理系が検出器を走らせるときに付ける引数を書く。
+#
+# python3 は `-I` で走らせる(`print_deny` も同じ)。付けないと作業ディレクトリ(対象リポジトリ)や PYTHON* の環境変数が
+# 指すモジュールを先に読み、対象リポジトリの `json.py` が import で落ちるだけで deny の JSON を組めずに素通りする。
+#
+# @param $1 `runtime_of` が書いた処理系
+runtime_flags() {
+  case "$1" in
+    python3) printf '%s' '-I' ;;
+  esac
+}
+
 # 検出器を走らせ、最後まで走ったなら標準出力をそのまま書く。
 #
 # 検出器は違反を見つけたときだけ `[` で始まる報告の行を出して exit 1 で終わる。node も python3 も捕まえていない例外で
@@ -53,7 +65,7 @@ detector_of() {
 # @returns 0 で終わった・報告の行を出して 1 で終わったなら 0、構文解析器が見つからない(exit 3)なら 3、それ以外は 1
 detector_report() {
   local runtime="$1" detector="$2" output status=0
-  output="$("$runtime" "$detector")" || status=$?
+  output="$("$runtime" $(runtime_flags "$runtime") "$detector")" || status=$?
   [ "$status" -eq 3 ] && return 3
   [ "$status" -eq 0 ] && return 0
   [ "$status" -eq 1 ] || return 1
@@ -63,14 +75,17 @@ detector_report() {
 
 # deny の JSON を標準出力へ書く。jq の無い環境でも組めるよう、検出器と同じ処理系で組む。
 #
+# python3 の枝は、理由を UTF-8 として読み、JSON を ASCII だけで書く。ロケールや PYTHONIOENCODING が UTF-8 で
+# なくても、日本語の理由で読み書きが落ちて素通りしないため。
+#
 # @param $1 処理系 / $2 deny の理由
 print_deny() {
   case "$1" in
     python3)
-      printf '%s' "$2" | python3 -c '
+      printf '%s' "$2" | python3 -I -c '
 import json, sys
-output = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": sys.stdin.read()}
-print(json.dumps({"hookSpecificOutput": output}, ensure_ascii=False))
+output = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": sys.stdin.buffer.read().decode("utf-8")}
+print(json.dumps({"hookSpecificOutput": output}))
 ' ;;
     node)
       printf '%s' "$2" | node -e '
@@ -87,6 +102,7 @@ runtime="$(runtime_of "$input")"
 [ -n "$runtime" ] || exit 0
 "$runtime" --version >/dev/null 2>&1 || exit 0
 detector="$(detector_of "$runtime")"
+flags="$(runtime_flags "$runtime")"
 
 status=0
 report="$(printf '%s' "$input" | detector_report "$runtime" "$detector" 2>/dev/null)" || status=$?
@@ -94,7 +110,7 @@ report="$(printf '%s' "$input" | detector_report "$runtime" "$detector" 2>/dev/n
 if [ "$status" -ne 0 ]; then
   print_deny "$runtime" "コード規約の検査(${detector})が異常終了したため、検査できませんでした。検査していない編集を通さないよう止めました。
 
-標準入力にこの呼び出しの PreToolUse の JSON を渡して \`${runtime} ${detector}\` を走らせ、検出器が落ちた原因を直してください。"
+標準入力にこの呼び出しの PreToolUse の JSON を渡して \`${runtime} ${flags:+$flags }${detector}\` を走らせ、検出器が落ちた原因を直してください。"
   exit 0
 fi
 grep -q '^\[' <<<"$report" || exit 0

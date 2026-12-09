@@ -4,12 +4,13 @@
 `[else-if-chain]`(`elif` の連鎖と、`else:` の直下に `if` だけを置いた形。連鎖 1 本を先頭の `if` で 1 件と数える。
 規範は rules/naming.md「条件を組んだ式に名前を付ける」)を 1 件 1 行で標準出力へ書く。
 
-終了コード: 0 = 増えた違反が無い・対象外のファイル・書き換え前か後を構文解析できない / 1 = 違反を報告した。
+終了コード: 0 = 増えた違反が無い・対象外の拡張子・置き換え元が見つからない・書き換え前か後を構文解析できない / 1 = 違反を報告した。
 それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
 
 書き換え前から在った違反は数えない。違反は規則と(空白を詰めた)先頭の `if` の条件の綴りで突き合わせる。
 書き換え後の内容を組む規則(`content_after_edit` / `apply_edit`)は code-style-violations.cjs の
-`contentAfterEdit` / `applyEdit` の写しで、片方を直したら両方を直す。
+`contentAfterEdit` / `applyEdit` の写しで、片方を直したら両方を直す。書き換え前の内容は、cjs と同じく CRLF を LF に変えずに読む。
+入力の JSON と報告は、ロケールや PYTHONIOENCODING によらず UTF-8 で読み書きする。
 """
 import ast
 import collections
@@ -23,7 +24,7 @@ def python_code_style_violations(hook_input):
     """1 ファイルの書き換えで増えた違反を、報告の本文と終了コードにして返す。
 
     @param hook_input PreToolUse の入力
-    @returns (報告の本文, 終了コード)。違反が無い・構文解析できなければ ("", 0)
+    @returns (報告の本文, 終了コード)。違反が無い・対象外の拡張子・置き換え元が見つからない・構文解析できなければ ("", 0)
     """
     no_violation = ("", 0)
     tool_input = hook_input.get("tool_input") or {}
@@ -32,9 +33,9 @@ def python_code_style_violations(hook_input):
         return no_violation
 
     def read_current():
-        """@returns 書き換え前の内容。ファイルがまだ無ければ None"""
+        """@returns 書き換え前の内容(CRLF も変えずに読む)。ファイルがまだ無ければ None"""
         try:
-            with open(file_path, encoding="utf-8", errors="replace") as source:
+            with open(file_path, encoding="utf-8", errors="replace", newline="") as source:
                 return source.read()
         except OSError:
             return None
@@ -125,6 +126,6 @@ def python_code_style_violations(hook_input):
 
 
 if __name__ == "__main__":
-    report, code = python_code_style_violations(json.load(sys.stdin))
-    sys.stdout.write(report)
+    report, code = python_code_style_violations(json.load(sys.stdin.buffer))
+    sys.stdout.buffer.write(report.encode("utf-8"))
     sys.exit(code)
