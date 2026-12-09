@@ -104,6 +104,7 @@ for path in \
   .github/ISSUE_TEMPLATE/epic.yml \
   .github/ISSUE_TEMPLATE/feature.yml \
   .github/ISSUE_TEMPLATE/investigation.yml \
+  .github/ISSUE_TEMPLATE/perf.yml \
   .github/ISSUE_TEMPLATE/refactor.yml; do
   report_case same "$(sameness_of "$repo_root/$path" "$templates/$path")" "scaffold/templates/$path は agent-harness の $path と同一"
 done
@@ -248,8 +249,8 @@ PY
   read -r named_missing named_count
   read -r rules_named_missing rules_named_count
 } <<<"$(python3 -c "$named_headings" "$plugin_root" "$library/case-law" "$repo_root/harness/case-law" "$library/rules" 2>&1)"
-[ "${named_count:-}" = 25 ] || named_missing="照合した見出しが ${named_count:-0} 件"
-report_case 0 "$named_missing" "プラグインが名指す判例の見出し（25 件）が library/common/case-law/ と agent-harness の判例の両方にある"
+[ "${named_count:-}" = 27 ] || named_missing="照合した見出しが ${named_count:-0} 件"
+report_case 0 "$named_missing" "プラグインが名指す判例の見出し（27 件）が library/common/case-law/ と agent-harness の判例の両方にある"
 [ "${rules_named_count:-}" = 4 ] || rules_named_missing="照合した見出しが ${rules_named_count:-0} 件"
 report_case 0 "$rules_named_missing" "library/common/rules が名指す判例の見出し（4 件）が library/common/case-law/ と agent-harness の判例の両方にある"
 

@@ -60,7 +60,7 @@ cat .git/harness-init/detect.json
 1. **何を作るリポジトリか、1 行**(`summary`。必須)
 2. `ambiguous` の各項目(下の表の答えのキーで受ける)
 3. `check_commands` がこれでよいか(push 前に走らせる検査。library に CI の準備手順があるツールのものは CI でも走る。足す・外すなら答えで置き換える)
-4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:refactor` / `flow:investigation`)を
+4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)を
    作るか(作るのは Step 8 で人が行う)
 
 | `ambiguous` の kind | 何が曖昧か | 答えのキー |
@@ -155,7 +155,7 @@ echo hook-canary
    - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
      ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する。`stack-checks.yml` を書き出したときは、
      ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する
-   - Step 3 で作ると答えたなら `flow:*` の 4 つのラベルを作る。宛先は Step 2 の `detect.json` の `github`
+   - Step 3 で作ると答えたなら `flow:*` の 5 つのラベル(Step 3 の 4 に並べたもの)を作る。宛先は Step 2 の `detect.json` の `github`
      (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。
      `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く
    - 新しいセッションを開き、`.claude/settings.json` でプラグインが有効になったかを `echo hook-canary` で確かめる

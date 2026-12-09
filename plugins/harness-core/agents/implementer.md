@@ -15,7 +15,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 - **ゴール**
 - **計画と却下案** — `plan-reviewer` を通した計画。却下済みの案を、新しい根拠なしに採らない
 - **Issue 番号**
-- **種類** — Issue の `flow:*` ラベル。`flow:feature` / `flow:bugfix` / `flow:refactor` では**工程**も(値は
+- **種類** — Issue の `flow:*` ラベル。2 つの工程に分ける種類では**工程**も(対象と値は
   `${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/SKILL.md` フェーズ 5 の渡すもの)
 - (直しのときだけ)**直す指摘** — 呼び出し側が採用したものだけ。採らなかった指摘には手を出さない
 

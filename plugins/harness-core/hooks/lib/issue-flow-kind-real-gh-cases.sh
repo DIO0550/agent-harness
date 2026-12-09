@@ -69,7 +69,7 @@ VARIANTS = {
     "api": (" --input @W/in-plain.json", " -f body=本文だけ"),
 }
 # ダミーのサーバーが持つラベル。gh issue create は名前を id に引けないと作成を送らない。
-LABEL_NAMES = {"bug", "type:plan", "flow:", "flow:feature", "flow:bugfix", "flow:refactor", "flow:investigation"}
+LABEL_NAMES = {"bug", "type:plan", "flow:", "flow:feature", "flow:bugfix", "flow:perf", "flow:refactor", "flow:investigation"}
 requests = []
 
 
@@ -240,7 +240,7 @@ for line in sys.stdin:
         print(f"NG|{name}|検出器は通したが、実物は{reason}作成を送った" if reason else f"ok|{name}|-")
 
 
-def wire_canary_failure(route, command):
+def wire_canary_failure(route, label, command):
     # 通常のリプレイは、作成しない操作も含む。既知の作成だけは、正しい本文が実際に届かなければ失敗にする。
     try:
         result = run_command(command, subprocess.PIPE)
@@ -252,20 +252,20 @@ def wire_canary_failure(route, command):
     received_routes = [request[0] for request in requests]
     if received_routes != [route]:
         return f"{route} の作成 1 件を期待したが、受信した経路は {received_routes}"
-    expected_creation = (["flow:feature"], expand("@S"))
+    expected_creation = ([label], expand("@S"))
     if list(own_creations()) != [expected_creation]:
         return "ラベルと本文が揃った自リポジトリへの作成を受信していない"
     return unmet(*expected_creation)
 
 
 wire_canaries = (
-    ("graphql", "gh issue create -t x -l flow:feature -b '@S'"),
-    ("rest", "gh api -X POST repos/acme/widgets/issues -f title=x -f 'labels[]=flow:feature' -f 'body=@S'"),
+    ("graphql", "flow:perf", "gh issue create -t x -l {label} -b '@S'"),
+    ("rest", "flow:feature", "gh api -X POST repos/acme/widgets/issues -f title=x -f 'labels[]={label}' -f 'body=@S'"),
 )
-for route, text in wire_canaries:
-    name = f"wire-canary {route} の実物 gh が完全な作成を 1 件送る"
+for route, label, text in wire_canaries:
+    name = f"wire-canary {route} の実物 gh が {label} を付けた完全な作成を 1 件送る"
     try:
-        reason = wire_canary_failure(route, expand(text))
+        reason = wire_canary_failure(route, label, expand(text.format(label=label)))
     except Exception:
         traceback.print_exc()
         reason = "送信確認が例外で落ちた"

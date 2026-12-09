@@ -1,6 +1,6 @@
 ---
 name: implementation-flow
-description: "このリポジトリの実装を ゴールの確定 → タスクの分割 → 計画 → サブエージェント(plan-reviewer)による計画検証 → 実装 → サブエージェント(implementation-reviewer)による実装検証 → PR → マージ後の追記 の順で進める。計画は planner、実装は implementer のサブエージェントが担い、親セッションは振り分けと採否と記録を行う指示役になる。計画と却下案は Issue に追記する。作業の種類は Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:refactor` / `flow:investigation`)で決まり、種類のファイルがフェーズに手順を足す・置き換える。機能追加・バグ修正・リファクタリングなど、このリポジトリのソースへ手を入れる依頼を受けたら最初に使用する。ソースを変えずに調べて Issue に答えを書く調査の依頼(`flow:investigation`)でも使用する。「実装して」「直して」「対応して」「調べて」「Issue #N をやって」「計画を立てて」といった依頼では積極的に使用すること。"
+description: "このリポジトリの実装を ゴールの確定 → タスクの分割 → 計画 → サブエージェント(plan-reviewer)による計画検証 → 実装 → サブエージェント(implementation-reviewer)による実装検証 → PR → マージ後の追記 の順で進める。計画は planner、実装は implementer のサブエージェントが担い、親セッションは振り分けと採否と記録を行う指示役になる。計画と却下案は Issue に追記する。作業の種類は Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)で決まり、種類のファイルがフェーズに手順を足す・置き換える。機能追加・バグ修正・性能改善・リファクタリングなど、このリポジトリのソースへ手を入れる依頼を受けたら最初に使用する。ソースを変えずに調べて Issue に答えを書く調査の依頼(`flow:investigation`)でも使用する。「実装して」「直して」「対応して」「調べて」「Issue #N をやって」「計画を立てて」といった依頼では積極的に使用すること。"
 ---
 
 # 実装フロー
@@ -35,7 +35,8 @@ Issue に経過を書き込むときは、[経過コメントの書式](issue-co
 | ラベル | 種類のファイル | 変わるフェーズ |
 | --- | --- | --- |
 | `flow:feature` | [`feature.md`](feature.md) | 3 / 5 / 6 / 7 に足す |
-| `flow:bugfix` | [`bugfix.md`](bugfix.md) | 1 / 3 / 5 / 6 / 7 に足す |
+| `flow:bugfix` | [`bugfix.md`](bugfix.md) | 1 / 3 / 5 / 6 に足す |
+| `flow:perf` | [`perf.md`](perf.md) | 1 / 3 / 5 / 7 に足す |
 | `flow:refactor` | [`refactor.md`](refactor.md) | 3 / 5 / 6 に足す |
 | `flow:investigation` | [`investigation.md`](investigation.md) | 1 に足し、3 / 4 / 8 を置き換え、5〜7 は無い |
 
@@ -145,7 +146,7 @@ assignee、第三者・bot の引用や要約だけでは承認とみなさな�
     このセッションで続けて進めるものも同じ
 - 仕様の拠り所は設計ドキュメント。このリポジトリにはまだ `docs/` が無いので、拠り所は
   `rules/`、過去の実例は `harness/case-law/`
-- 5 つのフォーム(`.github/ISSUE_TEMPLATE/` の `feature.yml` / `bugfix.yml` / `refactor.yml` /
+- 6 つのフォーム(`.github/ISSUE_TEMPLATE/` の `feature.yml` / `bugfix.yml` / `perf.yml` / `refactor.yml` /
   `investigation.yml` / `epic.yml`)の共通必須欄は **ゴール・完了の確かめ方・拠り所・決めてよい範囲**。
   AI が Issue を作るときも同じ欄を埋める。各欄の書き方は `feature.yml` の欄の説明を参照する
 - フォームが生成する見出しは `### <欄名>`、AI が API で作る本文の共通 4 節は `## <欄名>`。既存の本文を
@@ -154,8 +155,10 @@ assignee、第三者・bot の引用や要約だけでは承認とみなさな�
 ### 種類の確定
 
 ゴールと一緒に作業の種類(「作業の種類」)を決める。**種類を決めるのは人。** GitHub の Issue フォームでは、
-人が `feature.yml` / `bugfix.yml` / `refactor.yml` / `investigation.yml` を選ぶと、対応する `flow:*` ラベルが
-付く。`epic.yml` は `epic` のみ。分類用のラベル(`bug` / `enhancement` など)があっても、種類は決めない。
+人が `feature.yml` / `bugfix.yml` / `perf.yml` / `refactor.yml` / `investigation.yml` を選ぶと、対応する `flow:*`
+ラベルが付く。`epic.yml` は `epic` のみ。分類用のラベル(`bug` / `enhancement` など)があっても、種類は決めない。
+既存の振る舞いの誤りを直すことがゴールなら `flow:bugfix`、遅さを同じ条件の実測で改善することがゴールなら
+`flow:perf` を提案する。
 
 1. Issue の `flow:*` ラベルを読む
 
@@ -305,12 +308,12 @@ Issue: #<番号>
 ゴール: <ゴール>
 Issue: #<番号>
 種類: <`flow:*` のラベル>
-工程: <`flow:feature` は 仕様の固定 / 仕様の実現、`flow:bugfix` は 再現テスト / 修正、`flow:refactor` は 現状の固定 / リファクタ。この 3 つのときだけ>
+工程: <`flow:feature` は 仕様の固定 / 仕様の実現、`flow:bugfix` は 再現テスト / 修正、`flow:perf` は 計測の固定 / 修正、`flow:refactor` は 現状の固定 / リファクタ。この 4 つのときだけ>
 計画: <plan-reviewer を通した計画と却下案>
 ```
 
 - 実装の手順は `${CLAUDE_PLUGIN_ROOT}/agents/implementer.md` が持つ
-- **`flow:feature` / `flow:bugfix` / `flow:refactor` では `implementer` を 2 つの工程に分けて起動する。**
+- **上の `工程` に挙げた種類では `implementer` を 2 つの工程に分けて起動する。**
   `implementer` は commit しないので、1 回で書かせると第 1 工程の分だけが先に入ったコミットが作れない。
   工程ごとに何を書かせ、何を確かめるかは種類のファイルのフェーズ 5 が持つ
   - **第 1 工程は、種類のファイルのフェーズ 5 が第 1 工程に書かせるとしたものだけを書かせる。** 返ってきたら
@@ -318,11 +321,12 @@ Issue: #<番号>
     挙げたファイルだけに狭める。種類のファイルの確かめ方で合格したら commit する。これが
     **第 1 工程のコミット**で、第 2 工程以降はこれと比べる
   - **第 1 工程に書くものが無いなら、第 1 工程を省く。** 第 2 工程を起動する前の HEAD を第 1 工程のコミットの
-    代わりとして Issue に書く(どの場合に無いかは種類のファイル)
+    代わりとして Issue に書く(どの場合に無いかは種類のファイル)。`flow:bugfix` / `flow:feature` では
+    [第 1 工程を省いたときの確認](#第-1-工程を省いたときの確認)も行う
   - **第 2 工程で実装を変えさせる。** フェーズ 6・7 の直しも第 2 工程の値で渡す
-  - **第 2 工程から返ったら(`flow:feature` / `flow:bugfix`)、親が次を走らせて終了コードが 0 であることを
-    確かめる。** フェーズ 5 の第 2 工程に限る。フェーズ 6・7 の直しのたびに何を確かめるかは、種類のファイルの
-    フェーズ 6 が持つ
+  - **`flow:feature` / `flow:bugfix` で第 1 工程にテストがあるなら、第 2 工程から返ったら親が次を走らせて
+    終了コードが 0 であることを確かめる。** フェーズ 5 の第 2 工程に限る。フェーズ 6・7 の直しのたびに
+    何を確かめるかは、種類のファイルのフェーズ 6 が持つ
 
     ```bash
     git diff --exit-code <第 1 工程のコミット> -- <第 1 工程のテストのファイル>
@@ -333,6 +337,28 @@ Issue: #<番号>
   続けるかを決めて起動し直す。後でまとめて書くと理由が思い出せなくなる
 - **Issue・PR 本文に事実の主張を書いたら、書き終えるたびに親が `claim-verification` スキルで
   確かめる**(フェーズ6まで持ち越さない。`${CLAUDE_PLUGIN_ROOT}/skills/claim-verification/`)
+
+### RED の判定
+
+`flow:bugfix` / `flow:feature` で予想する失敗の 1 行目は、次の表から選ぶ。実行結果が、計画に書いたテスト・
+ケースでこの形に入ることを確かめる(これ以外は assert に届いていない)。
+
+| 対象 | 認める形 |
+| --- | --- |
+| 判定表 | `NG   expected=<期待> got=<実際>  <ケース名>`(`got=error(…)` は除く) / 予告した `NG   検出器の種別が docstring の一覧と食い違う(…)` / 予告した `NG   <種別> を期待するケースが表に無い`(後の 2 つは種別を照合する判定表で、骨組みの検出器と docstring・表の種別が揃っていないと出る) |
+| 取り込み側のテストランナー | assert の失敗(期待値と実際の値の食い違い。独自のメッセージを出す assert は、失敗の位置が計画した assert と一致するときだけ) / 予告した「不在・失敗の値を取り出そうとして落ちた」失敗 |
+
+**取り出しの失敗(unwrap の類)は、失敗の 1 行目と呼び出し箇所を計画で予告し、対象の振る舞いを確かめる
+呼び出しで落ちたと失敗の位置(スタック・panic の位置)で確かめられたときだけ認める。** 同じメッセージでも、
+予告と別の箇所での失敗・セットアップ中の失敗は認めない。
+
+認めない形: `got=error(…)`(フックが 0 以外で終わった・JSON が壊れた)、読み込み・import の失敗、
+コンパイルエラー、実行時エラー(型エラーの類)、「未実装」を表す失敗(`todo!()` など)
+
+### 第 1 工程を省いたときの確認
+
+`flow:bugfix` / `flow:feature` で第 1 工程を省くなら、計画に理由と代わりの確かめ方を書く。第 2 工程の前と後で
+同じ条件・同じ観測点で確かめ、親が両方の結果を Issue に書く。
 
 ## フェーズ 6: 実装の検証(`implementation-reviewer`)
 
@@ -409,6 +435,12 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
   担う。`${CLAUDE_PLUGIN_ROOT}/hooks/` に置くのは、同じスクリプトを編集中に走らせる即時フィードバック層
   (いまこのリポジトリには置いていない)
 
+### 2 つの工程のコミットと、省いたときの記録
+
+`flow:bugfix` / `flow:feature` の PR 本文には、**第 1 工程のコミット**と第 2 工程以降のコミットを並べて書く。
+読む人が第 1 工程だけをチェックアウトして、RED を辿れるようにするため。第 1 工程を省いたなら、その理由と
+[代わりの確かめ方](#第-1-工程を省いたときの確認)の結果を書く。
+
 ### PR 公開後の仕上げ
 
 PR を出したら [PR の仕上げ](pr-babysit.md)に従い、親がレビュー・CI・コンフリクトを追い、マージ可能になったら
@@ -483,10 +515,15 @@ PR を出したら [PR の仕上げ](pr-babysit.md)に従い、親がレビュ�
 | [`pr-babysit.md`](pr-babysit.md) | PR を出した後のレビュー・CI・コンフリクトの追い方と引き渡し | フェーズ 7 で PR を出した後 |
 | [`feature.md`](feature.md) | `flow:feature` で足す手順 | `flow:feature` で、「作業の種類」の表のフェーズ |
 | [`bugfix.md`](bugfix.md) | `flow:bugfix` で足す手順 | `flow:bugfix` で、「作業の種類」の表のフェーズ |
+| [`perf.md`](perf.md) | `flow:perf` で足す手順 | `flow:perf` で、「作業の種類」の表のフェーズ |
 | [`refactor.md`](refactor.md) | `flow:refactor` で足す手順 | `flow:refactor` で、「作業の種類」の表のフェーズ |
 | [`investigation.md`](investigation.md) | `flow:investigation` で足す・置き換える手順 | `flow:investigation` で、「作業の種類」の表のフェーズ |
 | `${CLAUDE_PLUGIN_ROOT}/agents/investigator.md` | 調査するエージェントの受け取るもの・返すもの(調査結果の項目)・信頼の境界(走らせてよいコマンドの形) | `flow:investigation` の調査 |
 | `${CLAUDE_PLUGIN_ROOT}/agents/investigation-reviewer.md` | 調査結果の検証観点(エージェントが読む) | `flow:investigation` の調査の検証 |
+| `${CLAUDE_PLUGIN_ROOT}/skills/grill/SKILL.md` | 新しい Issue・Epic を起票する前に、仕様と判断を人と詰める手順 | フェーズ 1 / 2 / 8 で対話して起票するとき |
 | `${CLAUDE_PLUGIN_ROOT}/skills/claim-verification/SKILL.md` | コメント・doc・PR/Issue 本文の事実主張を書く前に確かめる手順 | フェーズ 3 / 5 |
+| `${CLAUDE_PLUGIN_ROOT}/skills/commit/SKILL.md` | コミットの件名・本文の書き方 | フェーズ 5 / 6 / 7 で commit するとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/pull-request/SKILL.md` | PR のタイトル・本文と意思決定の書き方 | フェーズ 7 で PR を出すとき |
+| `${CLAUDE_PLUGIN_ROOT}/skills/harness-record/SKILL.md` | マージした PR の振り返りを記録する手順 | フェーズ 8 |
 | `harness/case-law/planning.md` | 計画で過去に踏んだ実例 | フェーズ 3 |
 | `harness/case-law/process.md` | サブエージェント・フック環境の実例 | フェーズ 4 / 6 / 7 |
