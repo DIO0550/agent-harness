@@ -46,8 +46,9 @@ detector_of() {
 
 # 処理系が検出器を走らせるときに付ける引数を書く。
 #
-# python3 は `-I` で走らせる(`print_deny` も同じ)。付けないと作業ディレクトリ(対象リポジトリ)や PYTHON* の環境変数が
-# 指すモジュールを先に読み、対象リポジトリの `json.py` が import で落ちるだけで deny の JSON を組めずに素通りする。
+# python3 は `-I` で走らせる(`print_deny` も同じ)。付けないと、検出器は PYTHON* の環境変数(PYTHONPATH 等)が指すモジュールを、
+# `-c` で走らせる `print_deny` はそれに加えて作業ディレクトリ(対象リポジトリ)のモジュールを先に読む。読んだ `json.py` が
+# import で黙って終わるだけで検出器は違反を見ずに、落ちるだけで `print_deny` は deny の JSON を組めずに素通りする。
 #
 # @param $1 `runtime_of` が書いた処理系
 runtime_flags() {
@@ -75,8 +76,8 @@ detector_report() {
 
 # deny の JSON を標準出力へ書く。jq の無い環境でも組めるよう、検出器と同じ処理系で組む。
 #
-# python3 の枝は、理由を UTF-8 として読み、JSON を ASCII だけで書く。ロケールや PYTHONIOENCODING が UTF-8 で
-# なくても、日本語の理由で読み書きが落ちて素通りしないため。
+# python3 の枝は、理由を UTF-8 として読み、JSON を ASCII だけで書く。ロケールで標準入出力が UTF-8 でなくても
+# (LC_ALL=C で UTF-8 モードが無い等)、日本語の理由で読み書きが落ちて素通りしないため。
 #
 # @param $1 処理系 / $2 deny の理由
 print_deny() {

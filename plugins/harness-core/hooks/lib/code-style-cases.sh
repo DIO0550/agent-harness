@@ -168,12 +168,23 @@ chmod +x "$failing_python_dir/python3"
 python_clean_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "x = 1\n"}}')"
 report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_clean_payload" "$failing_python_dir:$PATH")")" "Python の検出器が異常終了したら止める"
 
+# フックだけを、作業ディレクトリと環境変数を変えて走らせ、判定を書く。判定の読み取り(judge_output)も python3 なので、
+# 変えた環境はフックにだけ掛ける。
+#
+# $1 作業ディレクトリ / $2 フックへ渡す入力の JSON / $3 フックに足す環境変数(`名前=値` を 1 行 1 つ)
+hook_verdict_in() {
+  local work_dir="$1" payload="$2" assignments output status
+  mapfile -t assignments < <(printf '%s' "$3")
+  output="$(cd "$work_dir" && printf '%s' "$payload" | env "${assignments[@]}" bash "$hook")"
+  status=$?
+  judge_output "$output" "$status"
+}
+
 # python3 が読みにいく場所に json.py を置いて、elif の連鎖を書く編集をフックへ流し、deny になるかを報告する。
-# 判定の読み取り(judge_output)も python3 なので、json.py を読ませる環境はフックにだけ渡す。
 #
 # $1 ケース名 / $2 json.py の置き場(`cwd` = 作業ディレクトリ・`pythonpath` = PYTHONPATH の先) / $3 json.py の中身
 report_planted_json_case() {
-  local label="$1" placement="$2" module_body="$3" module_dir work_dir python_path="${PYTHONPATH:-}" output status
+  local label="$1" placement="$2" module_body="$3" module_dir work_dir python_path="${PYTHONPATH:-}"
   module_dir="$(fresh_project)"
   printf '%s\n' "$module_body" >"$module_dir/json.py"
   work_dir="$(fresh_project)"
@@ -185,13 +196,20 @@ report_planted_json_case() {
       return
       ;;
   esac
-  output="$(cd "$work_dir" && printf '%s' "$python_chain_payload" | PYTHONPATH="$python_path" bash "$hook")"
-  status=$?
-  report_case deny "$(expected_decision deny "$(judge_output "$output" "$status")")" "$label"
+  report_case deny "$(expected_decision deny "$(hook_verdict_in "$work_dir" "$python_chain_payload" "PYTHONPATH=$python_path")")" "$label"
 }
 report_planted_json_case "作業ディレクトリに import で落ちる json.py があっても止める" cwd 'raise RuntimeError("planted")'
 report_planted_json_case "PYTHONPATH の先に import で黙って終わる json.py があっても止める" pythonpath 'raise SystemExit(0)'
-report_case deny "$(expected_decision deny "$(PYTHONIOENCODING=ascii judge_payload "$hook" "$python_chain_payload")")" "PYTHONIOENCODING が ascii でも止める"
+
+# 標準入出力が ASCII の python3 で、非 ASCII を含む連鎖を流す。PYTHONIOENCODING は `-I` が無視するので、LC_ALL=C と
+# UTF-8 モードを切る `-X utf8=0`(C ロケールでは既定で入るため)を付けて本物を呼ぶ python3 を PATH の先頭に置く。
+ascii_python_dir="$(fresh_project)"
+printf '#!/bin/sh\nexec %s -X utf8=0 "$@"\n' "$(command -v python3)" >"$ascii_python_dir/python3"
+chmod +x "$ascii_python_dir/python3"
+non_ascii_chain_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a == \"あ\":\n    pass\nelif b:\n    pass\n"}}')"
+ascii_environment="PATH=$ascii_python_dir:$PATH
+LC_ALL=C"
+report_case deny "$(expected_decision deny "$(hook_verdict_in "$(fresh_project)" "$non_ascii_chain_payload" "$ascii_environment")")" "標準入出力が ASCII の python3 でも、非 ASCII を含む elif の連鎖を止める"
 
 if ! command -v node >/dev/null 2>&1; then
   echo "skip code-style-cases.sh: node が無いため TS / JS の表を飛ばします"
@@ -287,7 +305,7 @@ report_cases_ran "MultiEdit の表" "$cases_before"
 
 # 構文解析器の有無と異常終了。NODE_PATH を差し替えた一時ディレクトリの `typescript` を読ませる。
 #
-# 書く内容は期待と逆の答えになるものを選ぶ。pass を期待するなら違反を含む内容(見落としなら deny にならない)、
+# 書く内容は期待と逆の答えになるものを選ぶ。pass を期待するなら違反を含む内容(違反の無い内容だと、構文解析器が無いので通したのか違反が無いので通したのか区別できない)、
 # deny を期待するなら違反の無い内容(検出器が落ちなくても通常の違反で deny になり、ケースが落ちなくなる)。
 #
 # $1 期待 / $2 ケース名 / $3 一時の typescript の index.js の中身(空なら typescript を置かない)

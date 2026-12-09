@@ -10,7 +10,7 @@
 書き換え前から在った違反は数えない。違反は規則と(空白を詰めた)先頭の `if` の条件の綴りで突き合わせる。
 書き換え後の内容を組む規則(`content_after_edit` / `apply_edit`)は code-style-violations.cjs の
 `contentAfterEdit` / `applyEdit` の写しで、片方を直したら両方を直す。書き換え前の内容は、cjs と同じく CRLF を LF に変えずに読む。
-入力の JSON と報告は、ロケールや PYTHONIOENCODING によらず UTF-8 で読み書きする。
+入力の JSON と報告は、ロケールで標準入出力が UTF-8 でなくても(LC_ALL=C で UTF-8 モードが無い等)UTF-8 で読み書きする。
 """
 import ast
 import collections
