@@ -60,7 +60,7 @@ cat .git/harness-init/detect.json
 1. **何を作るリポジトリか、1 行**(`summary`。必須)
 2. `ambiguous` の各項目(下の表の答えのキーで受ける)
 3. `check_commands` がこれでよいか(push 前に走らせる検査。library に CI の準備手順があるツールのものは CI でも走る。足す・外すなら答えで置き換える)
-4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:refactor` / `flow:investigation`)を
+4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)を
    作るか(作るのは Step 8 で人が行う)
 
 | `ambiguous` の kind | 何が曖昧か | 答えのキー |

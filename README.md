@@ -91,7 +91,7 @@ echo hook-canary                          # フックが発火する環境かを
 1. 実装は `implementation-flow` の 8 フェーズで進む（`planner` の計画 → `plan-reviewer` →
    `implementer` の実装 → `implementation-reviewer` → PR）。親セッションは振り分けと採否と記録を
    行う指示役で、自分ではファイルを編集しない。作業の種類は Issue の `flow:*` ラベルで決まり
-   (`flow:feature` / `flow:bugfix` / `flow:refactor` / `flow:investigation`)、種類ごとの手順が
+   (`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)、種類ごとの手順が
    フェーズに足される
 2. マージのたびに `harness-record` が指摘・CI 失敗・手戻りを分類タグ付きで
    `harness/records/` に 1 ファイル残す
