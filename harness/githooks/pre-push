@@ -83,6 +83,9 @@ if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   echo "pre-push: 閉じる Issue の検査の判定表"
   bash .github/scripts/check-pr-closing-issue-cases.sh
 
+  echo "pre-push: プラグインの版の上げ忘れの判定表"
+  bash .github/scripts/check-plugin-version-bump-cases.sh
+
   echo "pre-push: harness-init の検出の判定表"
   bash plugins/harness-core/scaffold/lib/detect-cases.sh
 
@@ -93,6 +96,18 @@ if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   bash plugins/harness-core/scaffold/lib/drift-cases.sh
 else
   echo "pre-push: python3 / jq が無いため判定表は飛ばします"
+fi
+
+# jq だけを使うので、判定表と別に jq の有無で飛ばす。
+if command -v jq >/dev/null 2>&1; then
+  if git rev-parse --verify -q origin/main >/dev/null; then
+    echo "pre-push: プラグインの版の上げ忘れ"
+    bash .github/scripts/check-plugin-version-bump.sh origin/main
+  else
+    echo "pre-push: origin/main が無いため版の上げ忘れの検査は飛ばします"
+  fi
+else
+  echo "pre-push: jq が無いため版の上げ忘れの検査は飛ばします"
 fi
 
 # マニフェスト(マーケットプレイスとプラグイン)の検査。claude が無い環境では飛ばす。

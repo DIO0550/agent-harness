@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # 判定表の走行部。フックへ JSON を流し、期待どおりの判定になるかを 1 行ずつ報告する。
-# `hooks/lib/` の `*-cases.sh` が source する(どれが使うかは `hooks/README.md`「配線」)。
+# 走行部を使う表と、`report_case` / `report_cases_ran` だけを使い期待の語を自前で持つ表がある
+# (下の 4 つの期待はフックの表の話)。どれがどちらかは `hooks/README.md`「配線」。
 #
 # 使い方: source したうえで次のどれかを呼ぶ。
 #   run_case_table <フックのパス>              # 標準入力から `期待|コマンド` の表を読む
