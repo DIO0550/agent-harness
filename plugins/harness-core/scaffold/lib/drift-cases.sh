@@ -34,13 +34,19 @@ trap 'rm -rf "${work:?}"' EXIT
 # @param $1 原本
 # @param $2 写し
 sameness_of() {
-  if [ ! -f "$1" ] || [ ! -f "$2" ]; then
+  local either_missing=false
+  { [ ! -f "$1" ] || [ ! -f "$2" ]; } && either_missing=true
+  if [ "$either_missing" = true ]; then
     printf 'missing'
-  elif cmp -s "$1" "$2"; then
-    printf 'same'
-  else
-    printf 'differs'
+    return 0
   fi
+
+  if cmp -s "$1" "$2"; then
+    printf 'same'
+    return 0
+  fi
+
+  printf 'differs'
 }
 
 # 照合する共通の規約の名前を、重複を除いて 1 行に 1 つ書く。
@@ -82,7 +88,8 @@ for line in lines[1:] if lines[0] == "---" else []:
     continues_paths_list = listing and item.startswith("- ")
     if continues_paths_list:
         globs.append(item[2:].strip(" \t\"'"'"'"))
-    elif line[:1] not in ("", " ", "\t"):
+        continue
+    if line[:1] not in ("", " ", "\t"):
         listing = False
 print(",".join(globs) or "none")
 ' "$1" 2>&1

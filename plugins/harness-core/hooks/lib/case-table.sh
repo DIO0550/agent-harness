@@ -105,7 +105,8 @@ event = output.get("hookEventName")
 decision = output.get("permissionDecision")
 if event != "PreToolUse":
     print("error(event=%s)" % event)
-elif decision == "deny":
+    raise SystemExit(0)
+if decision == "deny":
     print("deny")
 else:
     print("error(decision=%s)" % decision)

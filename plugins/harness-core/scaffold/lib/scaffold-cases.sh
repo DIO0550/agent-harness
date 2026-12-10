@@ -266,11 +266,15 @@ problem_kinds_of() {
 link_state_of() {
   if [ -L "$repo/$1" ]; then
     printf 'symlink:%s' "$(readlink "$repo/$1")"
-  elif [ -f "$repo/$1" ]; then
-    printf 'file'
-  else
-    printf 'absent'
+    return 0
   fi
+
+  if [ -f "$repo/$1" ]; then
+    printf 'file'
+    return 0
+  fi
+
+  printf 'absent'
 }
 
 # .claude/settings.json の JSON から 1 つの値を取り出す（ファイルが無ければ `absent`）。

@@ -24,15 +24,24 @@ projector="$(cat <<'PY'
 import json
 import sys
 
-field = sys.argv[1]
-result = json.load(sys.stdin)
-if field == "ambiguous_kinds":
-    value = [item["kind"] for item in result["ambiguous"]]
-elif field == "stacks_if_unambiguous":
-    value = result["stacks"] if result["ambiguous"] == [] else {"ambiguous": result["ambiguous"]}
-else:
-    value = result[field]
-print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+
+def value_of(field, result):
+    """detect.py の出力から、判定表が比べる値を 1 つ返す。欄の名前ならその欄を、`ambiguous_kinds` と
+    `stacks_if_unambiguous` なら出力に無い、表のために組んだ値を返す。
+
+    @param field 出力の欄の名前、または表のために組む値の名前
+    @param result detect.py の出力
+    @returns 欄の値、または組んだ値
+    @throws KeyError field が出力の欄の名前でも、組む値の名前でもないとき
+    """
+    if field == "ambiguous_kinds":
+        return [item["kind"] for item in result["ambiguous"]]
+    if field == "stacks_if_unambiguous":
+        return result["stacks"] if result["ambiguous"] == [] else {"ambiguous": result["ambiguous"]}
+    return result[field]
+
+
+print(json.dumps(value_of(sys.argv[1], json.load(sys.stdin)), ensure_ascii=False, separators=(",", ":")))
 PY
 )"
 
