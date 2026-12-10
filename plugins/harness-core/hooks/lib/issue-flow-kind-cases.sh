@@ -417,6 +417,11 @@ deny|missing|bash|156 <<EOF の本文の $(gh issue create …) も止める|cat
 pass|-|bash|157 シングルクォートの中の $(gh issue create …) は止めない|echo '$(gh issue create -t x)'
 pass|-|bash|166 区切りが 'EOF' のヒアドキュメントの本文の $(gh issue create …) は止めない|gh pr create -t x --body-file - <<'EOF'⏎$(gh issue create -t y)⏎EOF
 deny|missing|bash|167 "$(cat <<EOF …)" の本文の $(gh issue create …) も止める|gh pr create -t x --body "$(cat <<EOF⏎$(gh issue create -t y)⏎EOF⏎)"
+deny|missing|bash|175 $(…) の中のシングルクォートの ) で範囲を閉じない|x=$(echo ')'; gh issue create -t x)
+deny|missing|bash|176 $(…) の中のダブルクォートの ) で範囲を閉じない|x=$(echo ")"; gh issue create -t x)
+deny|missing|bash|177 $(…) の中の \) で範囲を閉じない|echo "$(echo \); gh issue create -t x)"
+deny|missing|bash|178 $(…) の中のシングルクォートの \ は次の ' を読み飛ばさない|x=$(echo '\'; gh issue create -t x)
+deny|missing|bash|179 $(…) の中のダブルクォートの \" でダブルクォートを閉じない|x=$(echo "\")"; gh issue create -t x)
 deny|missing|bash|158 repos/:owner/:repo/issues は自リポジトリとして止める|gh api repos/:owner/:repo/issues -f title=x
 deny|missing|bash|159 作成先が展開の "repos/$R/issues" は自リポジトリとして止める|gh api "repos/$R/issues" -f title=x
 deny|unreadable|bash|160 閉じない ` の後ろの gh を含むなら止める|x=`gh issue create -t x
