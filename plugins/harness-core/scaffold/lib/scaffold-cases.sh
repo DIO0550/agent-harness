@@ -268,10 +268,12 @@ link_state_of() {
     printf 'symlink:%s' "$(readlink "$repo/$1")"
     return 0
   fi
+
   if [ -f "$repo/$1" ]; then
     printf 'file'
     return 0
   fi
+
   printf 'absent'
 }
 

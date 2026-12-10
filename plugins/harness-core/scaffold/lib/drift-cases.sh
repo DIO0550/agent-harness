@@ -40,10 +40,12 @@ sameness_of() {
     printf 'missing'
     return 0
   fi
+
   if cmp -s "$1" "$2"; then
     printf 'same'
     return 0
   fi
+
   printf 'differs'
 }
 

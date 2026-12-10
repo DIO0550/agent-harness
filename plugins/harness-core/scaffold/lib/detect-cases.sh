@@ -26,9 +26,13 @@ import sys
 
 
 def value_of(field, result):
-    """@param field 取り出す欄
+    """detect.py の出力から、判定表が比べる値を 1 つ返す。欄の名前ならその欄を、`ambiguous_kinds` と
+    `stacks_if_unambiguous` なら出力に無い、表のために組んだ値を返す。
+
+    @param field 出力の欄の名前、または表のために組む値の名前
     @param result detect.py の出力
-    @returns 欄の値
+    @returns 欄の値、または組んだ値
+    @throws KeyError field が出力の欄の名前でも、組む値の名前でもないとき
     """
     if field == "ambiguous_kinds":
         return [item["kind"] for item in result["ambiguous"]]

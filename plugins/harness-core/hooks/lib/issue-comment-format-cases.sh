@@ -139,20 +139,24 @@ verified_decision() {
     printf '照会先不一致'
     return 0
   fi
+
   if [ "$expected" != deny ]; then
     printf '%s' "$expected"
     return 0
   fi
+
   reason="$(jq -er '.hookSpecificOutput.permissionDecisionReason' <<<"$output")" || reason=""
   if ! has_heading_list "$reason"; then
     printf '見出しの案内なし'
     return 0
   fi
+
   { [ "$paths" = issues/3 ] && [[ "$reason" != *'gh pr comment'* ]]; } && unknown_target_without_pr_route=true
   if [ "$unknown_target_without_pr_route" = true ]; then
     printf '宛先不明時の案内なし'
     return 0
   fi
+
   printf '%s' "$expected"
 }
 
