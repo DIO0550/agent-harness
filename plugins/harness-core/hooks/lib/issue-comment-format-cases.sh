@@ -128,9 +128,37 @@ lookup_lines() {
   done
 }
 
+# 判定が期待どおりだったケースの照会先と deny の案内を確かめ、最初に食い違った点を書く。食い違いが無ければ期待をそのまま書く。
+#
+# @param $1 期待
+# @param $2 照会欄(`lookup_lines` と同じ)
+# @param $3 フックの標準出力
+verified_decision() {
+  local expected="$1" paths="$2" output="$3" reason unknown_target_without_pr_route=false
+  if [ "$(cat "$lookup_log")" != "$(lookup_lines "$paths")" ]; then
+    printf '照会先不一致'
+    return 0
+  fi
+  if [ "$expected" != deny ]; then
+    printf '%s' "$expected"
+    return 0
+  fi
+  reason="$(jq -er '.hookSpecificOutput.permissionDecisionReason' <<<"$output")" || reason=""
+  if ! has_heading_list "$reason"; then
+    printf '見出しの案内なし'
+    return 0
+  fi
+  { [ "$paths" = issues/3 ] && [[ "$reason" != *'gh pr comment'* ]]; } && unknown_target_without_pr_route=true
+  if [ "$unknown_target_without_pr_route" = true ]; then
+    printf '宛先不明時の案内なし'
+    return 0
+  fi
+  printf '%s' "$expected"
+}
+
 run_case() {
   local expected="$1" paths="$2" label="$3" tool="$4" input="$5"
-  local cwd="${6:-$fixture_dir}" elapsed="${7:-0}" payload output status decision reason observed
+  local cwd="${6:-$fixture_dir}" elapsed="${7:-0}" payload output status decision
   payload="$(jq -nc --arg n "$tool" --arg cwd "$cwd" --argjson input "$input" \
     '{tool_name: $n, cwd: $cwd, tool_input: $input}')" || exit 1
   : >"$lookup_log"
@@ -139,17 +167,7 @@ run_case() {
   status=$?
   decision="$(judge_output "$output" "$status")"
   if [ "$decision" = "$expected" ]; then
-    observed="$(cat "$lookup_log")"
-    if [ "$observed" != "$(lookup_lines "$paths")" ]; then
-      decision="照会先不一致"
-    elif [ "$expected" = deny ]; then
-      reason="$(jq -er '.hookSpecificOutput.permissionDecisionReason' <<<"$output")" || reason=""
-      if ! has_heading_list "$reason"; then
-        decision="見出しの案内なし"
-      elif [ "$paths" = issues/3 ] && [[ "$reason" != *'gh pr comment'* ]]; then
-        decision="宛先不明時の案内なし"
-      fi
-    fi
+    decision="$(verified_decision "$expected" "$paths" "$output")"
   fi
   report_case "$expected" "$decision" "$label"
 }
