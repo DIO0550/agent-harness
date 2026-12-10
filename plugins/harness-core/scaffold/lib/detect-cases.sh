@@ -147,6 +147,18 @@ put packages/app/package.json '{"dependencies":{"react":"19.0.0"},"devDependenci
 check '["react","typescript"]' stacks_if_unambiguous "pnpm の packages に当たる package.json の依存を stacks へ足し、入れ子に数えない"
 
 new_fixture
+put package.json '{"name":"root"}'
+put pnpm-workspace.yaml $'packages:\n\n  - \'packages/*\''
+put packages/app/package.json '{"dependencies":{"react":"19.0.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks_if_unambiguous "pnpm の packages の並びは空行で終わらない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put pnpm-workspace.yaml $'packages:\n  - \'packages/*\'\nonlyBuiltDependencies:\n  - \'tools/*\''
+put tools/x/package.json '{"name":"x"}'
+check '[{"kind":"nested-manifest","candidates":["tools/x/package.json"]}]' ambiguous "pnpm の packages の並びは次の最上位のキーで終わる"
+
+new_fixture
 put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
 put tools/x/package.json '{"name":"x"}'
 check '[{"kind":"nested-manifest","candidates":["tools/x/package.json"]}]' ambiguous "workspace 外の package.json は nested-manifest"

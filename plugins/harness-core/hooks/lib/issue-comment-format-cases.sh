@@ -33,6 +33,7 @@ upstream_dir="$fixture_dir/upstream"
 override_dir="$fixture_dir/override"
 ambiguous_dir="$fixture_dir/ambiguous"
 rewrite_dir="$fixture_dir/rewrite"
+empty_resolved_dir="$fixture_dir/empty-resolved"
 git init -q "$fixture_dir" &&
   git -C "$fixture_dir" remote add origin "$origin_url" &&
   git init -q "$hook_dir" &&
@@ -52,6 +53,9 @@ git init -q "$fixture_dir" &&
   git init -q "$ambiguous_dir" &&
   git -C "$ambiguous_dir" remote add origin "$origin_url" &&
   git -C "$ambiguous_dir" remote add upstream https://github.com/someone/elsewhere.git &&
+  git init -q "$empty_resolved_dir" &&
+  git -C "$empty_resolved_dir" remote add origin "$origin_url" &&
+  git -C "$empty_resolved_dir" config remote.origin.gh-resolved "" &&
   git init -q "$rewrite_dir" &&
   git -C "$rewrite_dir" remote add origin "$origin_url" &&
   git -C "$rewrite_dir" config url.https://proxy.example.invalid/.insteadOf https://github.com/ || exit 1
@@ -260,6 +264,7 @@ pass||.|親側で書き換えない本文ならコマンド置換でも読める
 deny|issues/1|upstream|番号指定は origin より gh が選択済みの upstream が優先|gh issue comment 1 -b bad
 deny|issues/1|upstream|API のプレースホルダーも選択済みの upstream が優先|gh api 'repos/{owner}/{repo}/issues/1/comments' -f body=bad
 deny|issues/1|override|対象が owner/repo で保存された gh の既定値も使う|gh issue comment 1 -b bad
+deny|issues/1|empty-resolved|空の gh-resolved は選択済みとして数えない|gh issue comment 1 -b bad
 pass||ambiguous|既定のない複数リモートで番号が来ても宛先を推測しない|gh issue comment 1 -b bad
 pass||ambiguous|既定のない複数リモートで API の宛先を推測しない|gh api 'repos/{owner}/{repo}/issues/1/comments' -f body=bad
 deny|issues/1|ambiguous|複数リモートでも明示した自リポジトリは検査する|gh issue comment -R @SELF 1 -b bad
