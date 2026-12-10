@@ -1,34 +1,72 @@
 #!/usr/bin/env bash
 #
-# TypeScript / JavaScript のファイルへの Edit / Write / MultiEdit が、次の違反を新しく持ち込むなら拒否する PreToolUse フック
-# (rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」)。
+# TypeScript / JavaScript と Python のファイルへの Edit / Write / MultiEdit が、次の違反を新しく持ち込むなら拒否する PreToolUse フック
+# (rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」)。Python で見るのは下の 3 つ目(連鎖)だけ。
 #
 # - `if` の条件に `&&` / `||` で組んだ式をそのまま置く
 # - 三項演算子の中に三項演算子を置く(入れ子・連鎖)
-# - `else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)
+# - `else` に `if` を続ける(`else if` / `elif` の連鎖・`if` 1 文だけを包んだ `else { if … }` / `else:` の直下の `if`)
 # - トップレベルの関数を 2 つ以上置く・関数名をファイル名と違う名前にする
 #
-# 何を違反とみなすか・どのファイルを 1 ファイル 1 関数から外すかは、検出器 lib/code-style-violations.cjs の doc と
-# 定数だけが持つ。ここは入力を渡して、報告を deny の JSON にするだけ。
+# 何を違反とみなすか・どのファイルを 1 ファイル 1 関数から外すかは、検出器 lib/code-style-violations.cjs(TS / JS)と
+# lib/python-code-style-violations.py(Python)の doc と定数だけが持つ。ここは拡張子で検出器を選び、入力を渡して、報告を deny の JSON にするだけ。
 #
-# 構文解析には対象リポジトリに入っている `typescript` を使う。node が使えない・`typescript` が見つからないなら通し、
-# 検出器が異常終了したら止める(`block-issue-assign.sh` と同じ非対称)。
+# TS / JS の構文解析には対象リポジトリに入っている `typescript` を使い、Python は python3 の `ast` を使う。検出器を走らせる処理系
+# (node / python3)が使えない・`typescript` が見つからないなら通し、検出器が異常終了したら止める(`block-issue-assign.sh` と同じ非対称)。
 #
 # 他のフックと部品を共有しない(hooks/README.md「配線」の `lib/case-table.sh` の行)。
 set -uo pipefail
 
 hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-detector="$hook_dir/lib/code-style-violations.cjs"
+script_detector="$hook_dir/lib/code-style-violations.cjs"
+python_detector="$hook_dir/lib/python-code-style-violations.py"
+python_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.py"'
+# 綴りの一覧は検出器の `ScriptKindByExtension` より広くてよい(検出器が絞る)。
+script_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?[jt]s|[jt]sx)"'
+
+# 入力のパスの拡張子から、検出器を走らせる処理系を書く。
+#
+# @param $1 PreToolUse の入力
+# @returns `python3` / `node`。対象の拡張子でなければ何も書かない
+runtime_of() {
+  [[ "$1" =~ $python_path_pattern ]] && printf 'python3'
+  [[ "$1" =~ $script_path_pattern ]] && printf 'node'
+  return 0
+}
+
+# 処理系が走らせる検出器のパスを書く。
+#
+# @param $1 `runtime_of` が書いた処理系
+detector_of() {
+  case "$1" in
+    python3) printf '%s' "$python_detector" ;;
+    node) printf '%s' "$script_detector" ;;
+  esac
+}
+
+# 処理系が検出器を走らせるときに付ける引数を書く。
+#
+# python3 は `-I` で走らせる(`print_deny` も同じ)。付けないと、検出器は PYTHON* の環境変数(PYTHONPATH 等)が指すモジュールを、
+# `-c` で走らせる `print_deny` はそれに加えて作業ディレクトリ(対象リポジトリ)のモジュールを先に読む。読んだ `json.py` が
+# import で黙って終わるだけで検出器は違反を見ずに、落ちるだけで `print_deny` は deny の JSON を組めずに素通りする。
+#
+# @param $1 `runtime_of` が書いた処理系
+runtime_flags() {
+  case "$1" in
+    python3) printf '%s' '-I' ;;
+  esac
+}
 
 # 検出器を走らせ、最後まで走ったなら標準出力をそのまま書く。
 #
-# 検出器は違反を見つけたときだけ `[` で始まる報告の行を出して exit 1 で終わる。node は捕まえていない例外でも
+# 検出器は違反を見つけたときだけ `[` で始まる報告の行を出して exit 1 で終わる。node も python3 も捕まえていない例外で
 # exit 1 で終わるので、報告の行を出さずに 1 で終わったものを「走り切れなかった」とする。
 #
+# @param $1 処理系 / $2 検出器のパス
 # @returns 0 で終わった・報告の行を出して 1 で終わったなら 0、構文解析器が見つからない(exit 3)なら 3、それ以外は 1
 detector_report() {
-  local output status=0
-  output="$(node "$detector")" || status=$?
+  local runtime="$1" detector="$2" output status=0
+  output="$("$runtime" $(runtime_flags "$runtime") "$detector")" || status=$?
   [ "$status" -eq 3 ] && return 3
   [ "$status" -eq 0 ] && return 0
   [ "$status" -eq 1 ] || return 1
@@ -36,44 +74,56 @@ detector_report() {
   printf '%s' "$output"
 }
 
-# deny の JSON を標準出力へ書く。jq の無い環境でも組めるよう、検出器と同じ node で組む。
+# deny の JSON を標準出力へ書く。jq の無い環境でも組めるよう、検出器と同じ処理系で組む。
 #
-# $1 deny の理由
+# python3 の枝は、理由を UTF-8 として読み、JSON を ASCII だけで書く。ロケールで標準入出力が UTF-8 でなくても
+# (LC_ALL=C で UTF-8 モードが無い等)、日本語の理由で読み書きが落ちて素通りしないため。
+#
+# @param $1 処理系 / $2 deny の理由
 print_deny() {
-  printf '%s' "$1" | node -e '
+  case "$1" in
+    python3)
+      printf '%s' "$2" | python3 -I -c '
+import json, sys
+output = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": sys.stdin.buffer.read().decode("utf-8")}
+print(json.dumps({"hookSpecificOutput": output}))
+' ;;
+    node)
+      printf '%s' "$2" | node -e '
 const reason = require("node:fs").readFileSync(0, "utf8");
 const output = { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason };
 console.log(JSON.stringify({ hookSpecificOutput: output }));
-'
+' ;;
+  esac
 }
 
 input="$(cat)"
 
-# 対象の拡張子でなければ node を起動しない。綴りの一覧は検出器の `ScriptKindByExtension` より広くてよい(検出器が絞る)。
-script_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?[jt]s|[jt]sx)"'
-[[ "$input" =~ $script_path_pattern ]] || exit 0
-
-node -e '' >/dev/null 2>&1 || exit 0
+runtime="$(runtime_of "$input")"
+[ -n "$runtime" ] || exit 0
+"$runtime" --version >/dev/null 2>&1 || exit 0
+detector="$(detector_of "$runtime")"
+flags="$(runtime_flags "$runtime")"
 
 status=0
-report="$(printf '%s' "$input" | detector_report 2>/dev/null)" || status=$?
+report="$(printf '%s' "$input" | detector_report "$runtime" "$detector" 2>/dev/null)" || status=$?
 [ "$status" -eq 3 ] && exit 0
 if [ "$status" -ne 0 ]; then
-  print_deny "コード規約の検査(${detector})が異常終了したため、検査できませんでした。検査していない編集を通さないよう止めました。
+  print_deny "$runtime" "コード規約の検査(${detector})が異常終了したため、検査できませんでした。検査していない編集を通さないよう止めました。
 
-標準入力にこの呼び出しの PreToolUse の JSON を渡して \`node ${detector}\` を走らせ、検出器が落ちた原因を直してください。"
+標準入力にこの呼び出しの PreToolUse の JSON を渡して \`${runtime} ${flags:+$flags }${detector}\` を走らせ、検出器が落ちた原因を直してください。"
   exit 0
 fi
 grep -q '^\[' <<<"$report" || exit 0
 
-print_deny "この編集はコード規約の違反を新しく持ち込むため、止めました(書き換え前から在った違反は数えていません)。
+print_deny "$runtime" "この編集はコード規約の違反を新しく持ち込むため、止めました(書き換え前から在った違反は数えていません)。
 
 ${report}
 
 直し方:
 - combined-if-condition: 組んだ条件を、何を判定しているかを表す名前の変数へ入れてから \`if\` に置く
 - combined-ternary: 2 つ目の分岐は早期 return / 名前を付けた変数へ分ける
-- else-if-chain: 早期 return で \`if\` を並べるか、直和の値なら \`switch\` の網羅へ分ける(\`else\` の無い \`if\` / \`else if\` の 2 段と、\`if\` 1 文だけを包んだ \`else { if … }\` も止まる。対称な 2 分岐の \`if\` / \`else\` は通る)
+- else-if-chain: 早期 return で \`if\` を並べるか、直和の値なら \`switch\` / \`match\` の網羅へ分ける(Python の \`elif\` と、\`else:\` の直下に \`if\` だけを置いた形も同じ。\`else\` の無い \`if\` / \`else if\` の 2 段と、\`if\` 1 文だけを包んだ \`else { if … }\` も止まる。対称な 2 分岐の \`if\` / \`else\` は通る)
 - one-function-per-file: 関数ごとにファイルを分け、ファイル名を関数名にする(例外は検出器の \`OneFunctionExemptions\`)
 
 規範は rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」。"
