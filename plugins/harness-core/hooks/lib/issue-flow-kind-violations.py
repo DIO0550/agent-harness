@@ -280,19 +280,22 @@ def substitution_end(text: str, start: int) -> int | None:
     index = start + 1
     while index < len(text):
         char = text[index]
+        index += 1
         if quote == "'":
             quote = "" if char == "'" else quote
-        elif char == "\\":
+            continue
+        if char == "\\":
             index += 1
-        elif quote == '"':
+            continue
+        if quote == '"':
             quote = "" if char == '"' else quote
-        elif char in "'\"":
+            continue
+        if char in "'\"":
             quote = char
-        else:
-            depth += {"(": 1, ")": -1}.get(char, 0)
-            if depth == 0:
-                return index + 1
-        index += 1
+            continue
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if depth == 0:
+            return index
     return None
 
 

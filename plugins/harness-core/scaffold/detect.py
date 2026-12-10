@@ -62,7 +62,8 @@ def pnpm_workspace_globs(root):
             continue
         if line.strip().startswith("- "):
             globs.append(line.strip()[2:].strip().strip("'\""))
-        elif line.strip():
+            continue
+        if line.strip():
             inside = False
     return globs
 

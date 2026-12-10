@@ -145,7 +145,9 @@ def repository_context(cwd: str) -> RepositoryContext:
         name, _, setting = key.removeprefix("remote.").rpartition(".")
         if setting == "url":
             urls.setdefault(name, value)  # fetch URL の最初の値を使う。
-        elif setting == "gh-resolved" and value:
+            continue
+        resolves_default = setting == "gh-resolved" and value
+        if resolves_default:
             resolutions[name] = value
     remotes = {name: remote for name, url in urls.items() if (remote := remote_location(url))}
     resolved = []
