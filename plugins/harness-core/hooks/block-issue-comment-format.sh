@@ -4,6 +4,7 @@
 # (`implementation-flow` の issue-comment-format.md)。呼び出しの読み方と書式は lib/issue-comment-format-violations.py が持つ。
 #
 # python3 が使えなければ通し、検出器が異常終了したら止める(`block-issue-without-flow-kind.sh` と同じ非対称)。
+# python3 は 3 か所とも `-I` で走らせる(検出器と deny の出力の理由は block-code-style-violation.sh の `runtime_flags`)。
 #
 # 他のフックと部品を共有しない(hooks/README.md「配線」の `lib/case-table.sh` の行)。
 set -uo pipefail
@@ -16,7 +17,7 @@ detector="$hook_dir/lib/issue-comment-format-violations.py"
 
 # python3 が実際に起動できるか。`command -v` は、PATH に居るが起動すると落ちる python3 も見つけてしまう。
 python3_usable() {
-  python3 -c '' >/dev/null 2>&1
+  python3 -I -c '' >/dev/null 2>&1
 }
 
 # 検出器を走らせ、最後まで走ったなら標準出力をそのまま書く。0 で終わったもの・`[` で始まる報告の行を出して
@@ -26,7 +27,7 @@ python3_usable() {
 # @returns 走り切ったなら 0、それ以外は 1
 detector_report() {
   local output status=0 ran_through=0
-  output="$(python3 "$detector" "$@")" || status=$?
+  output="$(python3 -I "$detector" "$@")" || status=$?
   [ "$status" -eq 0 ] && ran_through=1
   [ "$status" -eq 1 ] && grep -q '^\[' <<<"$output" && ran_through=1
   [ "$ran_through" -eq 1 ] || return 1
@@ -37,7 +38,7 @@ detector_report() {
 #
 # $1 deny の理由
 print_deny() {
-  printf '%s' "$1" | python3 -c '
+  printf '%s' "$1" | python3 -I -c '
 import json, sys
 reason = sys.stdin.read()
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}, ensure_ascii=False))
