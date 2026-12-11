@@ -213,6 +213,8 @@ report_cases_ran() {
 # 判定の読み取り(`judge_output`)は呼び出し側の環境で行う。異常終了の deny は、検査が走らずに止まっただけなので NG にする。
 # 置き場(`mktemp -d` と `plant_python_modules`)を作れなければ、4 ケースともフックを走らせずに `error(mktemp)` /
 # `error(置き場づくり)` の NG にする。置けないまま走らせると、何も置かない入力なので deny になり黙って ok になる。
+# 表の置き場が `cwd` / `raising_cwd` / `pythonpath` / `site` のどれでもなければ、フックを走らせずに `error(placement=<置き場>)`
+# の NG にする。既知の置き場へ寄せると、名前を間違えたケースが別の置き場の検査として黙って ok になる。
 #
 # 環境は引数でだけ渡す。`$( )` やパイプの中から呼ばない(`cases_failed` が親へ戻らない)。
 #
@@ -229,16 +231,19 @@ report_planted_python_cases() {
     plant_python_modules "$planted_dir" && planting_error=""
   fi
   while IFS='|' read -r placement label; do
-    work_dir="$planted_dir/neutral"
-    python_path="$planted_dir/$placement"
+    verdict="$planting_error"
     case "$placement" in
       cwd | raising_cwd)
         work_dir="$planted_dir/$placement"
         python_path="${PYTHONPATH:-}"
         ;;
+      pythonpath | site)
+        work_dir="$planted_dir/neutral"
+        python_path="$planted_dir/$placement"
+        ;;
+      *) verdict="error(placement=$placement)" ;;
     esac
-    verdict="$planting_error"
-    [ -n "$planting_error" ] ||
+    [ -n "$verdict" ] ||
       verdict="$(printf '%s' "$payload" |
         planted_python_verdict "$hook" "$work_dir" "${environment:+$environment$'\n'}PYTHONPATH=$python_path")"
     report_case deny "$verdict" "$label" || failed=1
@@ -266,7 +271,7 @@ plant_python_modules() {
     printf 'raise SystemExit(1)\n' >"$planted_dir/site/sitecustomize.py"
 }
 
-# 標準入力の入力の JSON を、作業ディレクトリと環境変数を変えたフックへ流し、判定を標準出力へ書く。
+# 標準入力の JSON を、作業ディレクトリと環境変数を変えたフックへ流し、判定を標準出力へ書く。
 #
 # @param $1 フックのパス
 # @param $2 フックを走らせる作業ディレクトリ
