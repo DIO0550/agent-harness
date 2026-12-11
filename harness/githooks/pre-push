@@ -43,65 +43,7 @@ bash harness/records/count-cases.sh
 # 判定表は、検出器の判定が変わっていないことを終了コードで示す。
 # いずれも python3 / jq を使うので、無い環境では飛ばす。
 if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-  echo "pre-push: カナリアの判定表"
-  bash plugins/harness-core/hooks/lib/canary-cases.sh
-
-  echo "pre-push: 取ってきて即実行するコマンドの判定表"
-  bash plugins/harness-core/hooks/lib/run-without-install-cases.sh
-
-  echo "pre-push: 実行中フラグの判定表"
-  bash plugins/harness-core/hooks/lib/verification-agent-cases.sh
-
-  echo "pre-push: 親セッションの編集の判定表"
-  bash plugins/harness-core/hooks/lib/parent-session-edit-cases.sh
-
-  echo "pre-push: Issue の作業の種類の判定表"
-  bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh
-
-  echo "pre-push: Issue の assign の拒否の判定表"
-  bash plugins/harness-core/hooks/lib/issue-assign-cases.sh
-
-  echo "pre-push: Issue コメントの書式の判定表"
-  bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
-
-  # 判定表が一時ディレクトリに置くファイルのパスに空白が入っても、判定が変わらないことを見る。
-  # set -e で途中で落ちても一時ディレクトリを残さないよう、消すのは trap に任せる。
-  echo "pre-push: Issue コメントの書式の判定表（空白を含む TMPDIR）"
-  spaced_tmp_parent="$(mktemp -d)"
-  trap 'rm -rf -- "$spaced_tmp_parent"' EXIT
-  mkdir "$spaced_tmp_parent/with space"
-  TMPDIR="$spaced_tmp_parent/with space" bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
-
-  echo "pre-push: git add -A の拒否の判定表"
-  bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
-
-  echo "pre-push: コミット本文の行頭 # の拒否の判定表"
-  bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh
-
-  echo "pre-push: 保護ブランチの編集の拒否の判定表"
-  bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
-
-  # node と typescript も要る。無ければ判定表が TS / JS の表だけ飛ばしたと出す。
-  echo "pre-push: コード規約(条件の組み合わせ・三項演算子・else if / elif の連鎖・1 ファイル 1 関数)の判定表"
-  bash plugins/harness-core/hooks/lib/code-style-cases.sh
-
-  echo "pre-push: プラグインのフックの配線の判定表"
-  bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
-
-  echo "pre-push: 閉じる Issue の検査の判定表"
-  bash .github/scripts/check-pr-closing-issue-cases.sh
-
-  echo "pre-push: プラグインの版の上げ忘れの判定表"
-  bash .github/scripts/check-plugin-version-bump-cases.sh
-
-  echo "pre-push: harness-init の検出の判定表"
-  bash plugins/harness-core/scaffold/lib/detect-cases.sh
-
-  echo "pre-push: harness-init の書き出しと harness-sync の取り込みの判定表"
-  bash plugins/harness-core/scaffold/lib/scaffold-cases.sh
-
-  echo "pre-push: harness-init の写しと原本の照合の判定表"
-  bash plugins/harness-core/scaffold/lib/drift-cases.sh
+  bash harness/githooks/run-case-tables.sh
 else
   echo "pre-push: python3 / jq が無いため判定表は飛ばします"
 fi

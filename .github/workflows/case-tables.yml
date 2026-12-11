@@ -1,0 +1,58 @@
+# 判定表を CI でも走らせる。手元の pre-push は python3 / jq が無いと判定表を飛ばし、作れなかったロケールの行も skip で通すので、
+# ここで飛ばさずに走らせる（何が走るかは harness/githooks/README.md「何が走るか」）。
+#
+# - harness.yml には足さない。harness.yml は scaffold/templates の写しと同一であることを drift-cases.sh が照合し、
+#   書き出し先の取り込み側にはプラグインの判定表が無い
+# - issue-flow-kind-real-gh-cases.sh は run-case-tables.sh に入れず、ここでだけ走らせる（理由は
+#   plugins/harness-core/hooks/README.md「配線」の表）
+# - 必須チェックへの登録はリポジトリ設定で、ここからは変えられない。登録したらジョブ名を変えない
+#
+# `edited` は入れない（`pr-closing-issue.yml` 冒頭の方針）。
+name: case-tables
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: case-tables-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  case-tables:
+    name: 判定表
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # 作れなかったロケールの行を skip ではなく NG にする条件（case-table.sh の report_missing_locale）。
+    # ランナーの既定の環境変数に任せず、判定がこの値に依ることをここで見せる。
+    env:
+      CI: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: TS / JS の表が読む typescript
+        run: npm install -g typescript@6.0.2
+
+      # 無い道具があればここで落ちる（run: の既定のシェルは bash -e）。パイプを置くと pipefail が無く、道具が無くても通る。
+      - name: 道具の版
+        run: |
+          echo "CI=$CI"
+          python3 --version
+          jq --version
+          node --version
+          tsc --version
+          gh --version
+          openssl version
+          localedef --version
+
+      - name: 判定表
+        run: bash harness/githooks/run-case-tables.sh
+
+      - name: 実物の gh で確かめる Issue の作業の種類の判定表
+        run: bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases.sh
