@@ -168,38 +168,7 @@ chmod +x "$failing_python_dir/python3"
 python_clean_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "x = 1\n"}}')"
 report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_clean_payload" "$failing_python_dir:$PATH")")" "Python の検出器が異常終了したら止める"
 
-# フックだけを、作業ディレクトリと環境変数を変えて走らせ、判定を書く。判定の読み取り(judge_output)も python3 なので、
-# 変えた環境はフックにだけ掛ける。
-#
-# $1 作業ディレクトリ / $2 フックへ渡す入力の JSON / $3 フックに足す環境変数(`名前=値` を 1 行 1 つ)
-hook_verdict_in() {
-  local work_dir="$1" payload="$2" assignments output status
-  mapfile -t assignments < <(printf '%s' "$3")
-  output="$(cd "$work_dir" && printf '%s' "$payload" | env "${assignments[@]}" bash "$hook")"
-  status=$?
-  judge_output "$output" "$status"
-}
-
-# python3 が読みにいく場所に json.py を置いて、elif の連鎖を書く編集をフックへ流し、deny になるかを報告する。
-#
-# $1 ケース名 / $2 json.py の置き場(`cwd` = 作業ディレクトリ・`pythonpath` = PYTHONPATH の先) / $3 json.py の中身
-report_planted_json_case() {
-  local label="$1" placement="$2" module_body="$3" module_dir work_dir python_path="${PYTHONPATH:-}"
-  module_dir="$(fresh_project)"
-  printf '%s\n' "$module_body" >"$module_dir/json.py"
-  work_dir="$(fresh_project)"
-  case "$placement" in
-    cwd) work_dir="$module_dir" ;;
-    pythonpath) python_path="$module_dir" ;;
-    *)
-      report_case deny "error(placement=$placement)" "$label"
-      return
-      ;;
-  esac
-  report_case deny "$(expected_decision deny "$(hook_verdict_in "$work_dir" "$python_chain_payload" "PYTHONPATH=$python_path")")" "$label"
-}
-report_planted_json_case "作業ディレクトリに import で落ちる json.py があっても止める" cwd 'raise RuntimeError("planted")'
-report_planted_json_case "PYTHONPATH の先に import で黙って終わる json.py があっても止める" pythonpath 'raise SystemExit(0)'
+report_planted_python_cases "$hook" "$python_chain_payload"
 
 # 標準入出力が ASCII の python3 で、非 ASCII を含む連鎖を流す。PYTHONIOENCODING は `-I` が無視するので、LC_ALL=C と
 # UTF-8 モードを切る `-X utf8=0`(C ロケールでは既定で入るため)を付けて本物を呼ぶ python3 を PATH の先頭に置く。
@@ -209,7 +178,7 @@ chmod +x "$ascii_python_dir/python3"
 non_ascii_chain_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a == \"あ\":\n    pass\nelif b:\n    pass\n"}}')"
 ascii_environment="PATH=$ascii_python_dir:$PATH
 LC_ALL=C"
-report_case deny "$(expected_decision deny "$(hook_verdict_in "$(fresh_project)" "$non_ascii_chain_payload" "$ascii_environment")")" "標準入出力が ASCII の python3 でも、非 ASCII を含む elif の連鎖を止める"
+report_case deny "$(expected_decision deny "$(printf '%s' "$non_ascii_chain_payload" | planted_python_verdict "$hook" "$(fresh_project)" "$ascii_environment")")" "標準入出力が ASCII の python3 でも、非 ASCII を含む elif の連鎖を止める"
 
 if ! command -v node >/dev/null 2>&1; then
   echo "skip code-style-cases.sh: node が無いため TS / JS の表を飛ばします"
