@@ -40,8 +40,8 @@ detector_report() {
 print_deny() {
   printf '%s' "$1" | python3 -I -c '
 import json, sys
-reason = sys.stdin.read()
-print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}, ensure_ascii=False))
+output = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": sys.stdin.buffer.read().decode("utf-8")}
+print(json.dumps({"hookSpecificOutput": output}))
 '
 }
 

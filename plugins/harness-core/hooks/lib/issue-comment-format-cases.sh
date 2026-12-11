@@ -10,6 +10,8 @@
 # (`hook_dir`)を CLAUDE_PROJECT_DIR に渡す。GitHub への照会は、PATH の先頭に置いた python3 が検出器の前に読む偽物
 # (`fake/fake_github.py`)の合成応答へ向け、ネットワークを使わない。偽物を読み損ねた照会も外へ出ないよう、プロキシの
 # 環境変数を閉じたポート(`127.0.0.1:9`)へ向けて塞いである。外すと、読み損ねたときに本物の GitHub へ照会が出る。
+# 標準入出力の文字コードを変えたケース(末尾の `report_stdio_encoding_cases`)は PATH の先頭を差し替えるので偽物を通らず、
+# 照会は塞いだプロキシで失敗する。基準(UTF-8 モード)も同じ失敗を経るので、判定と理由は比べられる。
 # 配線(matcher)は `hooks-wiring-cases.sh` が見る。入力を組むのに jq を、フックと検出器に python3 を使う。
 set -uo pipefail
 
@@ -121,7 +123,7 @@ PY
 
 # 引数に検出器のパスがあれば、その直前に偽物を差し込んで本物の python3 へ渡す。他の呼び出し(起動の確認・deny の JSON)は
 # そのまま渡す。引数の位置で見ないのは、`-I` などの前置きの引数が付いても検出器の呼び出しにだけ差し込むため。
-# パスは本文へ埋めず環境変数で渡す。`%s` で埋めると空白で割れ、`%q` は C ロケールだと非 ASCII を含むパスで dash の読めない `$'…'` を出す。
+# パスは本文へ埋めず環境変数で渡す(理由は `case-table.sh` の `place_encoding_pythons`)。
 COMMENT_CASE_PYTHON="$(command -v python3)" || exit 1
 export COMMENT_CASE_FAKE="$fixture_dir/fake/fake_github.py" COMMENT_CASE_PYTHON
 cat >"$fixture_dir/bin/python3" <<'SH' &&
@@ -350,5 +352,10 @@ report_planted_python_cases "$hook" "$(jq -nc --argjson input "$input" '{tool_na
 COMMENT_CASE_API=$api_base
 COMMENT_CASE_LOOKUPS=$lookup_log
 COMMENT_CASE_SECONDS=0"
+
+report_stdio_encoding_cases "$hook" <<ENCODING_CASES
+deny|見出しの無い日本語のコメントを、UTF-8 のときと同じ理由で止める|{"tool_name":"mcp__github__add_issue_comment","tool_input":$input}
+pass|日本語の見出しとセッションの行を持つコメントを通す|{"tool_name":"mcp__github__add_issue_comment","tool_input":$(jq -nc --arg body "$valid_body" '{owner: "acme", repo: "widgets", issue_number: 1, body: $body}')}
+ENCODING_CASES
 
 exit "$cases_failed"

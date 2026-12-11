@@ -170,15 +170,9 @@ report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_cle
 
 report_planted_python_cases "$hook" "$python_chain_payload"
 
-# 標準入出力が ASCII の python3 で、非 ASCII を含む連鎖を流す。PYTHONIOENCODING は `-I` が無視するので、LC_ALL=C と
-# UTF-8 モードを切る `-X utf8=0`(C ロケールでは既定で入るため)を付けて本物を呼ぶ python3 を PATH の先頭に置く。
-ascii_python_dir="$(fresh_project)"
-printf '#!/bin/sh\nexec %s -X utf8=0 "$@"\n' "$(command -v python3)" >"$ascii_python_dir/python3"
-chmod +x "$ascii_python_dir/python3"
-non_ascii_chain_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a == \"あ\":\n    pass\nelif b:\n    pass\n"}}')"
-ascii_environment="PATH=$ascii_python_dir:$PATH
-LC_ALL=C"
-report_case deny "$(expected_decision deny "$(printf '%s' "$non_ascii_chain_payload" | planted_python_verdict "$hook" "$(fresh_project)" "$ascii_environment")")" "標準入出力が ASCII の python3 でも、非 ASCII を含む elif の連鎖を止める"
+report_stdio_encoding_cases "$hook" <<ENCODING_CASES
+deny|非 ASCII を含む elif の連鎖を、UTF-8 のときと同じ理由で止める|$(jq -nc --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a == \"あ\":\n    pass\nelif b:\n    pass\n"}}')
+ENCODING_CASES
 
 if ! command -v node >/dev/null 2>&1; then
   echo "skip code-style-cases.sh: node が無いため TS / JS の表を飛ばします"

@@ -15,6 +15,8 @@
 #   report_cases_ran <表の名前> <回す前の件数> # 表のケースが 1 件以上走ったかを報告する
 #   report_planted_python_cases <フックのパス> <JSON> [<環境変数>] # python3 を乗っ取る json.py などを置いても止まるかを報告する
 #   planted_python_verdict <フックのパス> <作業ディレクトリ> <環境変数> # 標準入力の JSON を、場所と環境を変えたフックへ流して判定する
+#   report_stdio_encoding_cases <フックのパス> [<環境変数>] # python3 の標準入出力が ASCII / EUC-JP でも、UTF-8 のときと同じ判定になるかを報告する
+#   deny_reason                                 # 標準入力の deny の JSON から理由を書く
 #
 # 食い違いは `report_case` の戻り値と、変数 `cases_failed`(1 件でもあれば 1)の両方で分かる。
 # 表をループで回す判定表は、最後の文を `exit "$cases_failed"` にする。
@@ -287,8 +289,117 @@ planted_python_verdict() {
     printf '%s' "$verdict"
     return 0
   fi
-  reason="$(printf '%s' "$output" |
-    python3 -c 'import json, sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])')"
+  reason="$(printf '%s' "$output" | deny_reason)"
   [[ "$reason" == *異常終了* ]] && verdict="error(異常終了の deny)"
   printf '%s' "$verdict"
+}
+
+# 標準入力の deny の JSON から理由を書く。
+#
+# @returns 理由を書けたら 0。JSON でない・理由が無いときは何も書かず 0 以外
+deny_reason() {
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' 2>/dev/null
+}
+
+# python3 の標準入出力の文字コードを ASCII(`LC_ALL=C`)と EUC-JP(`localedef` で作った `ja_JP.eucJP`)に変えて、標準入力の
+# 表の入力をフックへ流し、1 ケースにつき 2 行報告する。表は 1 行 1 ケースで `期待|ケースの文|入力の JSON`(期待は `deny` /
+# `pass`)。判定は `encoding_verdict` が、UTF-8 モードの python3 で同じ入力を走らせた基準と比べて決める。
+# どちらの文字コードも UTF-8 モードを `-X utf8=0` で切った python3 を PATH の先頭に置く(C ロケールでは既定で入るため)。
+# PYTHONIOENCODING で変えないのは、フックの python3 が `-I` で読まないため。
+# EUC-JP のロケールを作れなければ EUC-JP の行は走らせず、環境変数 `CI` が空なら `skip`、空でなければ NG で出す。
+#
+# 環境は引数でだけ渡す。`$( )` やパイプの中から呼ばない(`cases_failed` が親へ戻らない)。
+#
+# @param $1 フックのパス
+# @param $2 フックに足す環境変数(`名前=値` を 1 行に 1 つ。既定は無し)。PATH・LC_ALL・LOCPATH はこちらが上書きする
+# @returns 食い違いが 1 件でもあれば 1、すべて期待どおりなら 0
+report_stdio_encoding_cases() {
+  local hook="$1" environment="${2:-}" python root expected label payload python_environment baseline
+  local encoding locale locale_dir locale_environment case_label euc_jp_locale_dir="" failed=0
+  python="$(command -v python3)" ||
+    { report_case pass "error(python3 が無い)" "標準入出力の文字コードを変えた python3 の呼び先"; return 1; }
+  root="$(mktemp -d)" || { report_case pass "error(mktemp)" "標準入出力の文字コードを変えた python3 の置き場"; return 1; }
+  place_encoding_pythons "$root"
+  [ -d "$root/locale/ja_JP.eucJP" ] && euc_jp_locale_dir="$root/locale"
+  python_environment="${environment:+$environment$'\n'}ENCODING_CASE_PYTHON=$python"
+  while IFS='|' read -r expected label payload; do
+    baseline="$(encoding_hook_output "$hook" "$root" "$python_environment"$'\n'"ENCODING_CASE_UTF8_MODE=1" <<<"$payload")"
+    while IFS='|' read -r encoding locale locale_dir; do
+      case_label="標準入出力が ${encoding} の python3 でも、${label}"
+      if [ -z "$locale_dir" ]; then
+        report_missing_locale "$expected" "$case_label" || failed=1
+        continue
+      fi
+      locale_environment="ENCODING_CASE_UTF8_MODE=0"$'\n'"LOCPATH=$locale_dir"$'\n'"LC_ALL=$locale"
+      report_case "$expected" "$(encoding_verdict "$baseline" "$(encoding_hook_output "$hook" "$root" \
+        "$python_environment"$'\n'"$locale_environment" <<<"$payload")")" "$case_label" || failed=1
+    done <<ENCODINGS
+ASCII|C|$root/locale
+EUC-JP|ja_JP.eucJP|$euc_jp_locale_dir
+ENCODINGS
+  done
+  rm -rf -- "$root"
+  return "$failed"
+}
+
+# 作れなかったロケールの行を報告する。環境変数 `CI` が空なら `skip` の 1 行、空でなければ NG にする。
+#
+# @param $1 表の期待 / $2 報告する行に出すケースの名前
+# @returns `skip` を出したら 0、NG を出したら 1
+report_missing_locale() {
+  if [ -z "${CI:-}" ]; then
+    printf 'skip     ロケールを作れない: %s\n' "$2"
+    return 0
+  fi
+  report_case "$1" "error(ロケールを作れない)" "$2"
+}
+
+# `report_stdio_encoding_cases` が使う python3 とロケールを置く。`python3` は環境変数 `ENCODING_CASE_PYTHON` の python3 を
+# `-X utf8=$ENCODING_CASE_UTF8_MODE` で呼ぶ。`locale` は EUC-JP のロケール(作れなければ置かない)の置き場。
+# パスはラッパの本文へ埋めず環境変数で渡す。`%s` で埋めると空白で割れ、`%q` は C ロケールだと非 ASCII を含むパスで dash の読めない
+# `$'…'` を出す。
+#
+# @param $1 置き場のディレクトリ
+place_encoding_pythons() {
+  local root="$1"
+  mkdir -p "$root/locale"
+  cat >"$root/python3" <<'SH'
+#!/bin/sh
+exec "${ENCODING_CASE_PYTHON:?}" -X "utf8=${ENCODING_CASE_UTF8_MODE:?}" "$@"
+SH
+  chmod +x "$root/python3"
+  localedef -i ja_JP -f EUC-JP "$root/locale/ja_JP.eucJP" >/dev/null 2>&1 || rm -rf -- "$root/locale/ja_JP.eucJP"
+}
+
+# 標準入力の JSON を、PATH の先頭に置いた python3 を通してフックへ流す。
+#
+# @param $1 フックのパス / $2 PATH の先頭に置く python3 の置き場 / $3 フックに足す環境変数(`名前=値` を 1 行に 1 つ)
+# @returns `<終了コード> <標準出力>` の 1 つの文字列(終了コードと出力を空白 1 つで区切る。出力が空なら `<終了コード> `)
+encoding_hook_output() {
+  local hook="$1" python_dir="$2" assignments output status
+  mapfile -t assignments < <(printf '%s' "$3")
+  output="$(env "${assignments[@]}" PATH="$python_dir:$PATH" bash "$hook" 2>/dev/null)"
+  status=$?
+  printf '%s %s' "$status" "$output"
+}
+
+# 基準(UTF-8 モード)の出力と比べた判定を書く。
+# 異常終了の deny を error にしないのは、文字コードを変えたこのケースでは異常終了そのものが症状だから(乗っ取りのケースでは、置いた
+# 部品が検出器を壊して想定の経路に届いていないことを指すので error にする)。
+#
+# @param $1 基準の `encoding_hook_output` / $2 判定する `encoding_hook_output`
+# @returns `judge_output` と同じ。ただし deny は、判定するほうか基準の理由を読めなければ `error(理由を読めない)`、理由に
+#          「異常終了」を含めば `異常終了の deny`、基準が deny でなければ `error(基準=<基準の判定>)`、基準と理由が同じなら
+#          `deny`、違えば `理由の違う deny`
+encoding_verdict() {
+  local verdict reason baseline baseline_reason
+  verdict="$(judge_output "${2#* }" "${2%% *}")"
+  [ "$verdict" = deny ] || { printf '%s' "$verdict"; return 0; }
+  reason="$(printf '%s' "${2#* }" | deny_reason)" || { printf 'error(理由を読めない)'; return 0; }
+  [[ "$reason" == *異常終了* ]] && { printf '異常終了の deny'; return 0; }
+  baseline="$(judge_output "${1#* }" "${1%% *}")"
+  [ "$baseline" = deny ] || { printf 'error(基準=%s)' "$baseline"; return 0; }
+  baseline_reason="$(printf '%s' "${1#* }" | deny_reason)" || { printf 'error(理由を読めない)'; return 0; }
+  [ "$reason" = "$baseline_reason" ] && { printf 'deny'; return 0; }
+  printf '理由の違う deny'
 }
