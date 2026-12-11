@@ -121,7 +121,7 @@ PY
 
 # 引数に検出器のパスがあれば、その直前に偽物を差し込んで本物の python3 へ渡す。他の呼び出し(起動の確認・deny の JSON)は
 # そのまま渡す。引数の位置で見ないのは、`-I` などの前置きの引数が付いても検出器の呼び出しにだけ差し込むため。
-# パスは本文へ埋めず環境変数で渡す。`%s` で埋めると空白で割れ、`%q` は C ロケールで dash の読めない `$'…'` を出す。
+# パスは本文へ埋めず環境変数で渡す。`%s` で埋めると空白で割れ、`%q` は C ロケールだと非 ASCII を含むパスで dash の読めない `$'…'` を出す。
 COMMENT_CASE_PYTHON="$(command -v python3)" || exit 1
 export COMMENT_CASE_FAKE="$fixture_dir/fake/fake_github.py" COMMENT_CASE_PYTHON
 cat >"$fixture_dir/bin/python3" <<'SH' &&
