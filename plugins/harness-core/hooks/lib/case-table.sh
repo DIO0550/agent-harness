@@ -13,6 +13,7 @@
 #   expected_decision <期待> <判定>            # `miss` / `overdeny` を表の綴りへ戻す
 #   report_case <期待> <判定> <ケースの名前>   # 1 件の結果を `ok` / `NG` で報告する
 #   report_cases_ran <表の名前> <回す前の件数> # 表のケースが 1 件以上走ったかを報告する
+#   report_planted_python_cases <フックのパス> <JSON> [<環境変数>] # python3 を乗っ取る json.py などを置いても止まるかを報告する
 #
 # 食い違いは `report_case` の戻り値と、変数 `cases_failed`(1 件でもあれば 1)の両方で分かる。
 # 表をループで回す判定表は、最後の文を `exit "$cases_failed"` にする。
@@ -204,4 +205,73 @@ report_cases_ran() {
   fi
   printf 'NG   %s のケースが 1 件も走っていない\n' "$table"
   cases_failed=1
+}
+
+# python3 が読みにいく場所(作業ディレクトリ・PYTHONPATH の先)に、import すると黙って終わる `json.py` か起動時に落ちる
+# `sitecustomize.py` を置いてフックへ 1 件流し、それでも止まるかを 3 ケース報告する。置いたものはフックにだけ掛け、
+# 判定の読み取り(`judge_output`)は呼び出し側の環境で行う。異常終了の deny は、検査が走らずに止まっただけなので NG にする。
+#
+# 環境は引数でだけ渡す。`$( )` やパイプの中から呼ばない(`cases_failed` が親へ戻らない)。
+#
+# @param $1 フックのパス
+# @param $2 フックへ渡す入力の JSON(`judge_payload` の第 2 引数と同じ)。何も置かなければ deny になるもの
+# @param $3 フックに足す環境変数(`名前=値` を 1 行に 1 つ。既定は無し)
+# @returns 3 ケースとも deny なら 0、それ以外は 1
+report_planted_python_cases() {
+  local hook="$1" payload="$2" environment="${3:-}" planted_dir="" placement label work_dir python_path verdict failed=0
+  planted_dir="$(mktemp -d)" || planted_dir=""
+  [ -z "$planted_dir" ] || plant_python_modules "$planted_dir"
+  while IFS='|' read -r placement label; do
+    work_dir="$planted_dir/neutral"
+    python_path="$planted_dir/$placement"
+    if [ "$placement" = cwd ]; then
+      work_dir="$planted_dir/cwd"
+      python_path="${PYTHONPATH:-}"
+    fi
+    verdict="error(mktemp)"
+    [ -z "$planted_dir" ] ||
+      verdict="$(printf '%s' "$payload" |
+        planted_python_verdict "$hook" "$work_dir" "${environment:+$environment$'\n'}PYTHONPATH=$python_path")"
+    report_case deny "$verdict" "$label" || failed=1
+  done <<'CASES'
+cwd|作業ディレクトリに import で黙って終わる json.py があっても止める
+pythonpath|PYTHONPATH の先に import で黙って終わる json.py があっても止める
+site|PYTHONPATH の先の sitecustomize.py が起動時に落ちても止める
+CASES
+  [ -z "$planted_dir" ] || rm -rf -- "$planted_dir"
+  return "$failed"
+}
+
+# `report_planted_python_cases` が使う置き場を作る。`cwd` と `pythonpath` に `json.py`、`site` に `sitecustomize.py`、
+# `neutral` は空(PYTHONPATH のケースの作業ディレクトリ)。
+#
+# @param $1 置き場の親ディレクトリ
+plant_python_modules() {
+  local planted_dir="$1"
+  mkdir -p "$planted_dir/cwd" "$planted_dir/pythonpath" "$planted_dir/site" "$planted_dir/neutral"
+  printf 'raise SystemExit(0)\n' >"$planted_dir/cwd/json.py"
+  printf 'raise SystemExit(0)\n' >"$planted_dir/pythonpath/json.py"
+  printf 'raise SystemExit(1)\n' >"$planted_dir/site/sitecustomize.py"
+}
+
+# 標準入力の入力の JSON を、作業ディレクトリと環境変数を変えたフックへ流し、判定を標準出力へ書く。
+#
+# @param $1 フックのパス
+# @param $2 フックを走らせる作業ディレクトリ
+# @param $3 フックに足す環境変数(`名前=値` を 1 行に 1 つ)
+# @returns `judge_output` と同じ。ただし理由に「異常終了」を含む deny は `error(異常終了の deny)`
+planted_python_verdict() {
+  local hook="$1" work_dir="$2" assignments output status verdict reason
+  mapfile -t assignments < <(printf '%s' "$3")
+  output="$(cd "$work_dir" && env "${assignments[@]}" bash "$hook")"
+  status=$?
+  verdict="$(judge_output "$output" "$status")"
+  if [ "$verdict" != deny ]; then
+    printf '%s' "$verdict"
+    return 0
+  fi
+  reason="$(printf '%s' "$output" |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])')"
+  [[ "$reason" == *異常終了* ]] && verdict="error(異常終了の deny)"
+  printf '%s' "$verdict"
 }

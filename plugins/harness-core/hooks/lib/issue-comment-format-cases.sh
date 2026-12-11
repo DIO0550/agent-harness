@@ -7,7 +7,8 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定か照会先が変わっている。
 #
 # 自リポジトリは、フックが CLAUDE_PROJECT_DIR の origin から決める。ここでは origin が `acme/widgets` の一時リポジトリ
-# (`hook_dir`)を CLAUDE_PROJECT_DIR に渡す。GitHub への照会は sitecustomize.py の合成応答へ向け、ネットワークを使わない。
+# (`hook_dir`)を CLAUDE_PROJECT_DIR に渡す。GitHub への照会は、PATH の先頭に置いた python3 が検出器の前に読む偽物
+# (`fake/fake_github.py`)の合成応答へ向け、ネットワークを使わない。
 # 配線(matcher)は `hooks-wiring-cases.sh` が見る。入力を組むのに jq を、フックと検出器に python3 を使う。
 set -uo pipefail
 
@@ -67,8 +68,10 @@ printf '%s\n' "$valid_body" >"$enterprise_dir/invalid.md"
 printf '%s\n' '不正なコメント' >"$enterprise_dir/wrong-format.md"
 lookup_log="$fixture_dir/lookups"
 
-# 照会先を固定した合成応答。ネットワークを使わず GET の行き先と回数も検査する。
-cat >"$fixture_dir/sitecustomize.py" <<'PY'
+# 照会先を固定した合成応答。ネットワークを使わず GET の行き先と回数も検査する。PYTHONPATH の sitecustomize.py に
+# しないのは、フックの python3 が `-I` で PYTHONPATH を読まなくても偽物を通すため。
+mkdir -p "$fixture_dir/fake" "$fixture_dir/bin" || exit 1
+cat >"$fixture_dir/fake/fake_github.py" <<'PY'
 import io
 import json
 import os
@@ -106,7 +109,19 @@ def urlopen(target, *args, **kwargs):
     raise HTTPError(url, 404, "fixture: no matching response", {}, None)
 
 urllib.request.urlopen = urlopen
+
+import runpy
+import sys
+
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
 PY
+
+# 引数に検出器のパスがあれば、その直前に偽物を差し込んで本物の python3 へ渡す。他の呼び出し(起動の確認・deny の JSON)は
+# そのまま渡す。引数の位置で見ないのは、`-I` などの前置きの引数が付いても検出器の呼び出しにだけ差し込むため。
+printf '#!/bin/sh\nfor arg do\n  shift\n  case "$arg" in *issue-comment-format-violations.py) set -- "$@" %s ;; esac\n  set -- "$@" "$arg"\ndone\nexec %s "$@"\n' \
+  "$fixture_dir/fake/fake_github.py" "$(command -v python3)" >"$fixture_dir/bin/python3" &&
+  chmod +x "$fixture_dir/bin/python3" || exit 1
 
 
 # deny の理由には修正に必要な 8 種類の見出しを載せる。
@@ -166,7 +181,7 @@ run_case() {
   payload="$(jq -nc --arg n "$tool" --arg cwd "$cwd" --argjson input "$input" \
     '{tool_name: $n, cwd: $cwd, tool_input: $input}')" || exit 1
   : >"$lookup_log"
-  output="$(env -u GH_HOST -u GH_REPO PYTHONPATH="$fixture_dir" PYTHONDONTWRITEBYTECODE=1 \
+  output="$(env -u GH_HOST -u GH_REPO PATH="$fixture_dir/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 \
     COMMENT_CASE_API="$api_base" COMMENT_CASE_LOOKUPS="$lookup_log" COMMENT_CASE_SECONDS="$elapsed" bash "$hook" <<<"$payload")"
   status=$?
   decision="$(judge_output "$output" "$status")"
@@ -314,5 +329,14 @@ gh api 'repos/$self_repo/issues/comments/102' -X PATCH -f body=bad
 gh issue comment 2 -b bad
 " '{command: $command}')" || exit 1
 run_case deny issues/comments/102,issues/2 "コメント編集も同じ予算を使い、残り時間が無ければ照会しない" Bash "$input" "$fixture_dir" 8
+
+: >"$lookup_log"
+input="$(jq -nc --arg repo "$self_repo" '$repo | split("/") as [$owner, $name] |
+  {owner: $owner, repo: $name, issue_number: 1, body: "不正なコメント"}')" || exit 1
+report_planted_python_cases "$hook" "$(jq -nc --argjson input "$input" '{tool_name: "mcp__github__add_issue_comment", tool_input: $input}')" \
+  "PATH=$fixture_dir/bin:$PATH
+COMMENT_CASE_API=$api_base
+COMMENT_CASE_LOOKUPS=$lookup_log
+COMMENT_CASE_SECONDS=0"
 
 exit "$cases_failed"

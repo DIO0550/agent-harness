@@ -89,4 +89,6 @@ pass|他リポジトリへの assign は通す|{"method":"update","owner":"someo
 MCP_CASES
 report_cases_ran MCP_CASES "$cases_before"
 
+report_planted_python_cases "$hook" '{"tool_name":"Bash","tool_input":{"command":"gh issue create -t t -b b -a DIO0550"}}'
+
 exit "$cases_failed"
