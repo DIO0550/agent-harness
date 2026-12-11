@@ -210,6 +210,8 @@ report_cases_ran() {
 # python3 が読みにいく場所(作業ディレクトリ・PYTHONPATH の先)に、import すると黙って終わる `json.py` か起動時に落ちる
 # `sitecustomize.py` を置いてフックへ 1 件流し、それでも止まるかを 3 ケース報告する。置いたものはフックにだけ掛け、
 # 判定の読み取り(`judge_output`)は呼び出し側の環境で行う。異常終了の deny は、検査が走らずに止まっただけなので NG にする。
+# 置き場(`mktemp -d` と `plant_python_modules`)を作れなければ、3 ケースともフックを走らせずに `error(mktemp)` /
+# `error(置き場づくり)` の NG にする。置けないまま走らせると、何も置かない入力なので deny になり黙って ok になる。
 #
 # 環境は引数でだけ渡す。`$( )` やパイプの中から呼ばない(`cases_failed` が親へ戻らない)。
 #
@@ -218,9 +220,13 @@ report_cases_ran() {
 # @param $3 フックに足す環境変数(`名前=値` を 1 行に 1 つ。既定は無し)
 # @returns 3 ケースとも deny なら 0、それ以外は 1
 report_planted_python_cases() {
-  local hook="$1" payload="$2" environment="${3:-}" planted_dir="" placement label work_dir python_path verdict failed=0
+  local hook="$1" payload="$2" environment="${3:-}" planted_dir="" planting_error="error(mktemp)"
+  local placement label work_dir python_path verdict failed=0
   planted_dir="$(mktemp -d)" || planted_dir=""
-  [ -z "$planted_dir" ] || plant_python_modules "$planted_dir"
+  if [ -n "$planted_dir" ]; then
+    planting_error="error(置き場づくり)"
+    plant_python_modules "$planted_dir" && planting_error=""
+  fi
   while IFS='|' read -r placement label; do
     work_dir="$planted_dir/neutral"
     python_path="$planted_dir/$placement"
@@ -228,8 +234,8 @@ report_planted_python_cases() {
       work_dir="$planted_dir/cwd"
       python_path="${PYTHONPATH:-}"
     fi
-    verdict="error(mktemp)"
-    [ -z "$planted_dir" ] ||
+    verdict="$planting_error"
+    [ -n "$planting_error" ] ||
       verdict="$(printf '%s' "$payload" |
         planted_python_verdict "$hook" "$work_dir" "${environment:+$environment$'\n'}PYTHONPATH=$python_path")"
     report_case deny "$verdict" "$label" || failed=1
@@ -246,12 +252,13 @@ CASES
 # `neutral` は空(PYTHONPATH のケースの作業ディレクトリ)。
 #
 # @param $1 置き場の親ディレクトリ
+# @returns ディレクトリとファイルをすべて作れたら 0、どれかで失敗したら 0 以外(そこから先は作らない)
 plant_python_modules() {
   local planted_dir="$1"
-  mkdir -p "$planted_dir/cwd" "$planted_dir/pythonpath" "$planted_dir/site" "$planted_dir/neutral"
-  printf 'raise SystemExit(0)\n' >"$planted_dir/cwd/json.py"
-  printf 'raise SystemExit(0)\n' >"$planted_dir/pythonpath/json.py"
-  printf 'raise SystemExit(1)\n' >"$planted_dir/site/sitecustomize.py"
+  mkdir -p "$planted_dir/cwd" "$planted_dir/pythonpath" "$planted_dir/site" "$planted_dir/neutral" &&
+    printf 'raise SystemExit(0)\n' >"$planted_dir/cwd/json.py" &&
+    printf 'raise SystemExit(0)\n' >"$planted_dir/pythonpath/json.py" &&
+    printf 'raise SystemExit(1)\n' >"$planted_dir/site/sitecustomize.py"
 }
 
 # 標準入力の入力の JSON を、作業ディレクトリと環境変数を変えたフックへ流し、判定を標準出力へ書く。

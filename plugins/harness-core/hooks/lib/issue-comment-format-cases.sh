@@ -8,7 +8,8 @@
 #
 # 自リポジトリは、フックが CLAUDE_PROJECT_DIR の origin から決める。ここでは origin が `acme/widgets` の一時リポジトリ
 # (`hook_dir`)を CLAUDE_PROJECT_DIR に渡す。GitHub への照会は、PATH の先頭に置いた python3 が検出器の前に読む偽物
-# (`fake/fake_github.py`)の合成応答へ向け、ネットワークを使わない。
+# (`fake/fake_github.py`)の合成応答へ向け、ネットワークを使わない。偽物を読み損ねた照会も外へ出ないよう、プロキシの
+# 環境変数を閉じたポート(`127.0.0.1:9`)へ向けて塞いである。外すと、読み損ねたときに本物の GitHub へ照会が出る。
 # 配線(matcher)は `hooks-wiring-cases.sh` が見る。入力を組むのに jq を、フックと検出器に python3 を使う。
 set -uo pipefail
 
@@ -25,6 +26,7 @@ fixture_dir="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "$fixture_dir"' EXIT
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG GIT_CONFIG_PARAMETERS
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=0
+export HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9 NO_PROXY= no_proxy=
 hook_dir="$fixture_dir/hook"
 hook="$lib_dir/../block-issue-comment-format.sh"
 other_dir="$fixture_dir/other"
@@ -119,8 +121,18 @@ PY
 
 # 引数に検出器のパスがあれば、その直前に偽物を差し込んで本物の python3 へ渡す。他の呼び出し(起動の確認・deny の JSON)は
 # そのまま渡す。引数の位置で見ないのは、`-I` などの前置きの引数が付いても検出器の呼び出しにだけ差し込むため。
-printf '#!/bin/sh\nfor arg do\n  shift\n  case "$arg" in *issue-comment-format-violations.py) set -- "$@" %s ;; esac\n  set -- "$@" "$arg"\ndone\nexec %s "$@"\n' \
-  "$fixture_dir/fake/fake_github.py" "$(command -v python3)" >"$fixture_dir/bin/python3" &&
+# パスは本文へ埋めず環境変数で渡す。`%s` で埋めると空白で割れ、`%q` は C ロケールで dash の読めない `$'…'` を出す。
+COMMENT_CASE_PYTHON="$(command -v python3)" || exit 1
+export COMMENT_CASE_FAKE="$fixture_dir/fake/fake_github.py" COMMENT_CASE_PYTHON
+cat >"$fixture_dir/bin/python3" <<'SH' &&
+#!/bin/sh
+for arg do
+  shift
+  case "$arg" in *issue-comment-format-violations.py) set -- "$@" "${COMMENT_CASE_FAKE:?}" ;; esac
+  set -- "$@" "$arg"
+done
+exec "${COMMENT_CASE_PYTHON:?}" "$@"
+SH
   chmod +x "$fixture_dir/bin/python3" || exit 1
 
 

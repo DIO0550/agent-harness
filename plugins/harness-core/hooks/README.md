@@ -57,7 +57,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/issue-assign-violations.py` | `block-issue-assign.sh` | Issue に assignee を付ける呼び出しの検出器。Bash の字句分割は `issue-flow-kind-violations.py` を import して共有する。assign とみなす形は docstring が持つ |
 | `lib/issue-assign-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表(deny / pass / miss)。一時リポジトリの origin を自リポジトリとして渡す。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路も見る |
 | `lib/issue-comment-format-violations.py` | `block-issue-comment-format.sh` | 自リポジトリの Issue コメントの書式の検出器。Bash の字句分割は `issue-flow-kind-violations.py` と共有し、書式不正のときだけ、Issue と PR で共有される経路について番号が Issue かを照会して区別する |
-| `lib/issue-comment-format-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表。GitHub への照会は、検出器の前に偽物を読む PATH 上の `python3` の合成応答へ向け、ネットワークを使わない。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路も見る |
+| `lib/issue-comment-format-cases.sh` | `harness/githooks/pre-push`(素の `TMPDIR` と、空白を含む `TMPDIR` の 2 回。「動作確認」でも手で走らせる) | 上の検出器とフックの判定表。GitHub への照会は、検出器の前に偽物を読む PATH 上の `python3` の合成応答へ向け、ネットワークを使わない。偽物を読み損ねた照会も外へ出ないよう、プロキシの環境変数を閉じたポートへ向けて塞いである。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路も見る |
 | `lib/issue-flow-kind-fixtures.sh` | 上の判定表 2 本 | 2 本が共有する前提(自リポジトリの origin・提案の行・本文のファイルを置く `place_files`) |
 | `lib/command-literals.sh` | `block-git-add-all.sh` / `block-commit-md-heading.sh` が `source` する | コマンド文字列から、すべてのヒアドキュメントの本文を出す `heredoc_bodies` と、本文と引用符の中を除いて 1 行にする `command_line_outside_literals`。awk(POSIX の機能だけ)と sed で近似し、字句解析は持たない。**フック本体の部品を共有しない決まりの例外**(理由はファイルの冒頭) |
 | `lib/git-add-all-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-git-add-all.sh` の判定表(deny / pass / miss) |
