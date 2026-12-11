@@ -65,7 +65,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/protected-branch-edit-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-protected-branch-edit.sh` の判定表。一時リポジトリでブランチ・detached HEAD・作業ディレクトリを変えて deny / pass / miss / overdeny を確かめる |
 | `lib/code-style-violations.cjs` | `block-code-style-violation.sh` | コード規約の違反の検出器。書き換え後の内容を組み、`typescript` のコンパイラ API で構文木にして、書き換え前より増えた違反だけを報告する。違反の種類・1 ファイル 1 関数の例外・終了コードは doc と定数が持つ |
 | `lib/python-code-style-violations.py` | `block-code-style-violation.sh` | Python のコード規約の違反の検出器。書き換え後の内容を組み(規則は上の検出器と同じ)、`ast` で構文木にして、書き換え前より増えた `elif` の連鎖だけを報告する。終了コードは doc が持つ |
-| `lib/code-style-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・作業ディレクトリか PYTHONPATH に `json.py` がある・標準入出力が ASCII の python3(LC_ALL=C・UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す |
+| `lib/code-style-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII の python3(LC_ALL=C・UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す |
 
 ## 強制力の序列 — フックが発火しない実行環境がある
 
