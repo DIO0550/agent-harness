@@ -135,7 +135,7 @@ bash harness/records/count.sh             # 分類ごとの再発数を数える
 bash harness/records/count.sh --ratchet   # 常時ロード（AGENTS.md と paths の無い rules/）の行数と上限を突き合わせる
 HARNESS_CORE_ROOT=plugins/harness-core bash harness/records/count.sh --shrink   # 縮める候補を出す（harness-growth の Step 3）
 bash harness/records/count-cases.sh       # 記録の集計の判定表
-bash harness/githooks/run-case-tables.sh   # プラグインと .github/scripts/ の判定表（issue-flow-kind-real-gh-cases.sh と scaffold/templates の写しを除く）
+bash harness/githooks/run-case-tables.sh   # プラグインと .github/scripts/ の判定表（除くものは harness/githooks/README.md「何が走るか」）
 claude plugin validate --strict . && claude plugin validate --strict plugins/harness-core  # マニフェストの検査
 ```
 

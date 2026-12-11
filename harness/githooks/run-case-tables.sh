@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# プラグインと .github/scripts/ の判定表を走らせる（issue-flow-kind-real-gh-cases.sh と scaffold/templates の写しを除く）。呼ぶ側は harness/githooks/README.md「何が走るか」の表。
+# プラグインと .github/scripts/ の判定表を走らせる。除くものと呼ぶ側は harness/githooks/README.md「何が走るか」の表。
 # python3 と jq が要る（無い環境で飛ばすか落とすかは呼ぶ側が決める）。
 set -e
 

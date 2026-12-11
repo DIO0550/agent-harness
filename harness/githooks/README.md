@@ -42,6 +42,7 @@ git config --get core.hooksPath   # → harness/githooks
 検査できないことを理由に push を止めても検査の質は上がらないため。
 
 CI（`.github/workflows/case-tables.yml`）は判定表（`run-case-tables.sh` が走らせるものと `issue-flow-kind-real-gh-cases.sh`）を飛ばさない。
+ただし `code-style-cases.sh` が typescript を読めないときに TS / JS の表を飛ばす skip は、CI でも skip のまま通る（#125 で閉じるまで）。
 道具が無ければ「道具の版」のステップで落ち、作れなかったロケールの行は `CI` が立っているので skip ではなく NG になる。
 
 版の上げ忘れの検査は `jq` だけを見て飛ばす（判定表とは別の文言で出る）。比べる相手の `origin/main` がこの環境に無いときも飛ばす。

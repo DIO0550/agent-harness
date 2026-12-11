@@ -42,7 +42,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 
 `lib/` はフック本体から読む共有部品と、フックの判定を手で確かめるための表の置き場。
 `hooks.json` からは参照しない。
-判定表は `harness/githooks/run-case-tables.sh` がまとめて走らせる（それを呼ぶ側は `harness/githooks/README.md`「何が走るか」）。
+判定表は、一部を除いて `harness/githooks/run-case-tables.sh` がまとめて走らせる（除くものと、それを呼ぶ側は `harness/githooks/README.md`「何が走るか」）。
 
 | ファイル | 使う側 | 内容 |
 | --- | --- | --- |

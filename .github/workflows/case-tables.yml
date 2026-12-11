@@ -37,7 +37,7 @@ jobs:
           fetch-depth: 1
 
       - name: TS / JS の表が読む typescript
-        run: npm install -g typescript@6.0.2
+        run: npm install -g --ignore-scripts typescript@6.0.2
 
       # 無い道具があればここで落ちる（run: の既定のシェルは bash -e）。パイプを置くと pipefail が無く、道具が無くても通る。
       - name: 道具の版
