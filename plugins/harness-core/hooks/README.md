@@ -42,30 +42,31 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 
 `lib/` はフック本体から読む共有部品と、フックの判定を手で確かめるための表の置き場。
 `hooks.json` からは参照しない。
+判定表は、一部を除いて `harness/githooks/run-case-tables.sh` がまとめて走らせる（除くものと、それを呼ぶ側は `harness/githooks/README.md`「何が走るか」）。
 
 | ファイル | 使う側 | 内容 |
 | --- | --- | --- |
 | `lib/case-table.sh` | 下の `*-cases.sh` が表の走行部を使う（`hooks-wiring-cases.sh`・`issue-flow-kind-real-gh-cases.sh` は除く）。その 2 つと `scaffold/lib/` の `*-cases.sh`・`.github/scripts/check-plugin-version-bump-cases.sh` は `report_case` / `report_cases_ran` だけを使う | 判定表の走行部。フックへ JSON を流し、`permissionDecision` が `deny` か・JSON として妥当か・フックが 0 で終わるかまで見る。**判定表は共有してよいが、フック本体は共有しない**（表は `source` の失敗がその場で落ちて分かるのに対し、フックは PreToolUse のフェイルオープンに吸われて黙って素通りするため） |
-| `lib/canary-cases.sh` | 手で実行する（「動作確認」） | `hook-canary.sh` へ判定表を流す |
-| `lib/run-without-install-cases.sh` | 手で実行する（「動作確認」） | `block-run-without-install.sh` へ判定表を流す。あわせて jq の無い経路（PATH を絞って狙って踏む）も検算する |
-| `lib/hooks-wiring-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `hooks.json` の配線の判定表。期待する (イベント; matcher; スクリプト) の組を表に持ち、`hooks.json` から取り出した組と過不足なく照合する。直下のスクリプトがすべて配線されていること・command の指すスクリプトの実在・command の形も見る（他の判定表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは全件通る） |
-| `lib/verification-agent-cases.sh` | `harness/githooks/pre-push`（「動作確認」でも手で走らせる） | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ Task/Agent と git の呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する。確かめる項目は判定表の冒頭コメントと各ケースの名前が持つ |
-| `lib/parent-session-edit-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write の呼び出しを流し、親の編集の拒否と素通りが期待どおりかを報告する。2 本は発火ログのパスを各自で組み立てるので、その綴りが揃っていることもここで守る。確かめる項目は各ケースの名前が持つ |
+| `lib/canary-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `hook-canary.sh` へ判定表を流す |
+| `lib/run-without-install-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `block-run-without-install.sh` へ判定表を流す。あわせて jq の無い経路（PATH を絞って狙って踏む）も検算する |
+| `lib/hooks-wiring-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `hooks.json` の配線の判定表。期待する (イベント; matcher; スクリプト) の組を表に持ち、`hooks.json` から取り出した組と過不足なく照合する。直下のスクリプトがすべて配線されていること・command の指すスクリプトの実在・command の形も見る（他の判定表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは全件通る） |
+| `lib/verification-agent-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ Task/Agent と git の呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する。確かめる項目は判定表の冒頭コメントと各ケースの名前が持つ |
+| `lib/parent-session-edit-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write の呼び出しを流し、親の編集の拒否と素通りが期待どおりかを報告する。2 本は発火ログのパスを各自で組み立てるので、その綴りが揃っていることもここで守る。確かめる項目は各ケースの名前が持つ |
 | `lib/issue-flow-kind-violations.py` | `block-issue-without-flow-kind.sh` | Issue を作る呼び出しが作業の種類を決めているかを見る検出器。Bash は bash と同じ規則で字句に分けてから読む。種別の一覧と意味、行の書式は検出器の docstring と定数が持つ |
-| `lib/issue-flow-kind-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表。検出器の表は python3 を 1 回だけ起動して検出器を import し、ケースごとに判定の関数を呼ぶ。フックの表はフックを一時ディレクトリへ写し、検出器を CLI として走らせて deny / pass と拒否文の並びを確かめる。検出器の種別と docstring の一覧の一致も見る。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路、標準入出力が ASCII か EUC-JP の python3 の経路も見る |
-| `lib/issue-flow-kind-real-gh-cases.sh` | 手で実行する(「動作確認」) | 検出器が通す作成を、実物の bash と gh で走らせる判定表。入力は `issue-flow-kind-cases.sh` の検出器の表(`miss` 以外の `bash` 形)と、送るものを変える指定を 1 つ足した形。gh は手元のダミーのサーバーへ向け、検出器が pass なのに自リポジトリへ `flow:*` も宣言の行も無い作成を送ったら NG。gh と openssl が要り、1 回 14 秒ほどかかる(実測)ので push 前検査には入れない。検出器か `issue-flow-kind-cases.sh` を触ったら走らせる |
+| `lib/issue-flow-kind-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表。検出器の表は python3 を 1 回だけ起動して検出器を import し、ケースごとに判定の関数を呼ぶ。フックの表はフックを一時ディレクトリへ写し、検出器を CLI として走らせて deny / pass と拒否文の並びを確かめる。検出器の種別と docstring の一覧の一致も見る。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路、標準入出力が ASCII か EUC-JP の python3 の経路も見る |
+| `lib/issue-flow-kind-real-gh-cases.sh` | `.github/workflows/case-tables.yml`(「動作確認」でも手で走らせる) | 検出器が通す作成を、実物の bash と gh で走らせる判定表。入力は `issue-flow-kind-cases.sh` の検出器の表(`miss` 以外の `bash` 形)と、送るものを変える指定を 1 つ足した形。gh は手元のダミーのサーバーへ向け、検出器が pass なのに自リポジトリへ `flow:*` も宣言の行も無い作成を送ったら NG。gh と openssl が要り、1 回 14 秒ほどかかる(実測)ので push 前検査には入れず、CI でだけ走らせる。検出器か `issue-flow-kind-cases.sh` を触ったら走らせる |
 | `lib/issue-assign-violations.py` | `block-issue-assign.sh` | Issue に assignee を付ける呼び出しの検出器。Bash の字句分割は `issue-flow-kind-violations.py` を import して共有する。assign とみなす形は docstring が持つ |
-| `lib/issue-assign-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表(deny / pass / miss)。一時リポジトリの origin を自リポジトリとして渡す。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路、標準入出力が ASCII か EUC-JP の python3 の経路も見る |
+| `lib/issue-assign-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表(deny / pass / miss)。一時リポジトリの origin を自リポジトリとして渡す。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路、標準入出力が ASCII か EUC-JP の python3 の経路も見る |
 | `lib/issue-comment-format-violations.py` | `block-issue-comment-format.sh` | 自リポジトリの Issue コメントの書式の検出器。Bash の字句分割は `issue-flow-kind-violations.py` と共有し、書式不正のときだけ、Issue と PR で共有される経路について番号が Issue かを照会して区別する |
-| `lib/issue-comment-format-cases.sh` | `harness/githooks/pre-push`(素の `TMPDIR` と、空白を含む `TMPDIR` の 2 回。「動作確認」でも手で走らせる) | 上の検出器とフックの判定表。GitHub への照会は、検出器の前に偽物を読む PATH 上の `python3` の合成応答へ向け、ネットワークを使わない。プロキシの環境変数は閉じたポートへ向けて塞いである(理由はファイルの冒頭)。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路、標準入出力が ASCII か EUC-JP の python3 の経路も見る。標準入出力の文字コードを変えたケースは偽物を通らない(理由はファイルの冒頭) |
+| `lib/issue-comment-format-cases.sh` | `harness/githooks/run-case-tables.sh`(素の `TMPDIR` と、空白を含む `TMPDIR` の 2 回。「動作確認」でも手で走らせる) | 上の検出器とフックの判定表。GitHub への照会は、検出器の前に偽物を読む PATH 上の `python3` の合成応答へ向け、ネットワークを使わない。プロキシの環境変数は閉じたポートへ向けて塞いである(理由はファイルの冒頭)。作業ディレクトリか PYTHONPATH に `json.py` がある経路と、PYTHONPATH に `sitecustomize.py` がある経路、標準入出力が ASCII か EUC-JP の python3 の経路も見る。標準入出力の文字コードを変えたケースは偽物を通らない(理由はファイルの冒頭) |
 | `lib/issue-flow-kind-fixtures.sh` | 上の判定表 2 本 | 2 本が共有する前提(自リポジトリの origin・提案の行・本文のファイルを置く `place_files`) |
 | `lib/command-literals.sh` | `block-git-add-all.sh` / `block-commit-md-heading.sh` が `source` する | コマンド文字列から、すべてのヒアドキュメントの本文を出す `heredoc_bodies` と、本文と引用符の中を除いて 1 行にする `command_line_outside_literals`。awk(POSIX の機能だけ)と sed で近似し、字句解析は持たない。**フック本体の部品を共有しない決まりの例外**(理由はファイルの冒頭) |
-| `lib/git-add-all-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-git-add-all.sh` の判定表(deny / pass / miss) |
-| `lib/commit-md-heading-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-commit-md-heading.sh` の判定表(deny / pass / miss / overdeny) |
-| `lib/protected-branch-edit-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | `block-protected-branch-edit.sh` の判定表。一時リポジトリでブランチ・detached HEAD・作業ディレクトリを変えて deny / pass / miss / overdeny を確かめる |
+| `lib/git-add-all-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `block-git-add-all.sh` の判定表(deny / pass / miss) |
+| `lib/commit-md-heading-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `block-commit-md-heading.sh` の判定表(deny / pass / miss / overdeny) |
+| `lib/protected-branch-edit-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `block-protected-branch-edit.sh` の判定表。一時リポジトリでブランチ・detached HEAD・作業ディレクトリを変えて deny / pass / miss / overdeny を確かめる |
 | `lib/code-style-violations.cjs` | `block-code-style-violation.sh` | コード規約の違反の検出器。書き換え後の内容を組み、`typescript` のコンパイラ API で構文木にして、書き換え前より増えた違反だけを報告する。違反の種類・1 ファイル 1 関数の例外・終了コードは doc と定数が持つ |
 | `lib/python-code-style-violations.py` | `block-code-style-violation.sh` | Python のコード規約の違反の検出器。書き換え後の内容を組み(規則は上の検出器と同じ)、`ast` で構文木にして、書き換え前より増えた `elif` の連鎖だけを報告する。終了コードは doc が持つ |
-| `lib/code-style-cases.sh` | `harness/githooks/pre-push`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII か EUC-JP の python3(UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す |
+| `lib/code-style-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII か EUC-JP の python3(UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す |
 
 ## 強制力の序列 — フックが発火しない実行環境がある
 
@@ -99,7 +100,7 @@ git のイベントに対応物が無い。
 | `post-merge-review.sh`(マージ後の提示) | **無し**。提示するだけでブロックしないので、落ちても穴は開かない |
 | `block-issue-without-flow-kind.sh`(セッション中の行為の禁止) | **無し**。Issue の作成は push と関係なく起き、リポジトリに痕跡が残らない |
 | `block-issue-assign.sh`(セッション中の行為の禁止) | **無し**。Issue の操作は push と関係なく起き、リポジトリに痕跡が残らない |
-| `block-issue-comment-format.sh`(投稿の検査) | **無し**。判定表は層 2 でも走るが、実際の投稿は検査しない |
+| `block-issue-comment-format.sh`(投稿の検査) | **無し**。判定表は層 1・2 で走るが、実際の投稿は検査しない |
 | `block-git-add-all.sh`(セッション中の行為の禁止) | **無し**。どのコマンドでステージしたかはコミットに残らない |
 | `block-commit-md-heading.sh`(コミット本文の検査) | **無し**。ただし本文はコミットに残るので、push 前・CI へ移せる(まだ移していない) |
 | `block-protected-branch-edit.sh`(セッション中の行為の禁止) | **無し**。取り込む側が GitHub のブランチ保護を掛けていれば、push の時点では止まる |

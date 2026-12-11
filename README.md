@@ -135,23 +135,8 @@ bash harness/records/count.sh             # 分類ごとの再発数を数える
 bash harness/records/count.sh --ratchet   # 常時ロード（AGENTS.md と paths の無い rules/）の行数と上限を突き合わせる
 HARNESS_CORE_ROOT=plugins/harness-core bash harness/records/count.sh --shrink   # 縮める候補を出す（harness-growth の Step 3）
 bash harness/records/count-cases.sh       # 記録の集計の判定表
-bash plugins/harness-core/scaffold/lib/detect-cases.sh    # harness-init の検出の判定表
-bash plugins/harness-core/scaffold/lib/scaffold-cases.sh  # harness-init の書き出しと harness-sync の取り込みの判定表
-bash plugins/harness-core/scaffold/lib/drift-cases.sh     # harness-init の写しと原本の照合の判定表
-bash plugins/harness-core/hooks/lib/canary-cases.sh    # カナリアの判定表
-bash plugins/harness-core/hooks/lib/run-without-install-cases.sh   # 取ってきて即実行するコマンドの判定表
-bash plugins/harness-core/hooks/lib/verification-agent-cases.sh    # 実行中フラグの判定表
-bash plugins/harness-core/hooks/lib/parent-session-edit-cases.sh   # 親セッションの編集の拒否の判定表
-bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh       # Issue の作業の種類の判定表
-bash plugins/harness-core/hooks/lib/issue-assign-cases.sh          # Issue の assign の拒否の判定表
-bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh  # Issue コメントの書式の判定表
-bash plugins/harness-core/hooks/lib/git-add-all-cases.sh           # git add -A の拒否の判定表
-bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh     # コミット本文の行頭 # の拒否の判定表
-bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh # 保護ブランチの編集の拒否の判定表
-bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh # プラグインのフックの配線の判定表
+bash harness/githooks/run-case-tables.sh   # プラグインと .github/scripts/ の判定表（除くものは harness/githooks/README.md「何が走るか」）
 claude plugin validate --strict . && claude plugin validate --strict plugins/harness-core  # マニフェストの検査
-bash .github/scripts/check-pr-closing-issue-cases.sh  # 閉じる Issue の検査の判定表
-bash .github/scripts/check-plugin-version-bump-cases.sh  # プラグインの版の上げ忘れの検査の判定表
 ```
 
 ## 移植元から持ってこなかったもの

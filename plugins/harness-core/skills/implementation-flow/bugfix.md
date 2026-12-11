@@ -24,7 +24,8 @@
 
 - 置くファイルと、テストの名前(仕様の文。`rules/testing.md`)。このリポジトリのフックなら
   判定表(`*-cases.sh`)のケース
-- 再現テストを走らせる検査(このリポジトリでは `harness/githooks/pre-push` が呼ぶ判定表。
+- 再現テストを走らせる検査(このリポジトリでは `harness/githooks/pre-push` が呼ぶ判定表で、プラグインと `.github/scripts/` の表は
+  `harness/githooks/run-case-tables.sh` 経由。
   ソースを持つ取り込み側では、その言語のテストランナー)
 - 修正前のコードで**落ちる確認箇所**(どの assert か・判定表のどのケースか)と、期待した値・実際に出る値。
   あわせて [RED の判定](SKILL.md#red-の判定)に従って予想する失敗の 1 行目
