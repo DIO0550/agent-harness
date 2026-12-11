@@ -649,8 +649,7 @@ report_case deny "$(verdict_in_project_cwd "$work" 'gh issue create -t x -R othe
   "CLAUDE_PROJECT_DIR が git リポジトリでなければ、作業ディレクトリが自リポジトリでも -R other/repo の作成は種類を求めて止める"
 
 # 拒否文は、欠けた作成 1 件で一度だけ取り、文面と並びを見る(JSON の文字列から戻して、引用符や `\` を字面で比べる)。
-reason="$(run_hook real ok ok "$(payload bash 'gh issue create -t x')" |
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])')"
+reason="$(run_hook real ok ok "$(payload bash 'gh issue create -t x')" | deny_reason)"
 
 # 拒否文の中で、文が最初に現れる位置を返す。無ければ -1。
 #
@@ -679,7 +678,7 @@ while IFS='|' read -r label text; do
 done <<<"$reason_cases"
 report_cases_ran reason_cases "$cases_before"
 
-sections_reason="$(run_hook real ok ok "$(payload bash "gh issue create -t x -l flow:feature --body '$missing_completion_body'")")"
+sections_reason="$(run_hook real ok ok "$(payload bash "gh issue create -t x -l flow:feature --body '$missing_completion_body'")" | deny_reason)"
 found="載らない"
 [[ "$sections_reason" == *"完了の確かめ方"* ]] && found="載る"
 report_case "載る" "$found" "sections-hook-guidance 不足した見出しを拒否文に載せる"
@@ -720,5 +719,10 @@ report_covered_kinds "$detector" "$(kinds_in_categories "$cases" issue-flow-kind
 # `$hook` は検出器をスタブに替えた写しのことがあるので、本物のフックを走らせる。
 report_planted_python_cases "$lib_dir/../block-issue-without-flow-kind.sh" \
   '{"tool_name":"Bash","tool_input":{"command":"gh issue create -t x -b 本文"}}'
+
+report_stdio_encoding_cases "$lib_dir/../block-issue-without-flow-kind.sh" <<ENCODING_CASES
+deny|種類の無い日本語の本文の作成を、UTF-8 のときと同じ理由で止める|{"tool_name":"Bash","tool_input":{"command":"gh issue create -t x -b 本文"}}
+pass|種類と日本語の共通節を揃えた作成を通す|{"tool_name":"mcp__github__issue_write","tool_input":{"method":"create","owner":"acme","repo":"widgets","title":"x","labels":["flow:feature"],"body":$(json_string "$sections_body")}}
+ENCODING_CASES
 
 exit "$cases_failed"

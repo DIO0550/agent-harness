@@ -91,4 +91,8 @@ report_cases_ran MCP_CASES "$cases_before"
 
 report_planted_python_cases "$hook" '{"tool_name":"Bash","tool_input":{"command":"gh issue create -t t -b b -a DIO0550"}}'
 
+report_stdio_encoding_cases "$hook" <<'ENCODING_CASES'
+deny|日本語の題を持つ gh issue create の -a を、UTF-8 のときと同じ理由で止める|{"tool_name":"Bash","tool_input":{"command":"gh issue create -t 日本語の題 -b 本文 -a DIO0550"}}
+ENCODING_CASES
+
 exit "$cases_failed"
