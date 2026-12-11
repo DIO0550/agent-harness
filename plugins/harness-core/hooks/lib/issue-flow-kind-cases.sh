@@ -717,4 +717,8 @@ report_cases_ran cli_cases "$cases_before"
 report_documented_kinds "$detector"
 report_covered_kinds "$detector" "$(kinds_in_categories "$cases" issue-flow-kind-)"
 
+# `$hook` は検出器をスタブに替えた写しのことがあるので、本物のフックを走らせる。
+report_planted_python_cases "$lib_dir/../block-issue-without-flow-kind.sh" \
+  '{"tool_name":"Bash","tool_input":{"command":"gh issue create -t x -b 本文"}}'
+
 exit "$cases_failed"
