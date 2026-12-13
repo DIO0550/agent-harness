@@ -65,3 +65,6 @@ bash plugins/harness-core/scaffold/lib/scaffold-cases.sh
 
 echo "pre-push: harness-init の写しと原本の照合の判定表"
 bash plugins/harness-core/scaffold/lib/drift-cases.sh
+
+echo "pre-push: 道具やロケールが欠けて走らせられない行の判定表"
+bash plugins/harness-core/hooks/lib/unrunnable-cases.sh
