@@ -4,7 +4,7 @@
 # PreToolUse の入力をフックへ流し、TypeScript / JavaScript と Python の編集の拒否と素通りが期待どおりかを 1 コマンドで確かめる。
 #
 # 使い方: bash plugins/harness-core/hooks/lib/code-style-cases.sh(agent-harness のリポジトリルートから)
-# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
+# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている(`CI` が空でなければ、道具の欠けで走らせられなかった表も `NG` で出る)。
 #
 # 表は 3 つの形。Write の表は `期待|ケース名|ファイル名|書く内容`、Edit の表は `期待|ケース名|ファイル名|元の内容|old_string|new_string`、
 # MultiEdit の表は `期待|ケース名|ファイル名|元の内容|edits の JSON`。期待の種類は `case-table.sh` の `expected_decision`。

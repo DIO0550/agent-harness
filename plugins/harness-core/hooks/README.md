@@ -276,7 +276,7 @@ bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
 bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh
 bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
 
-# TS / JS と Python のコード規約の判定表(python3 が要る。node と typescript が無ければ TS / JS の表だけ飛ばしたと出す。`CI` が空でなければ NG)
+# TS / JS と Python のコード規約の判定表(python3 が要る。node と typescript が無ければ TS / JS の表だけ飛ばしたと出す。飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)
 bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
 # 道具やロケールが欠けて走らせられない行を、CI が空なら skip、空でなければ NG にするかの判定表
