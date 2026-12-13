@@ -16,12 +16,13 @@
 #   report_planted_python_cases <フックのパス> <JSON> [<環境変数>] # python3 を乗っ取る json.py などを置いても止まるかを報告する
 #   planted_python_verdict <フックのパス> <作業ディレクトリ> <環境変数> # 標準入力の JSON を、場所と環境を変えたフックへ流して判定する
 #   report_stdio_encoding_cases <フックのパス> [<環境変数>] # python3 の標準入出力が ASCII / EUC-JP でも、UTF-8 のときと同じ判定になるかを報告する
+#   report_unrunnable <期待> <理由> <ケース名>  # 道具やロケールが欠けて走らせられなかったケースを、CI が空なら skip、空でなければ NG で報告する
 #   deny_reason                                 # 標準入力の deny の JSON から理由を書く
 #
 # 食い違いは `report_case` の戻り値と、変数 `cases_failed`(1 件でもあれば 1)の両方で分かる。
 # 表をループで回す判定表は、最後の文を `exit "$cases_failed"` にする。
 #
-# 期待は 4 つ。`miss` / `overdeny` の綴りを `pass` / `deny` と分けてあるのは、並べると
+# 期待は 4 つ(表ごと飛ばすときの `走る` は `report_unrunnable`)。`miss` / `overdeny` の綴りを `pass` / `deny` と分けてあるのは、並べると
 # 次に読む人がバグ・意図した挙動と読み違えてフック側の Why not ごと消しにいくため。
 #
 # | 期待 | 意味 |
@@ -306,7 +307,7 @@ deny_reason() {
 # `pass`)。判定は `encoding_verdict` が、UTF-8 モードの python3 で同じ入力を走らせた基準と比べて決める。
 # どちらの文字コードも UTF-8 モードを `-X utf8=0` で切った python3 を PATH の先頭に置く(C ロケールでは既定で入るため)。
 # PYTHONIOENCODING で変えないのは、フックの python3 が `-I` で読まないため。
-# EUC-JP のロケールを作れなければ EUC-JP の行は走らせず、環境変数 `CI` が空なら `skip`、空でなければ NG で出す。
+# EUC-JP のロケールを作れなければ EUC-JP の行は走らせず、`report_unrunnable` で報告する。
 #
 # 環境は引数でだけ渡す。`$( )` やパイプの中から呼ばない(`cases_failed` が親へ戻らない)。
 #
@@ -327,7 +328,7 @@ report_stdio_encoding_cases() {
     while IFS='|' read -r encoding locale locale_dir; do
       case_label="標準入出力が ${encoding} の python3 でも、${label}"
       if [ -z "$locale_dir" ]; then
-        report_missing_locale "$expected" "$case_label" || failed=1
+        report_unrunnable "$expected" ロケールを作れない "$case_label" || failed=1
         continue
       fi
       locale_environment="ENCODING_CASE_UTF8_MODE=0"$'\n'"LOCPATH=$locale_dir"$'\n'"LC_ALL=$locale"
@@ -342,16 +343,19 @@ ENCODINGS
   return "$failed"
 }
 
-# 作れなかったロケールの行を報告する。環境変数 `CI` が空なら `skip` の 1 行、空でなければ NG にする。
+# 道具やロケールが欠けて走らせられなかったケース(表ごと飛ばすなら表)を報告する。環境変数 `CI` が空なら `skip` の 1 行、
+# 空でなければ NG にする。理由には欠けたものの語を入れる(`unrunnable-cases.sh` がその語で行を探す)。
 #
-# @param $1 表の期待 / $2 報告する行に出すケースの名前
+# @param $1 表の期待。表ごと飛ばすときは `走る`(4 つの期待の外の語で、表が走ることを期待する)
+# @param $2 欠けたものの語を含む理由(`typescript が無い` / `ロケールを作れない` など)
+# @param $3 報告する行に出すケースの名前
 # @returns `skip` を出したら 0、NG を出したら 1
-report_missing_locale() {
+report_unrunnable() {
   if [ -z "${CI:-}" ]; then
-    printf 'skip     ロケールを作れない: %s\n' "$2"
+    printf 'skip     %s: %s\n' "$2" "$3"
     return 0
   fi
-  report_case "$1" "error(ロケールを作れない)" "$2"
+  report_case "$1" "error($2)" "$3"
 }
 
 # `report_stdio_encoding_cases` が使う python3 とロケールを置く。`python3` は環境変数 `ENCODING_CASE_PYTHON` の python3 を

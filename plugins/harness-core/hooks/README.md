@@ -66,7 +66,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/protected-branch-edit-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `block-protected-branch-edit.sh` の判定表。一時リポジトリでブランチ・detached HEAD・作業ディレクトリを変えて deny / pass / miss / overdeny を確かめる |
 | `lib/code-style-violations.cjs` | `block-code-style-violation.sh` | コード規約の違反の検出器。書き換え後の内容を組み、`typescript` のコンパイラ API で構文木にして、書き換え前より増えた違反だけを報告する。違反の種類・1 ファイル 1 関数の例外・終了コードは doc と定数が持つ |
 | `lib/python-code-style-violations.py` | `block-code-style-violation.sh` | Python のコード規約の違反の検出器。書き換え後の内容を組み(規則は上の検出器と同じ)、`ast` で構文木にして、書き換え前より増えた `elif` の連鎖だけを報告する。終了コードは doc が持つ |
-| `lib/code-style-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII か EUC-JP の python3(UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す |
+| `lib/code-style-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII か EUC-JP の python3(UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す(`CI` が空でなければ NG。期待の語 `走る` とともに `case-table.sh` の `report_unrunnable`) |
 | `lib/unrunnable-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 判定表が道具やロケールの欠けで走らせられない行の判定表。node を偽の node に替えて `typescript` を、node・python3 を PATH から外して code-style の表を、`localedef` を外して `report_stdio_encoding_cases` を走らせ、`CI` が空なら skip で 0、空でなければ(`1` でも)NG で 0 以外になるかを見る |
 
 ## 強制力の序列 — フックが発火しない実行環境がある
@@ -276,7 +276,7 @@ bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
 bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh
 bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
 
-# TS / JS と Python のコード規約の判定表(python3 が要る。node と typescript が無ければ TS / JS の表だけ飛ばしたと出す)
+# TS / JS と Python のコード規約の判定表(python3 が要る。node と typescript が無ければ TS / JS の表だけ飛ばしたと出す。`CI` が空でなければ NG)
 bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
 # 道具やロケールが欠けて走らせられない行を、CI が空なら skip、空でなければ NG にするかの判定表

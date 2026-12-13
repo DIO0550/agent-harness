@@ -1,4 +1,4 @@
-# 判定表を CI でも走らせる。手元の pre-push は python3 / jq が無いと判定表を飛ばし、作れなかったロケールの行も skip で通すので、
+# 判定表を CI でも走らせる。手元の pre-push は python3 / jq が無いと判定表を飛ばし、判定表が道具やロケールの欠けで飛ばす行も skip で通すので、
 # ここで飛ばさずに走らせる（何が走るかは harness/githooks/README.md「何が走るか」）。
 #
 # - harness.yml には足さない。harness.yml は scaffold/templates の写しと同一であることを drift-cases.sh が照合し、
@@ -26,7 +26,7 @@ jobs:
     name: 判定表
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # 作れなかったロケールの行を skip ではなく NG にする条件（case-table.sh の report_missing_locale）。
+    # 判定表が道具やロケールの欠けで飛ばす行を skip ではなく NG にする条件（case-table.sh の report_unrunnable）。
     # ランナーの既定の環境変数に任せず、判定がこの値に依ることをここで見せる。
     env:
       CI: "true"

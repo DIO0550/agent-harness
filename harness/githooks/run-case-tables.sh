@@ -44,7 +44,7 @@ bash plugins/harness-core/hooks/lib/commit-md-heading-cases.sh
 echo "pre-push: 保護ブランチの編集の拒否の判定表"
 bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
 
-# node と typescript も要る。無ければ判定表が TS / JS の表だけ飛ばしたと出す。
+# node と typescript も要る。無ければ TS / JS の表だけを飛ばす(`CI` が立っていれば NG)。
 echo "pre-push: コード規約(条件の組み合わせ・三項演算子・else if / elif の連鎖・1 ファイル 1 関数)の判定表"
 bash plugins/harness-core/hooks/lib/code-style-cases.sh
 

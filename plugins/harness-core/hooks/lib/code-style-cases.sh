@@ -10,9 +10,9 @@
 # MultiEdit の表は `期待|ケース名|ファイル名|元の内容|edits の JSON`。期待の種類は `case-table.sh` の `expected_decision`。
 # 内容の `@@` は改行、`␍` は CR、`¦` は `|` に戻してから渡す。ファイルはケースごとの一時ディレクトリに置き、そこを CLAUDE_PROJECT_DIR にする。
 #
-# Python の表を先に、TS / JS の表を後に走らせる。python3 が無い環境では、表を走らせずに飛ばしたと出して 0 で終わる
+# Python の表を先に、TS / JS の表を後に走らせる。python3 が無い環境では、表を走らせず `report_unrunnable` で報告して終わる
 # (判定の読み取り `judge_output` も python3 を使うため)。TS / JS の構文解析器の `typescript` は、対象リポジトリの代わりに
-# `npm root -g` から読ませる(NODE_PATH)。node か typescript が無い環境では、TS / JS の表だけを飛ばしたと出す。
+# `npm root -g` から読ませる(NODE_PATH)。node か typescript が無い環境では、TS / JS の表だけを走らせず `report_unrunnable` で報告する。
 # 処理系が無い・検出器が異常終了する経路は、PATH を組み替えて踏む。入力を組むのに jq を使う。
 set -uo pipefail
 
@@ -23,8 +23,8 @@ hook="$lib_dir/../block-code-style-violation.sh"
 
 # judge_output が python3 で判定を読むので、無ければ Python の表に限らず表全体を走らせられない。
 if ! command -v python3 >/dev/null 2>&1; then
-  echo "skip code-style-cases.sh: python3 が無いため飛ばします"
-  exit 0
+  report_unrunnable 走る "python3 が無い" "code-style-cases.sh の表全体"
+  exit "$cases_failed"
 fi
 
 work_root="$(mktemp -d)" || exit 1
@@ -175,13 +175,13 @@ deny|非 ASCII を含む elif の連鎖を、UTF-8 のときと同じ理由で�
 ENCODING_CASES
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "skip code-style-cases.sh: node が無いため TS / JS の表を飛ばします"
+  report_unrunnable 走る "node が無い" "code-style-cases.sh の TS / JS の表"
   exit "$cases_failed"
 fi
 NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g 2>/dev/null)"
 export NODE_PATH
 if ! node -e 'require.resolve("typescript")' >/dev/null 2>&1; then
-  echo "skip code-style-cases.sh: typescript が無いため TS / JS の表を飛ばします(npm install -g typescript で入る)"
+  report_unrunnable 走る "typescript が無い" "code-style-cases.sh の TS / JS の表(npm install -g typescript で入る)"
   exit "$cases_failed"
 fi
 
