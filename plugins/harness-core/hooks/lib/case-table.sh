@@ -308,7 +308,7 @@ deny_reason() {
 # `pass`)。判定は `encoding_verdict` が、UTF-8 モードの python3 で同じ入力を走らせた基準と比べて決める(pass の行も比べる)。
 # どちらの文字コードも UTF-8 モードを `-X utf8=0` で切った python3 を PATH の先頭に置く(C ロケールでは既定で入るため)。
 # PYTHONIOENCODING で変えないのは、フックの python3 が `-I` で読まないため。
-# EUC-JP のロケールを作れなければ EUC-JP の行は走らせず、`report_unrunnable` で報告する(作れたかは localedef の終了コードや
+# EUC-JP のロケールを使えなければ EUC-JP の行は走らせず、`report_unrunnable` で報告する(使えるかは localedef の終了コードや
 # ファイルの有無ではなく、python3 がそのロケールで EUC-JP として書くかで見る)。ラッパかロケールの置き場を作れなければ、全ケースを
 # フックを走らせずに `error(置き場づくり)` の NG にする(置けないまま走らせると PATH の先の本物の python3 が UTF-8 で読み、黙って
 # ok になる)。表の行が 1 件も走らなければ `report_cases_ran` の NG を出す。
@@ -375,7 +375,7 @@ report_unrunnable() {
 # `$'…'` を出す。
 #
 # @param $1 置き場のディレクトリ
-# @returns ラッパとロケールの置き場を作れたら 0、どれかで失敗したら 0 以外(ロケールを作れたかは返さない)
+# @returns ラッパとロケールの置き場を作れたら 0、どれかで失敗したら 0 以外(ロケールを使えるかは返さない)
 place_encoding_pythons() {
   local root="$1"
   mkdir -p "$root/locale" &&
@@ -406,20 +406,21 @@ encoding_hook_output() {
 #
 # @param $1 基準の `encoding_hook_output` / $2 判定する `encoding_hook_output`
 # @returns `judge_output` と同じ。ただし判定するほうが deny か pass で、基準が deny でも pass でもなければ
-#          `error(基準=<基準の判定>)`。pass は、基準が deny なら `基準が deny の pass`。deny は、判定するほうか基準の理由を読めなければ `error(理由を読めない)`、理由に
-#          「異常終了」を含めば `異常終了の deny`、基準が pass なら `基準が pass の deny`、基準と理由が同じなら `deny`、
+#          `error(基準=<基準の判定>)`。pass は、基準が deny なら `基準が deny の pass`。deny は、判定するほうの理由を
+#          読めなければ `error(理由を読めない)`、理由に「異常終了」を含めば `異常終了の deny`、基準が pass なら
+#          `基準が pass の deny`、基準の理由を読めなければ `error(理由を読めない)`、基準と理由が同じなら `deny`、
 #          違えば `理由の違う deny`
 encoding_verdict() {
   local verdict reason baseline baseline_reason
   verdict="$(judge_output "${2#* }" "${2%% *}")"
   baseline="$(judge_output "${1#* }" "${1%% *}")"
   case "$verdict $baseline" in
-    "deny deny" | "deny pass" | "pass deny" | "pass pass") ;;
+    "pass deny") printf '基準が deny の pass'; return 0 ;;
+    "pass pass") printf 'pass'; return 0 ;;
+    "deny deny" | "deny pass") ;;
     "deny "* | "pass "*) printf 'error(基準=%s)' "$baseline"; return 0 ;;
     *) printf '%s' "$verdict"; return 0 ;;
   esac
-  [ "$verdict $baseline" = "pass deny" ] && { printf '基準が deny の pass'; return 0; }
-  [ "$verdict" = pass ] && { printf 'pass'; return 0; }
   reason="$(printf '%s' "${2#* }" | deny_reason)" || { printf 'error(理由を読めない)'; return 0; }
   [[ "$reason" == *異常終了* ]] && { printf '異常終了の deny'; return 0; }
   [ "$baseline" = pass ] && { printf '基準が pass の deny'; return 0; }
