@@ -1,7 +1,7 @@
 {
   "name": "harness-core",
   "description": "implementation-flow を中心とした進め方のスキル・サブエージェント・フック",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "author": {
     "name": "DIO0550"
   }
