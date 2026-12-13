@@ -68,3 +68,6 @@ bash plugins/harness-core/scaffold/lib/drift-cases.sh
 
 echo "pre-push: 道具やロケールが欠けて走らせられない行の判定表"
 bash plugins/harness-core/hooks/lib/unrunnable-cases.sh
+
+echo "pre-push: 標準入出力の文字コードを変えた表の補助の判定表"
+bash plugins/harness-core/hooks/lib/stdio-encoding-report-cases.sh
