@@ -1,13 +1,20 @@
 """`block-code-style-violation.sh` の Python の検出器。
 
-標準入力の PreToolUse の入力(Edit / Write / MultiEdit)から書き換え後の Python の内容を組み、その編集で増えた
-`[else-if-chain]`(`elif` の連鎖と、`else:` の直下に `if` だけを置いた形。連鎖 1 本を先頭の `if` で 1 件と数える。
-規範は rules/naming.md「条件を組んだ式に名前を付ける」)を 1 件 1 行で標準出力へ書く。
+標準入力の PreToolUse の入力(Edit / Write / MultiEdit)から書き換え後の Python の内容を組み、その編集で増えた次の違反を
+1 件 1 行で標準出力へ書く。
+
+| 報告の見出し | 違反 | 規範 |
+| --- | --- | --- |
+| `[else-if-chain]` | `elif` の連鎖と、`else:` の直下に `if` だけを置いた形。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
+| `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding.md「ルール」 |
 
 終了コード: 0 = 増えた違反が無い・対象外の拡張子・置き換え元が見つからない・書き換え前か後を構文解析できない / 1 = 違反を報告した。
 それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
 
-書き換え前から在った違反は数えない。違反は規則と(空白を詰めた)先頭の `if` の条件の綴りで突き合わせる。
+書き換え前から在った違反は数えない。違反は規則と報告の本文(先頭の `if` の条件・文の見出しを空白を詰めて書いたもの。行番号と深さは
+入れない)で突き合わせる。
+ネストの段に数える文は `NESTING_STATEMENTS`(`elif` は前の `if` と同じ段、`else:` の直下の `if` は 1 段深い)、数え直す境界は
+`NESTING_RESTARTS` が持つ。
 書き換え後の内容を組む規則(`content_after_edit` / `apply_edit`)は code-style-violations.cjs の
 `contentAfterEdit` / `applyEdit` の写しで、片方を直したら両方を直す。書き換え前の内容は、cjs と同じく CRLF を LF に変えずに読む。
 入力の JSON と報告は、ロケールで標準入出力が UTF-8 でなくても(LC_ALL=C で UTF-8 モードが無い等)UTF-8 で読み書きする。
@@ -18,6 +25,21 @@ import json
 import os
 import re
 import sys
+
+# `except`・`except*`・`finally` とループ・try の `else:` はその文の 1 段の中、`case` は段に数えない。
+# `ast.TryStar`(3.11)・`ast.Match`(3.10)が無い python3 では、その構文を含む内容がそもそも構文解析できない。
+NESTING_STATEMENTS = tuple(
+    kind
+    for kind in (
+        ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try,
+        getattr(ast, "TryStar", None), getattr(ast, "Match", None),
+    )
+    if kind is not None
+)
+# `class` の本体は定義時に 1 度走る文の並びで、JS の static ブロック(ESLint の `max-depth` が数え直す)に当たる。
+# `lambda` は本体に文を置けないので境界にしない。
+NESTING_RESTARTS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+MAX_NESTING_DEPTH = 3
 
 
 def python_code_style_violations(hook_input):
@@ -83,7 +105,7 @@ def python_code_style_violations(hook_input):
         chained = [node for node in ast.walk(tree) if is_chained(node)]
         continuations = {id(node.orelse[0]) for node in chained}
         heads = [node for node in chained if id(node) not in continuations]
-        return [chain_violation(text, head) for head in heads]
+        return [chain_violation(text, head) for head in heads] + nesting_depth_violations(text, tree)
 
     def is_chained(node):
         """@returns `node` が `if` で、`else` 側がちょうど `if` 1 文なら True"""
@@ -98,6 +120,70 @@ def python_code_style_violations(hook_input):
         condition = re.sub(r"\s+", " ", ast.get_source_segment(text, head.test) or "")
         message = f"if {condition}: … elif — elif を連ねない"
         return {"rule": "else-if-chain", "line": head.lineno, "message": message, "key": ("else-if-chain", message)}
+
+    def nesting_depth_violations(text, tree):
+        """@param tree `text` の構文木
+        @returns 段を増やす文のうち、4 段目以上に入るものの違反(`elif` は前の `if` と同じ段なので報告しない)
+        """
+        parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+        statements = [node for node in ast.walk(tree) if adds_nesting_level(node, parents)]
+        return [nesting_violation(text, node) for node in statements if nesting_depth_of(node, parents) > MAX_NESTING_DEPTH]
+
+    def adds_nesting_level(node, parents):
+        """@param parents 節の `id` から親の節への対応
+        @returns `node` が段を増やす文か(`elif` は増やさない)
+        """
+        if not isinstance(node, NESTING_STATEMENTS):
+            return False
+        return not is_elif(node, parents)
+
+    def is_elif(node, parents):
+        """@returns `node` が `elif` か。`elif` と `else:` の直下の `if` は ast で同じ形なので、親の `if` と同じ列にあるかで見分ける"""
+        parent = parents.get(id(node))
+        continues_else = isinstance(parent, ast.If) and parent.orelse == [node]
+        return continues_else and node.col_offset == parent.col_offset
+
+    def nesting_depth_of(node, parents):
+        """@returns `node` が入る段(数え直す境界の直下の文が 1 段目)"""
+        levels = [ancestor for ancestor in ancestors_in_scope(node, parents) if adds_nesting_level(ancestor, parents)]
+        return 1 + len(levels)
+
+    def ancestors_in_scope(node, parents):
+        """@returns `node` の祖先を近い順に、数え直す境界の手前まで並べたもの"""
+        ancestor = parents.get(id(node))
+        while ancestor is not None:
+            if isinstance(ancestor, NESTING_RESTARTS):
+                return
+            yield ancestor
+            ancestor = parents.get(id(ancestor))
+
+    def nesting_violation(text, node):
+        """@returns 段を増やす文 `node` の違反"""
+        message = f"{nesting_heading_of(text, node)} — ブロックのネストは 3 段まで"
+        return {"rule": "nesting-depth", "line": node.lineno, "message": message, "key": ("nesting-depth", message)}
+
+    def nesting_heading_of(text, node):
+        """@returns 文の先頭から見出しの最後の式の終わりまでの綴り(空白を詰める。行末コメント・`:`・見出し全体を囲む括弧の閉じ括弧は
+            含めない)。`try` は `try`
+        """
+        last = last_heading_expression(node)
+        if last is None:
+            return "try"
+        span = ast.Pass(lineno=node.lineno, col_offset=node.col_offset, end_lineno=last.end_lineno, end_col_offset=last.end_col_offset)
+        return re.sub(r"\s+", " ", ast.get_source_segment(text, span))
+
+    def last_heading_expression(node):
+        """@returns 見出しの最後の式(`with` は最後の項目の `as` の先か、`as` が無ければその式)。見出しに式を持たない `try` なら None"""
+        if isinstance(node, (ast.If, ast.While)):
+            return node.test
+        if isinstance(node, (ast.For, ast.AsyncFor)):
+            return node.iter
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            last_item = node.items[-1]
+            return last_item.optional_vars or last_item.context_expr
+        if isinstance(node, getattr(ast, "Match", ())):
+            return node.subject
+        return None
 
     def added_violations(after, before):
         """@returns `after` のうち、同じ `key` の違反が `before` に残っていないもの"""

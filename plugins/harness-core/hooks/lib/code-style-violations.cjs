@@ -9,18 +9,24 @@
  * | `[combined-ternary]` | 三項演算子の中(条件・2 つの枝)に三項演算子を置いた | 同上 |
  * | `[else-if-chain]` | `else` に `if` を続けた(`else if`・`if` 1 文だけを包んだ `else { if … }`)。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
  * | `[one-function-per-file]` | トップレベルの関数が 2 つ以上ある、または関数名がファイル名と違う | rules/naming.md「ファイル名」 |
+ * | `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding.md「ルール」 |
  *
  * 終了コード: 0 = 増えた違反が無い・対象外のファイル / 1 = 違反を報告した / 3 = 構文解析器(`typescript` の
  * コンパイラ API)が見つからない。それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
  *
  * 書き換え前から在った違反は数えない。既存の違反を抱えたファイルが、無関係な編集で止まらないようにするため。
- * 違反は規則と(空白を詰めた)式の綴りで突き合わせるので、同じ綴りの違反を書き換え前と同じ数だけ持つ編集は通る。
+ * 違反は規則と報告の本文(式・関数名・文の見出しを空白を詰めて書いたもの。行番号と深さは入れない)で突き合わせるので、
+ * 同じ綴りの違反を書き換え前と同じ数だけ持つ編集は通る。
+ *
+ * ネストの段は ESLint の `max-depth` に揃えて数え、外すのは then にブロックを置かず続けた `if` も 1 段と数える点だけ。
+ * 段に数える文は `NestingStatementKinds`(`else if` は前の `if` と同じ段)、数え直す境界は `restartsNesting` が持つ。
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
 
 const ParserUnavailable = 3;
+const MaxNestingDepth = 3;
 
 /**
  * 1 ファイルの書き換えで増えた違反を、報告の本文と終了コードにして返す。
@@ -48,6 +54,12 @@ function codeStyleViolations(hookInput, env) {
   if (ts === undefined) return { report: '', exitCode: ParserUnavailable };
 
   const LogicalOperators = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken]);
+  // `try` の本体・`catch`・`finally` は try の 1 段の中。`case`・ラベル付き文・素のブロック・`namespace` の本体は段に数えない。
+  const NestingStatementKinds = new Set([
+    ts.SyntaxKind.IfStatement, ts.SyntaxKind.SwitchStatement, ts.SyntaxKind.TryStatement, ts.SyntaxKind.DoStatement,
+    ts.SyntaxKind.WhileStatement, ts.SyntaxKind.WithStatement, ts.SyntaxKind.ForStatement, ts.SyntaxKind.ForInStatement,
+    ts.SyntaxKind.ForOfStatement,
+  ]);
   const current = readCurrent();
   const edited = contentAfterEdit(current);
   if (edited === undefined) return NoViolation;
@@ -130,7 +142,8 @@ function codeStyleViolations(hookInput, env) {
     const conditionViolations = nodes.filter(ts.isIfStatement).filter(combinesConditions).map(combinedIfViolation);
     const ternaryViolations = nodes.filter(ts.isConditionalExpression).filter(isInsideTernary).map(combinedTernaryViolation);
     const chainViolations = nodes.filter(ts.isIfStatement).filter(startsElseIfChain).map(elseIfChainViolation);
-    return [...conditionViolations, ...ternaryViolations, ...chainViolations, ...functionPerFileViolations(source)];
+    return [...conditionViolations, ...ternaryViolations, ...chainViolations, ...functionPerFileViolations(source),
+      ...nestingDepthViolations(nodes)];
   }
 
   /**
@@ -179,6 +192,46 @@ function codeStyleViolations(hookInput, env) {
     if (continuesChain) return false;
 
     return nextIfOf(statement) !== undefined;
+  }
+
+  /**
+   * @param nodes 構文木の節(行きがけ順)
+   * @returns 段を増やす文のうち、4 段目以上に入るもの(`else if` は前の `if` と同じ段なので報告しない)
+   */
+  function nestingDepthViolations(nodes) {
+    return nodes.filter(addsNestingLevel).filter(statement => nestingDepthOf(statement) > MaxNestingDepth)
+      .map(statement => violationAt(statement, 'nesting-depth', `${nestingHeadingOf(statement)} — ブロックのネストは 3 段まで`));
+  }
+
+  /** @returns `node` が段を増やす文か(`else` に直接続く `if` は前の `if` と同じ段なので増やさない) */
+  function addsNestingLevel(node) {
+    if (!NestingStatementKinds.has(node.kind)) return false;
+    const continuesElse = ts.isIfStatement(node.parent) && node.parent.elseStatement === node;
+    return !continuesElse;
+  }
+
+  /** @returns 段を数え直す境界(関数・メソッド・getter / setter・constructor・アロー・static ブロック)か */
+  function restartsNesting(node) {
+    return ts.isFunctionLike(node) || ts.isClassStaticBlockDeclaration(node);
+  }
+
+  /** @returns `statement` が入る段(数え直す境界の直下の文が 1 段目) */
+  function nestingDepthOf(statement) {
+    const ancestors = ancestorsOf(statement);
+    const boundaryIndex = ancestors.findIndex(restartsNesting);
+    const ancestorsInScope = boundaryIndex === -1 ? ancestors : ancestors.slice(0, boundaryIndex);
+    return 1 + ancestorsInScope.filter(addsNestingLevel).length;
+  }
+
+  /**
+   * @param statement 段を増やす文
+   * @returns 文の先頭から条件の `)` までの綴り(空白を詰める)。`try` は `try`、`do` は本体を含めず `do … while (<条件>)`
+   */
+  function nestingHeadingOf(statement) {
+    if (ts.isTryStatement(statement)) return 'try';
+    if (ts.isDoStatement(statement)) return `do … while (${flattened(statement.expression.getText())})`;
+    const closeParen = statement.getChildren().find(child => child.kind === ts.SyntaxKind.CloseParenToken);
+    return flattened(statement.getSourceFile().text.slice(statement.getStart(), closeParen.getEnd()));
   }
 
   function ancestorsOf(node) {
