@@ -106,7 +106,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh`(セッション中の行為の禁止) | **無し**。どのコマンドでステージしたかはコミットに残らない |
 | `block-commit-md-heading.sh`(コミット本文の検査) | **無し**。ただし本文はコミットに残るので、push 前・CI へ移せる(まだ移していない) |
 | `block-protected-branch-edit.sh`(セッション中の行為の禁止) | **無し**。取り込む側が GitHub のブランチ保護を掛けていれば、push の時点では止まる |
-| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等。`else if` の連鎖は ESLint に直接禁じる組み込みが無く、`no-restricted-syntax` の `IfStatement > IfStatement.alternate` と `no-lonely-if` で書ける)か push 前の検査へ移せる。スタック別ルール集(#27)では lint 設定を配らない。層 1・2 へ上げるのは、スタック別の CI(#36)から分けた Issue(#83)。Python は ruff の PLR5501(pylint 由来)が `else:` の直下の `if` を `elif` へ寄せる逆向きで、`elif` の連鎖を直接禁じる規則は無い(近いのは分岐数の上限 PLR0912)。ネストの深さは ESLint の `max-depth`(上限 3)で移せるが、then にブロックを置かず続けた `if` を段に数えない点がフックと違う(フックは 1 段と数える) |
+| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等。`else if` の連鎖は ESLint に直接禁じる組み込みが無く、`no-restricted-syntax` の `IfStatement > IfStatement.alternate` と `no-lonely-if` で書ける)か push 前の検査へ移せる。スタック別ルール集(#27)では lint 設定を配らない。層 1・2 へ上げるのは、スタック別の CI(#36)から分けた Issue(#83)。Python は ruff の PLR5501(pylint 由来)が `else:` の直下の `if` を `elif` へ寄せる逆向きで、`elif` の連鎖を直接禁じる規則は無い(近いのは分岐数の上限 PLR0912)。ネストの深さは ESLint の `max-depth`(上限 3)で移せるが、数え方が 3 点でフックと違う(下の「ネストの数え方」) |
 
 `block-parent-session-edit.sh` が発火する環境でも残る穴は 5 つ。
 
@@ -139,11 +139,11 @@ git のイベントに対応物が無い。
 | 見る構文の範囲 | 組んだ条件は `if` の条件だけを見る(`while`・三項演算子の条件・JSX の `{a && b && <X />}` は見ない。規範が `if` だけを名指すため)。条件の中のコールバックの中は数えない。`else` の後は、直接続く `if` と、`if` 1 文だけを包んだブロックを連鎖と見る(ブロックに他の文も並べば数えない) |
 | 関数として数える形 | `function` 宣言と、アロー関数・関数式を(括弧・`as`・`satisfies` を外して)直接入れた `const` / `let` だけ。`memo(() => …)` のように呼び出しで包んだもの・クラス・オブジェクトのメソッドは数えない |
 | 構文解析器が無い | 対象リポジトリに `typescript` が無い(依存を入れる前のクローンを含む)・コンパイラ API を持たない 7 系だけが入っているときは、何も見ずに通す。Python の編集は python3 が無ければ通す |
-| python3 の版 | Python の検出器は `ast.get_source_segment`(3.8 から)を使うので、3.8 より古い python3 では、連鎖か 4 段目のネストを含む内容の編集で検出器が異常終了して deny になる。`match`(3.10 から)・`except*`(3.11 から)は、それより古い python3 では構文解析できないので見ない(下の「Python で見ない形」) |
+| python3 の版 | Python の検出器は `ast.get_source_segment`(3.8 から)を使うので、3.8 より古い python3 では、連鎖か、4 段目以上に `try` 以外の文を置いた内容の編集で検出器が異常終了して deny になる。`match`(3.10 から)・`except*`(3.11 から)は、それより古い python3 では構文解析できないので見ない(下の「Python で見ない形」) |
 | 対象の言語 | 規範は言語を問わないが、フックが見るのは TS / JS の 5 つと、Python の `elif` の連鎖とネストの深さだけ。他の言語の編集は通す |
-| Python で見ない形 | 構文解析できない内容(書き換え前・後のどちらかが構文エラー・孤立サロゲート・動かした python3 が読めない新しい構文)は見ない。`for`・`while`・`try` の `else:` の直下の `if` は連鎖として数えない。Python で組んだ条件は見ない |
-| ネストの数え方 | 段に数えるのは `if`・`switch`・`try`・`do`・`while`・`with`・`for`(`for in`・`for of`・`for await`)と、Python の `if`・`for`・`while`・`with`(`async` を含む)・`try`・`match`。`catch`・`finally`・`except`・ループと try の `else:` はその文の 1 段の中で、`case`・ラベル付き文・素のブロック・`namespace` の本体は数えない。関数・メソッド・アロー・static ブロックと Python の `def`・`class` の中では数え直す。`else if` / `elif` は前の `if` と同じ段で、深さ 4 以上でも報告しない(`else { if … }` と `else:` の直下の `if` は 1 段深い) |
-| ネストの突き合わせ | 違反は文の見出し(`if` は条件の `)` まで、`try` は `try`、`do` は `do … while (<条件>)`。Python は見出しの最後の式の終わりまで)の綴りで突き合わせる。既存の 4 段目の文の条件を書き換える編集は新しい違反として止まり(`overdeny`)、既存の 4 段目の文を消して同じ綴りの文を別の場所の 4 段目に足す編集は止めない(`miss`)。Python の見出しは、見出し全体を囲む括弧の閉じ括弧を含めずに報告する(`if (a and b):` は `if (a and b`) |
+| Python で見ない形 | 構文解析できない内容(書き換え前・後のどちらかが構文エラー・孤立サロゲート・動かした python3 が読めない新しい構文)は見ない。`for`・`while`・`try` の `else:` の直下の `if` は連鎖として数えない。Python で組んだ条件は見ない。TS / JS は構文エラーを含む内容も見ないことにはせず、`typescript` が回復した構文木で見る(`)` が欠けた 4 段目の文も、見出しを本体の手前までで取って報告する) |
+| ネストの数え方 | 段に数える文は検出器の `NestingStatementKinds` / `NESTING_STATEMENTS`、数え直す境界は `restartsNesting` / `NESTING_RESTARTS` が持つ。`else if` / `elif` は前の `if` と同じ段で、深さ 4 以上でも報告しない(`else { if … }` と `else:` の直下の `if` は 1 段深い)。ESLint の `max-depth`(10.1.0)とは 3 点で違う: then にブロックを置かず続けた `if` も 1 段と数える(ESLint は数えない) / Python の `class` の本体で数え直す(理由は `NESTING_RESTARTS` の doc) / ESLint は `IfStatement:exit` で `else if` の分も段を戻すので、`else if` の連鎖の後に置いた 4 段の入れ子を取りこぼすが、フックは取りこぼさない |
+| ネストの突き合わせ | 違反は文の見出し(文の先頭から本体の手前まで、`try` は `try`、`do` は `do … while (<条件>)`。Python は見出しの最後の式の終わりまで)の綴りで突き合わせる。既存の 4 段目の文の条件を書き換える編集は新しい違反として止まり(`overdeny`。名前の一括変更(`replace_all`)で 4 段目以上の文の見出しの綴りが変わる編集も同じ理由で止まる)、既存の 4 段目の文を消して同じ綴りの文を別の場所の 4 段目に足す編集は止めない(`miss`)。Python の見出しは、見出し全体を囲む括弧の閉じ括弧を含めずに報告する(`if (a and b):` は `if (a and b`) |
 | 連鎖の末尾に足す枝 | 既存の連鎖の末尾に `else if` を足す編集は止めない(`else { if … }` の形の連鎖の中の `if` に足すのも同じ。Python の `elif` と、`else:` の直下の `if` に `elif` を足すのも同じ)。連鎖は先頭の `if` の条件で突き合わせるので、枝を足しても違反の数が変わらない |
 | 連鎖の先頭の条件の書き換え | 既存の連鎖の先頭の `if` の条件を書き換える編集は、新しい違反として止まる(突き合わせが先頭の条件のため。Python も同じ) |
 | Bash 経由の書き換え | `sed -i` やリダイレクトでの書き換えは見ない(matcher が編集ツールだけのため) |

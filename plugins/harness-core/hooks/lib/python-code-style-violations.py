@@ -3,7 +3,7 @@
 標準入力の PreToolUse の入力(Edit / Write / MultiEdit)から書き換え後の Python の内容を組み、その編集で増えた次の違反を
 1 件 1 行で標準出力へ書く。
 
-| 報告の見出し | 違反 | 規範 |
+| 報告のタグ | 違反 | 規範 |
 | --- | --- | --- |
 | `[else-if-chain]` | `elif` の連鎖と、`else:` の直下に `if` だけを置いた形。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
 | `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding.md「ルール」 |
@@ -14,7 +14,7 @@
 書き換え前から在った違反は数えない。違反は規則と報告の本文(先頭の `if` の条件・文の見出しを空白を詰めて書いたもの。行番号と深さは
 入れない)で突き合わせる。
 ネストの段に数える文は `NESTING_STATEMENTS`(`elif` は前の `if` と同じ段、`else:` の直下の `if` は 1 段深い)、数え直す境界は
-`NESTING_RESTARTS` が持つ。
+`NESTING_RESTARTS` が持つ。ESLint の `max-depth` との違いは hooks/README.md「ネストの数え方」。
 書き換え後の内容を組む規則(`content_after_edit` / `apply_edit`)は code-style-violations.cjs の
 `contentAfterEdit` / `applyEdit` の写しで、片方を直したら両方を直す。書き換え前の内容は、cjs と同じく CRLF を LF に変えずに読む。
 入力の JSON と報告は、ロケールで標準入出力が UTF-8 でなくても(LC_ALL=C で UTF-8 モードが無い等)UTF-8 で読み書きする。
@@ -117,9 +117,8 @@ def python_code_style_violations(hook_input):
         """@param head 連鎖の先頭の `if`
         @returns その連鎖 1 本の違反
         """
-        condition = re.sub(r"\s+", " ", ast.get_source_segment(text, head.test) or "")
-        message = f"if {condition}: … elif — elif を連ねない"
-        return {"rule": "else-if-chain", "line": head.lineno, "message": message, "key": ("else-if-chain", message)}
+        condition = flattened(ast.get_source_segment(text, head.test) or "")
+        return violation_at(head, "else-if-chain", f"if {condition}: … elif — elif を連ねない")
 
     def nesting_depth_violations(text, tree):
         """@param tree `text` の構文木
@@ -140,7 +139,7 @@ def python_code_style_violations(hook_input):
     def is_elif(node, parents):
         """@returns `node` が `elif` か。`elif` と `else:` の直下の `if` は ast で同じ形なので、親の `if` と同じ列にあるかで見分ける"""
         parent = parents.get(id(node))
-        continues_else = isinstance(parent, ast.If) and parent.orelse == [node]
+        continues_else = is_chained(parent) and parent.orelse[0] is node
         return continues_else and node.col_offset == parent.col_offset
 
     def nesting_depth_of(node, parents):
@@ -159,21 +158,23 @@ def python_code_style_violations(hook_input):
 
     def nesting_violation(text, node):
         """@returns 段を増やす文 `node` の違反"""
-        message = f"{nesting_heading_of(text, node)} — ブロックのネストは 3 段まで"
-        return {"rule": "nesting-depth", "line": node.lineno, "message": message, "key": ("nesting-depth", message)}
+        return violation_at(node, "nesting-depth", f"{nesting_heading_of(text, node)} — ブロックのネストは {MAX_NESTING_DEPTH} 段まで")
 
     def nesting_heading_of(text, node):
         """@returns 文の先頭から見出しの最後の式の終わりまでの綴り(空白を詰める。行末コメント・`:`・見出し全体を囲む括弧の閉じ括弧は
-            含めない)。`try` は `try`
+            含めない)。`try` と `try … except*` は `try`
         """
-        last = last_heading_expression(node)
-        if last is None:
+        if isinstance(node, (ast.Try, getattr(ast, "TryStar", ()))):
             return "try"
+        last = last_heading_expression(node)
         span = ast.Pass(lineno=node.lineno, col_offset=node.col_offset, end_lineno=last.end_lineno, end_col_offset=last.end_col_offset)
-        return re.sub(r"\s+", " ", ast.get_source_segment(text, span))
+        return flattened(ast.get_source_segment(text, span))
 
     def last_heading_expression(node):
-        """@returns 見出しの最後の式(`with` は最後の項目の `as` の先か、`as` が無ければその式)。見出しに式を持たない `try` なら None"""
+        """@param node `try` を除く、段を増やす文
+        @returns 見出しの最後の式(`with` は最後の項目の `as` の先か、`as` が無ければその式)
+        @throws TypeError 見出しの取り方を決めていない種類の文なら
+        """
         if isinstance(node, (ast.If, ast.While)):
             return node.test
         if isinstance(node, (ast.For, ast.AsyncFor)):
@@ -183,7 +184,15 @@ def python_code_style_violations(hook_input):
             return last_item.optional_vars or last_item.context_expr
         if isinstance(node, getattr(ast, "Match", ())):
             return node.subject
-        return None
+        raise TypeError(f"見出しの取り方を決めていない文: {type(node).__name__}")
+
+    def flattened(source):
+        """@returns `source` の空白の並び(改行を含む)を 1 つの空白に詰めたもの"""
+        return re.sub(r"\s+", " ", source)
+
+    def violation_at(node, rule, message):
+        """@returns `node` の行で報告する違反(`key` は規則と報告の本文で、行番号を含めない)"""
+        return {"rule": rule, "line": node.lineno, "message": message, "key": (rule, message)}
 
     def added_violations(after, before):
         """@returns `after` のうち、同じ `key` の違反が `before` に残っていないもの"""

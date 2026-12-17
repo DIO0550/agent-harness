@@ -294,6 +294,7 @@ pass|関数の中で数え直す|a.ts|if (a) { if (b) { if (c) { const run = () 
 pass|メソッドの中で数え直す|a.ts|if (a) { if (b) { if (c) { const o = { run() { if (d) {} } }; } } }
 pass|static ブロックの中で数え直す|a.ts|if (a) { if (b) { if (c) { class X { static { if (d) {} } } } } }
 deny|関数の本体の中でも 4 段目は止める|a.ts|export function a() { if (a) { if (b) { if (c) { if (d) {} } } } }
+deny|4 段目に ) が欠けた文を置くのも止める(構文エラーも回復した構文木で見る)|a.ts|if (a) { if (b) { if (c) { if (d {} } } }
 CASES
 report_cases_ran "Write の表" "$cases_before"
 
@@ -327,6 +328,7 @@ pass|既存の 4 段を 3 段に直す編集は通す|a.ts|if (a) { if (b) { if 
 overdeny|既存の 4 段目の文の条件を書き換える編集は止める(見出しの綴りで突き合わせるため)|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }|if (d)|if (ready)
 pass|既存の 4 段目の複数行の見出しを 1 行に直す編集は通す(空白を詰めて突き合わせるため)|a.ts|if (a) { if (b) { if (c) { for (const v of@@  w) {} } } }|for (const v of@@  w)|for (const v of w)
 miss|既存の 4 段目の文を消して、同じ綴りの 4 段目を別の場所に足す編集は止めない(綴りの数で突き合わせるため)|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }@@for (;;) { while (e) { switch (k) {} } }|if (a) { if (b) { if (c) { if (d) {} } } }@@for (;;) { while (e) { switch (k) {} } }|if (a) { if (b) { if (c) {} } }@@for (;;) { while (e) { switch (k) { default: if (d) {} } } }
+pass|書き換え前から 4 段目に ) が欠けた文を持つファイルでも、無関係な編集では止めない(検出器が落ちない)|a.ts|if (a) { if (b) { if (c) { if (d {} } } }@@const x = 1;|const x = 1;|const x = 2;
 CASES
 report_cases_ran "Edit の表" "$cases_before"
 

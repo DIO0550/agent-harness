@@ -127,6 +127,6 @@ ${report}
 - combined-ternary: 2 つ目の分岐は早期 return / 名前を付けた変数へ分ける
 - else-if-chain: 早期 return で \`if\` を並べるか、直和の値なら \`switch\` / \`match\` の網羅へ分ける(Python の \`elif\` と、\`else:\` の直下に \`if\` だけを置いた形も同じ。\`else\` の無い \`if\` / \`else if\` の 2 段と、\`if\` 1 文だけを包んだ \`else { if … }\` も止まる。対称な 2 分岐の \`if\` / \`else\` は通る)
 - one-function-per-file: 関数ごとにファイルを分け、ファイル名を関数名にする(例外は検出器の \`OneFunctionExemptions\`)
-- nesting-depth: 早期 return / continue で浅くするか、名前が付く単位で関数へ切り出す(関数・メソッド・static ブロックと Python の def / class の中では数え直す。else if / elif は前の if と同じ段)
+- nesting-depth: 早期 return / continue で浅くするか、名前が付く単位で関数へ切り出す(数え直す境界は検出器の doc)
 
 規範は rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」。"
