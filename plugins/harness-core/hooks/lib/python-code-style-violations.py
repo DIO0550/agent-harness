@@ -7,12 +7,13 @@
 | --- | --- | --- |
 | `[else-if-chain]` | `elif` の連鎖と、`else:` の直下に `if` だけを置いた形。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
 | `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding.md「ルール」 |
+| `[parameter-count]` | `def`・`async def`・`lambda` の引数が 4 つ以上(位置専用・キーワード専用も数え、`*args`・`**kwargs` は 1 つずつ。クラスの本体の直下の `def` は `@staticmethod` を除き最初の引数を数えない) | rules/coding.md「関数のシグネチャ」 |
 
 終了コード: 0 = 増えた違反が無い・対象外の拡張子・置き換え元が見つからない・書き換え前か後を構文解析できない / 1 = 違反を報告した。
 それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
 
-書き換え前から在った違反は数えない。違反は規則と報告の本文(先頭の `if` の条件・文の見出しを空白を詰めて書いたもの。行番号と深さは
-入れない)で突き合わせる。
+書き換え前から在った違反は数えない。違反は規則と報告の本文(先頭の `if` の条件・文の見出しを空白を詰めて書いたもの、関数名と数えた引数の
+名前の並び。行番号・深さ・型注釈・既定値は入れない)で突き合わせる。
 ネストの段に数える文は `NESTING_STATEMENTS`(`elif` は前の `if` と同じ段、`else:` の直下の `if` は 1 段深い)、数え直す境界は
 `NESTING_RESTARTS` が持つ。ESLint の `max-depth` との違いは hooks/README.md「ネストの数え方」。
 書き換え後の内容を組む規則(`content_after_edit` / `apply_edit`)は code-style-violations.cjs の
@@ -40,6 +41,7 @@ NESTING_STATEMENTS = tuple(
 # `lambda` は本体に文を置けないので境界にしない。
 NESTING_RESTARTS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 MAX_NESTING_DEPTH = 3
+MAX_PARAMETERS = 3
 
 
 def python_code_style_violations(hook_input):
@@ -105,7 +107,8 @@ def python_code_style_violations(hook_input):
         chained = [node for node in ast.walk(tree) if is_chained(node)]
         continuations = {id(node.orelse[0]) for node in chained}
         heads = [node for node in chained if id(node) not in continuations]
-        return [chain_violation(text, head) for head in heads] + nesting_depth_violations(text, tree)
+        chain_violations = [chain_violation(text, head) for head in heads]
+        return chain_violations + nesting_depth_violations(text, tree) + parameter_count_violations(tree)
 
     def is_chained(node):
         """@returns `node` が `if` で、`else` 側がちょうど `if` 1 文なら True"""
@@ -185,6 +188,38 @@ def python_code_style_violations(hook_input):
         if isinstance(node, getattr(ast, "Match", ())):
             return node.subject
         raise TypeError(f"見出しの取り方を決めていない文: {type(node).__name__}")
+
+    def parameter_count_violations(tree):
+        """@returns `def`・`async def`・`lambda` のうち、数える引数が `MAX_PARAMETERS` を超えるものの違反"""
+        methods = {id(statement) for node in ast.walk(tree) if isinstance(node, ast.ClassDef) for statement in node.body}
+        functions = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))]
+        counted = [(node, counted_parameters(node, id(node) in methods)) for node in functions]
+        return [parameter_count_violation(node, names) for node, names in counted if len(names) > MAX_PARAMETERS]
+
+    def counted_parameters(node, is_method):
+        """@param is_method `node` がクラスの本体の直下に置いた `def` か
+        @returns 数える引数の名前を宣言の順に並べたもの(`*args` は `*`、`**kwargs` は `**` を付ける)。メソッドの最初の引数
+            (self / cls)は、`@staticmethod` でなければ名前によらず除く
+        """
+        arguments = node.args
+        positional = [argument.arg for argument in arguments.posonlyargs + arguments.args]
+        receives_self = is_method and not is_static(node)
+        variadic = [] if arguments.vararg is None else ["*" + arguments.vararg.arg]
+        keyword_only = [argument.arg for argument in arguments.kwonlyargs]
+        keywords = [] if arguments.kwarg is None else ["**" + arguments.kwarg.arg]
+        return positional[1 if receives_self else 0:] + variadic + keyword_only + keywords
+
+    def is_static(node):
+        """@returns `node` に `@staticmethod` が付いているか"""
+        return any(isinstance(decorator, ast.Name) and decorator.id == "staticmethod" for decorator in node.decorator_list)
+
+    def parameter_count_violation(node, names):
+        """@param names `node` の数えた引数の名前
+        @returns `node` の違反。本文は `<関数名>(<引数の並び>)`、`lambda` は `lambda <引数の並び>`
+        """
+        parameters = ", ".join(names)
+        heading = f"lambda {parameters}" if isinstance(node, ast.Lambda) else f"{node.name}({parameters})"
+        return violation_at(node, "parameter-count", f"{heading} — 引数は {MAX_PARAMETERS} つまで")
 
     def flattened(source):
         """@returns `source` の空白の並び(改行を含む)を 1 つの空白に詰めたもの"""

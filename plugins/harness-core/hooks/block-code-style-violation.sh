@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 #
 # TypeScript / JavaScript と Python のファイルへの Edit / Write / MultiEdit が、次の違反を新しく持ち込むなら拒否する PreToolUse フック
-# (rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」のネストの上限)。
-# Python で見るのは下の 3 つ目(連鎖)と 5 つ目(ネスト)だけ。
+# (rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限)。
+# Python で見るのは下の 3 つ目(連鎖)・5 つ目(ネスト)・6 つ目(引数)だけ。
 #
 # - `if` の条件に `&&` / `||` で組んだ式をそのまま置く
 # - 三項演算子の中に三項演算子を置く(入れ子・連鎖)
 # - `else` に `if` を続ける(`else if` / `elif` の連鎖・`if` 1 文だけを包んだ `else { if … }` / `else:` の直下の `if`)
 # - トップレベルの関数を 2 つ以上置く・関数名をファイル名と違う名前にする
 # - ブロックのネストを 4 段目に入れる
+# - 引数を 4 つ以上取る関数を置く
 #
 # 何を違反とみなすか・どのファイルを 1 ファイル 1 関数から外すかは、検出器 lib/code-style-violations.cjs(TS / JS)と
 # lib/python-code-style-violations.py(Python)の doc と定数だけが持つ。ここは拡張子で検出器を選び、入力を渡して、報告を deny の JSON にするだけ。
@@ -128,5 +129,6 @@ ${report}
 - else-if-chain: 早期 return で \`if\` を並べるか、直和の値なら \`switch\` / \`match\` の網羅へ分ける(Python の \`elif\` と、\`else:\` の直下に \`if\` だけを置いた形も同じ。\`else\` の無い \`if\` / \`else if\` の 2 段と、\`if\` 1 文だけを包んだ \`else { if … }\` も止まる。対称な 2 分岐の \`if\` / \`else\` は通る)
 - one-function-per-file: 関数ごとにファイルを分け、ファイル名を関数名にする(例外は検出器の \`OneFunctionExemptions\`)
 - nesting-depth: 早期 return / continue で浅くするか、名前が付く単位で関数へ切り出す(数え直す境界は検出器の doc)
+- parameter-count: 常に一緒に渡る値をまとめた型を作って名前を付け、1 つで受け取る。1 件ずつ受け取って呼び出し側でループしているなら、反復を関数の内側へ移す(数える引数は検出器の doc)
 
-規範は rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」。"
+規範は rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」「関数のシグネチャ」。"
