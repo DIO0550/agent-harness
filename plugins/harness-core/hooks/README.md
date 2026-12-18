@@ -24,7 +24,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `block-git-add-all.sh` | `PreToolUse` (Bash) | **一括ステージングの禁止**(規範は `commit` スキル「禁止事項」)。`git add -A` / `--all` / `.` / `-a` を拒否する。ヒアドキュメントの本文と引用符の中(コマンド置換を含まないもの)は見ない |
 | `block-commit-md-heading.sh` | `PreToolUse` (Bash) | **コミット本文の行頭 `#` の禁止**(規範は `commit` スキルの本文の「書式」)。引用符の外に `git commit` があれば、ヒアドキュメントの本文(無ければコマンド全体)の行頭 `#` を拒否する |
 | `block-protected-branch-edit.sh` | `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit) | **保護ブランチでの編集の禁止**。フックの作業ディレクトリのブランチが保護ブランチ(一覧はフックの `protected_branches`)なら拒否する。入力は読まず、どのツールで止めるかは matcher が決める |
-| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS と Python の編集が持ち込むコード規約の違反を拒否**(rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」のネストの上限)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違える・ブロックのネストを 4 段目に入れるの 5 つ。Python は `elif` の連鎖(`else:` の直下に `if` だけを置いた形を含む)とネストの深さだけを見る。**書き換え前から在った違反は数えない**。TS / JS の構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通す。Python は python3 の `ast` を使い、python3 が無ければ通す(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)。検出器が異常終了したら deny する |
+| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS と Python の編集が持ち込むコード規約の違反を拒否**(rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違える・ブロックのネストを 4 段目に入れる・引数を 4 つ以上取る関数を置くの 6 つ。Python は `elif` の連鎖(`else:` の直下に `if` だけを置いた形を含む)・ネストの深さ・引数の数だけを見る。**書き換え前から在った違反は数えない**。TS / JS の構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通す。Python は python3 の `ast` を使い、python3 が無ければ通す(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)。検出器が異常終了したら deny する |
 
 **移植元の検査フック（lint / typecheck / doc コメント / テスト規約 / import 規約 / 判別子の
 直読み / lint 抑制の禁止）は持ってきていない。**(`block-code-style-violation.sh` は移植ではなく、agent-harness で新しく足した規約の検査) どれも TypeScript のソースと pnpm を
@@ -65,7 +65,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/commit-md-heading-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `block-commit-md-heading.sh` の判定表(deny / pass / miss / overdeny) |
 | `lib/protected-branch-edit-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `block-protected-branch-edit.sh` の判定表。一時リポジトリでブランチ・detached HEAD・作業ディレクトリを変えて deny / pass / miss / overdeny を確かめる |
 | `lib/code-style-violations.cjs` | `block-code-style-violation.sh` | コード規約の違反の検出器。書き換え後の内容を組み、`typescript` のコンパイラ API で構文木にして、書き換え前より増えた違反だけを報告する。違反の種類・1 ファイル 1 関数の例外・終了コードは doc と定数が持つ |
-| `lib/python-code-style-violations.py` | `block-code-style-violation.sh` | Python のコード規約の違反の検出器。書き換え後の内容を組み(規則は上の検出器と同じ)、`ast` で構文木にして、書き換え前より増えた `elif` の連鎖とネストの深さの違反だけを報告する。違反の種類・ネストの段に数える文・終了コードは doc と定数が持つ |
+| `lib/python-code-style-violations.py` | `block-code-style-violation.sh` | Python のコード規約の違反の検出器。書き換え後の内容を組み(規則は上の検出器と同じ)、`ast` で構文木にして、書き換え前より増えた `elif` の連鎖・ネストの深さ・引数の数の違反だけを報告する。違反の種類・ネストの段に数える文・終了コードは doc と定数が持つ |
 | `lib/code-style-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII か EUC-JP の python3(UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、python3 が 3.11 より古ければ(`ast.TryStar` が無い)match / except* を含む Python の表だけを、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す(`CI` が空でなければ NG。期待の語 `走る` とともに `case-table.sh` の `report_unrunnable`) |
 | `lib/unrunnable-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 判定表が道具やロケールの欠けで走らせられない行の判定表。node を偽の node に替えて `typescript` を、node・python3 を PATH から外して code-style の表を、`localedef` を外して `report_stdio_encoding_cases` を走らせ、`CI` が空なら skip で 0、空でなければ(`1` でも)NG で 0 以外になるかを見る |
 | `lib/stdio-encoding-report-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `case-table.sh` の `report_stdio_encoding_cases` の判定表。`chmod`・`mkdir`・`cat`・`localedef` を偽物に替え、常に止める・常に通す・UTF-8 のときだけ止める・UTF-8 以外のときだけ止める・UTF-8 のときだけ異常終了する・UTF-8 のときは異常終了しそれ以外は止める偽のフックを渡して、置き場づくりの失敗・基準との食い違い・表の空振り・使えないロケールで、補助が NG(または skip)を出すかを見る |
@@ -106,7 +106,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh`(セッション中の行為の禁止) | **無し**。どのコマンドでステージしたかはコミットに残らない |
 | `block-commit-md-heading.sh`(コミット本文の検査) | **無し**。ただし本文はコミットに残るので、push 前・CI へ移せる(まだ移していない) |
 | `block-protected-branch-edit.sh`(セッション中の行為の禁止) | **無し**。取り込む側が GitHub のブランチ保護を掛けていれば、push の時点では止まる |
-| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等。`else if` の連鎖は ESLint に直接禁じる組み込みが無く、`no-restricted-syntax` の `IfStatement > IfStatement.alternate` と `no-lonely-if` で書ける)か push 前の検査へ移せる。スタック別ルール集(#27)では lint 設定を配らない。層 1・2 へ上げるのは、スタック別の CI(#36)から分けた Issue(#83)。Python は ruff の PLR5501(pylint 由来)が `else:` の直下の `if` を `elif` へ寄せる逆向きで、`elif` の連鎖を直接禁じる規則は無い(近いのは分岐数の上限 PLR0912)。ネストの深さは ESLint の `max-depth`(上限 3)で移せるが、数え方が 3 点でフックと違う(下の「ネストの数え方」) |
+| `block-code-style-violation.sh`(書いた内容の検査) | **無し**(まだ移していない)。内容はコミットに残るので、対象リポジトリの lint(oxlint / ESLint の `no-nested-ternary` 等。`else if` の連鎖は ESLint に直接禁じる組み込みが無く、`no-restricted-syntax` の `IfStatement > IfStatement.alternate` と `no-lonely-if` で書ける)か push 前の検査へ移せる。スタック別ルール集(#27)では lint 設定を配らない。層 1・2 へ上げるのは、スタック別の CI(#36)から分けた Issue(#83)。Python は ruff の PLR5501(pylint 由来)が `else:` の直下の `if` を `elif` へ寄せる逆向きで、`elif` の連鎖を直接禁じる規則は無い(近いのは分岐数の上限 PLR0912)。ネストの深さは ESLint の `max-depth`(上限 3)で移せるが、数え方が 3 点でフックと違う(下の「ネストの数え方」)。引数の数は ESLint の `max-params`(既定の上限 3)と ruff の PLR0913(`max-args` を 3 にする)で移せるが、数え方がフックと違う(下の「引数の数え方」) |
 
 `block-parent-session-edit.sh` が発火する環境でも残る穴は 5 つ。
 
@@ -137,13 +137,15 @@ git のイベントに対応物が無い。
 | 残る穴 | 内容 |
 | --- | --- |
 | 見る構文の範囲 | 組んだ条件は `if` の条件だけを見る(`while`・三項演算子の条件・JSX の `{a && b && <X />}` は見ない。規範が `if` だけを名指すため)。条件の中のコールバックの中は数えない。`else` の後は、直接続く `if` と、`if` 1 文だけを包んだブロックを連鎖と見る(ブロックに他の文も並べば数えない) |
-| 関数として数える形 | `function` 宣言と、アロー関数・関数式を(括弧・`as`・`satisfies` を外して)直接入れた `const` / `let` だけ。`memo(() => …)` のように呼び出しで包んだもの・クラス・オブジェクトのメソッドは数えない |
+| 1 ファイル 1 関数が関数として数える形 | `function` 宣言と、アロー関数・関数式を(括弧・`as`・`satisfies` を外して)直接入れた `const` / `let` だけ。`memo(() => …)` のように呼び出しで包んだもの・クラス・オブジェクトのメソッドは数えない |
 | 構文解析器が無い | 対象リポジトリに `typescript` が無い(依存を入れる前のクローンを含む)・コンパイラ API を持たない 7 系だけが入っているときは、何も見ずに通す。Python の編集は python3 が無ければ通す |
-| python3 の版 | Python の検出器は `ast.get_source_segment`(3.8 から)を使うので、3.8 より古い python3 では、連鎖か、4 段目以上に `try` 以外の文を置いた内容の編集で検出器が異常終了して deny になる。`match`(3.10 から)・`except*`(3.11 から)は、それより古い python3 では構文解析できないので見ない(下の「Python で見ない形」) |
-| 対象の言語 | 規範は言語を問わないが、フックが見るのは TS / JS の 5 つと、Python の `elif` の連鎖とネストの深さだけ。他の言語の編集は通す |
+| python3 の版 | 3.8 より古い python3 は対象にしない。Python の検出器は `ast.get_source_segment` と、位置専用の引数の `/` と同じく 3.8 から在る `posonlyargs` を使うので、3.8 より古い python3 では、書き換え前か後に関数(`def`・`async def`・`lambda`)を含む `.py` への編集は、検出器が異常終了して止まる(連鎖か、4 段目以上に `try` 以外の文を置いた内容も同じ)。`match`(3.10 から)・`except*`(3.11 から)は、それより古い python3 では構文解析できないので見ない(下の「Python で見ない形」) |
+| 対象の言語 | 規範は言語を問わないが、フックが見るのは上の「何を置いているか」の表の `block-code-style-violation.sh` の行に並べた TS / JS と Python の形だけ。他の言語の編集は通す |
 | Python で見ない形 | 構文解析できない内容(書き換え前・後のどちらかが構文エラー・孤立サロゲート・動かした python3 が読めない新しい構文)は見ない。`for`・`while`・`try` の `else:` の直下の `if` は連鎖として数えない。Python で組んだ条件は見ない。TS / JS は構文エラーを含む内容も見ないことにはせず、`typescript` が回復した構文木で見る(`)` が欠けた 4 段目の文も、見出しを本体の手前までで取って報告する) |
 | ネストの数え方 | 段に数える文は検出器の `NestingStatementKinds` / `NESTING_STATEMENTS`、数え直す境界は `restartsNesting` / `NESTING_RESTARTS` が持つ。`else if` / `elif` は前の `if` と同じ段で、深さ 4 以上でも報告しない(`else { if … }` と `else:` の直下の `if` は 1 段深い)。ESLint の `max-depth`(10.1.0)とは 3 点で違う: then にブロックを置かず続けた `if` も 1 段と数える(ESLint は数えない) / Python の `class` の本体で数え直す(理由は `NESTING_RESTARTS` の doc) / ESLint は `IfStatement:exit` で `else if` の分も段を戻すので、`else if` の連鎖の後に置いた 4 段の入れ子を取りこぼすが、フックは取りこぼさない |
 | ネストの突き合わせ | 違反は文の見出し(文の先頭から本体の手前まで、`try` は `try`、`do` は `do … while (<条件>)`。Python は見出しの最後の式の終わりまで)の綴りで突き合わせる。既存の 4 段目の文の条件を書き換える編集は新しい違反として止まり(`overdeny`。名前の一括変更(`replace_all`)で 4 段目以上の文の見出しの綴りが変わる編集も同じ理由で止まる)、既存の 4 段目の文を消して同じ綴りの文を別の場所の 4 段目に足す編集は止めない(`miss`)。Python の見出しは、見出し全体を囲む括弧の閉じ括弧を含めずに報告する(`if (a and b):` は `if (a and b`) |
+| 引数の数え方 | 数える関数と、1 つと数える引数・数えない引数は検出器の doc(`[parameter-count]` の行)が持つ。ESLint の `max-params`(10.1.0)とは 2 点で違う: `this` 引数を型によらず数えない(ESLint の既定 `countThis: "except-void"` は `void` でない `this` を数える) / 本体の無い宣言(オーバーロード・`declare`)と関数型の注釈を数えない(ESLint のルールは `TSDeclareFunction`・`TSFunctionType` も見る。判定表の `miss`)。ruff の PLR0913(0.16.9)とは 4 点で違う: `*args`・`**kwargs` を 1 つずつ数える / `lambda` を数える / `_` で始まる引数(ruff の `dummy-variable-rgx`)も数える / `@override` を付けた関数も見る。呼ぶ側が引数の数を決めるコールバック(Express のエラーミドルウェア `(err, req, res, next) =>` など)も、構文から見分けられないので止める(`overdeny`) |
+| 引数の突き合わせ | 違反は関数名と数えた引数の名前の並び(型・型注釈・既定値は含めず、分割代入は `{…}` / `[…]` と中身を伏せる)で突き合わせる。既存の 4 つ以上の関数の本体・型・既定値を書き換える編集と、上に行を足す編集は通る。引数の名前・関数名を書き換える編集は新しい違反として止まり(`overdeny`)、既存の 5 つの関数を 4 つに減らす編集も同じ理由で止まる(`overdeny`。一度に 3 つまで減らせば通る) |
 | 連鎖の末尾に足す枝 | 既存の連鎖の末尾に `else if` を足す編集は止めない(`else { if … }` の形の連鎖の中の `if` に足すのも同じ。Python の `elif` と、`else:` の直下の `if` に `elif` を足すのも同じ)。連鎖は先頭の `if` の条件で突き合わせるので、枝を足しても違反の数が変わらない |
 | 連鎖の先頭の条件の書き換え | 既存の連鎖の先頭の `if` の条件を書き換える編集は、新しい違反として止まる(突き合わせが先頭の条件のため。Python も同じ) |
 | Bash 経由の書き換え | `sed -i` やリダイレクトでの書き換えは見ない(matcher が編集ツールだけのため) |
@@ -179,7 +181,7 @@ git のイベントに対応物が無い。
 | `block-git-add-all.sh` | このセッションで作ったコミットを `git show --stat <コミット>` で見て、意図しないファイル(`.env`・生成物など)が入っていないか確かめる |
 | `block-commit-md-heading.sh` | `git log origin/main..HEAD --format=%B \| grep -n '^#'` が何も出さないこと |
 | `block-protected-branch-edit.sh` | `git branch --show-current` が保護ブランチでなく、`git log origin/main..main` が何も出さないこと |
-| `block-code-style-violation.sh` | `git diff origin/main...HEAD` で足した TS / JS の行に、`if` の条件の `&&` / `\|\|`・三項演算子の入れ子・`else if` と `if` 1 文だけを包んだ `else { if … }`・2 つ目のトップレベルの関数・4 段目に入るブロックが無いか見る。足した `.py` の行に `elif` と `else:` の直下の `if` だけの形・4 段目に入るブロックが無いか見る(判定表の入力の形でフックへ流してもよい) |
+| `block-code-style-violation.sh` | `git diff origin/main...HEAD` で足した TS / JS の行に、`if` の条件の `&&` / `\|\|`・三項演算子の入れ子・`else if` と `if` 1 文だけを包んだ `else { if … }`・2 つ目のトップレベルの関数・4 段目に入るブロック・引数を 4 つ以上取る関数が無いか見る。足した `.py` の行に `elif` と `else:` の直下の `if` だけの形・4 段目に入るブロック・引数を 4 つ以上取る関数が無いか見る(判定表の入力の形でフックへ流してもよい) |
 
 `session-url-notice.sh` の不発は対応不要(上の表のとおり、失っても情報が 1 つ足りないだけで
 ガードは破れない)。

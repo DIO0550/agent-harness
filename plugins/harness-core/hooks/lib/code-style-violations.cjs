@@ -10,16 +10,17 @@
  * | `[else-if-chain]` | `else` に `if` を続けた(`else if`・`if` 1 文だけを包んだ `else { if … }`)。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
  * | `[one-function-per-file]` | トップレベルの関数が 2 つ以上ある、または関数名がファイル名と違う | rules/naming.md「ファイル名」 |
  * | `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding.md「ルール」 |
+ * | `[parameter-count]` | 本体を持つ関数(関数宣言・関数式・アロー・メソッド・getter / setter・コンストラクタ)の引数が 4 つ以上。`this` 引数は数えず、残余引数・分割代入・引数プロパティは 1 つと数える | rules/coding.md「関数のシグネチャ」 |
  *
  * 終了コード: 0 = 増えた違反が無い・対象外のファイル / 1 = 違反を報告した / 3 = 構文解析器(`typescript` の
  * コンパイラ API)が見つからない。それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
  *
  * 書き換え前から在った違反は数えない。既存の違反を抱えたファイルが、無関係な編集で止まらないようにするため。
- * 違反は規則と報告の本文(式・関数名・文の見出しを空白を詰めて書いたもの。行番号と深さは入れない)で突き合わせるので、
- * 同じ綴りの違反を書き換え前と同じ数だけ持つ編集は通る。
+ * 違反は規則と報告の本文(式・関数名・文の見出しを空白を詰めて書いたもの、関数名と数えた引数の名前の並び。行番号・深さ・型・既定値は
+ * 入れない)で突き合わせるので、同じ綴りの違反を書き換え前と同じ数だけ持つ編集は通る。
  *
  * ネストの段に数える文は `NestingStatementKinds`(`else if` は前の `if` と同じ段)、数え直す境界は `restartsNesting` が持つ。
- * ESLint の `max-depth` との違いは hooks/README.md「ネストの数え方」。
+ * ESLint の `max-depth` との違いは hooks/README.md「ネストの数え方」、`max-params` との違いは「引数の数え方」。
  */
 
 const fs = require('node:fs');
@@ -27,6 +28,7 @@ const path = require('node:path');
 
 const ParserUnavailable = 3;
 const MaxNestingDepth = 3;
+const MaxParameters = 3;
 
 /**
  * 1 ファイルの書き換えで増えた違反を、報告の本文と終了コードにして返す。
@@ -143,7 +145,7 @@ function codeStyleViolations(hookInput, env) {
     const ternaryViolations = nodes.filter(ts.isConditionalExpression).filter(isInsideTernary).map(combinedTernaryViolation);
     const chainViolations = nodes.filter(ts.isIfStatement).filter(startsElseIfChain).map(elseIfChainViolation);
     return [...conditionViolations, ...ternaryViolations, ...chainViolations, ...functionPerFileViolations(source),
-      ...nestingDepthViolations(nodes)];
+      ...nestingDepthViolations(nodes), ...parameterCountViolations(nodes)];
   }
 
   /**
@@ -250,6 +252,52 @@ function codeStyleViolations(hookInput, env) {
     return statement.statement;
   }
 
+  /**
+   * @param nodes 構文木の節
+   * @returns 本体を持つ関数のうち、数える引数が MaxParameters を超える関数の違反
+   */
+  function parameterCountViolations(nodes) {
+    return nodes.filter(isFunctionWithBody).map(node => ({ node, parameters: countedParameters(node) }))
+      .filter(({ parameters }) => parameters.length > MaxParameters)
+      .map(({ node, parameters }) =>
+        violationAt(node, 'parameter-count', `${parameterListOf(node, parameters)} — 引数は ${MaxParameters} つまで`));
+  }
+
+  /** @returns `node` が本体を持つ関数か(本体の無いオーバーロード・`declare` と、関数型の注釈は持たない) */
+  function isFunctionWithBody(node) {
+    return ts.isFunctionLike(node) && node.body !== undefined;
+  }
+
+  /** @returns `node` の引数のうち、`this` 引数を除いたもの */
+  function countedParameters(node) {
+    return node.parameters.filter(parameter => parameter.name.getText() !== 'this');
+  }
+
+  /**
+   * @param node 本体を持つ関数
+   * @param counted `node` の数えた引数
+   * @returns `<関数名>(<引数の並び>)`。アローは `(<引数の並び>) =>`、コンストラクタは `constructor(…)`、名前の無い関数は `function (…)`
+   */
+  function parameterListOf(node, counted) {
+    const parameters = counted.map(parameterSpelling).join(', ');
+    if (ts.isArrowFunction(node)) return `(${parameters}) =>`;
+    const name = ts.isConstructorDeclaration(node) ? 'constructor' : node.name?.getText();
+    return name ? `${flattened(name)}(${parameters})` : `function (${parameters})`;
+  }
+
+  /** @returns 引数の名前(残余引数は `...` を付ける。型・既定値・修飾子は含めない) */
+  function parameterSpelling(parameter) {
+    const rest = parameter.dotDotDotToken === undefined ? '' : '...';
+    return `${rest}${bindingSpelling(parameter.name)}`;
+  }
+
+  /** @returns 識別子はその名前、分割代入は中身を伏せた `{…}` / `[…]` */
+  function bindingSpelling(name) {
+    if (ts.isObjectBindingPattern(name)) return '{…}';
+    if (ts.isArrayBindingPattern(name)) return '[…]';
+    return name.getText();
+  }
+
   function ancestorsOf(node) {
     return node.parent === undefined ? [] : [node.parent, ...ancestorsOf(node.parent)];
   }
@@ -286,11 +334,11 @@ function codeStyleViolations(hookInput, env) {
   /**
    * @param statement トップレベルの文
    * @returns その文が置く関数(`name` が undefined なのは無名の default export。ファイルの関数として数えない)。
-   *          本体の無いオーバーロード・`declare` と、呼び出しで包んだ関数(`memo(() => …)`)は含めない
+   *          `isFunctionWithBody` に当たらない宣言と、呼び出しで包んだ関数(`memo(() => …)`)は含めない
    */
   function topLevelFunctions(statement) {
     if (ts.isFunctionDeclaration(statement)) {
-      return statement.body === undefined ? [] : [{ node: statement, name: statement.name?.text }];
+      return isFunctionWithBody(statement) ? [{ node: statement, name: statement.name?.text }] : [];
     }
     if (ts.isVariableStatement(statement)) {
       return statement.declarationList.declarations.filter(declaresFunction)
