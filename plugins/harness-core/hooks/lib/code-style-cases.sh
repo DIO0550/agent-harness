@@ -161,6 +161,9 @@ deny|メソッドは self を除いて 4 つなら止める(Python)|a.py|class C
 deny|staticmethod は最初の引数も数える(Python)|a.py|class C:@@    @staticmethod@@    def m(a, b, c, d):@@        pass
 deny|クラスの外の関数は self という名前の引数も数える(Python)|f.py|def f(self, a, b, c):@@    pass
 deny|メソッドの中に置いた関数は最初の引数も数える(Python)|a.py|class C:@@    def m(self):@@        def inner(x, a, b, c):@@            pass
+deny|async メソッドの中に置いた関数も最初の引数を数える(Python)|a.py|class C:@@    async def m(self):@@        def inner(x, a, b, c):@@            pass
+pass|メソッドの最初の引数は名前によらず数えない(Python)|a.py|class C:@@    def m(this, a, b, c):@@        pass
+pass|クラスの本体の lambda はメソッドとして扱わない(Python)|a.py|class C:@@    f = lambda self, a, b: 0
 pass|クラスの本体の if の下のメソッドも self を数えない(Python)|a.py|class C:@@    if x:@@        def m(self, a, b, c):@@            pass
 pass|クラスの本体の try の下のメソッドも self を数えない(Python)|a.py|class C:@@    try:@@        def m(self, a, b, c):@@            pass@@    except E:@@        pass
 deny|属性の形の staticmethod も最初の引数を数える(Python)|a.py|import builtins@@class C:@@    @builtins.staticmethod@@    def m(a, b, c, d):@@        pass
@@ -330,6 +333,7 @@ pass|index は関数を束ねるので外す|index.ts|export function a() {}@@ex
 pass|テストファイルは外す|format.test.ts|function setup() {}@@function other() {}
 pass|__tests__ の下は外す|__tests__/helpers.ts|export function a() {}@@export function b() {}
 pass|型宣言ファイルは外す|global.d.ts|declare function a(): void;@@declare function b(): void;
+pass|本体の無い declare の関数は 1 ファイル 1 関数に数えない|f.ts|declare function g(): void;@@export function f() {}
 pass|ストーリーは外す|Button.stories.tsx|export const Primary = () => null;@@export const Secondary = () => null;
 pass|設定ファイルは外す|vite.config.ts|export default defineConfig({});@@function plugin() {}@@function other() {}
 miss|呼び出しで包んだ関数(memo 等)は数えない|Button.tsx|export function Button() {}@@export const Row = memo(() => null);
@@ -426,6 +430,8 @@ pass|既存の 4 つの関数の上に行を足す編集は通す(行番号で�
 pass|既存の 4 つの関数の引数の型を書き換える編集は通す(型を綴りに含めない)|f.ts|export function f(a: number, b, c, d) {}|a: number|a: string
 pass|既存の 4 つの関数の引数の既定値を書き換える編集は通す(既定値を綴りに含めない)|f.ts|export function f(a, b, c, d = 1) {}|d = 1|d = 2
 pass|分割代入の中の既定値を書き換える編集は通す|f.ts|export function f({ a = 1 }, b, c, d) {}|a = 1|a = 2
+pass|配列の分割代入の中の既定値を書き換える編集は通す|f.ts|export function f([a = 1], b, c, d) {}|a = 1|a = 2
+pass|計算されたプロパティ名の中の空白を整える編集は通す|a.ts|class C { [k  +  j](a, b, c, d) {} }|[k  +  j]|[k + j]
 pass|既存の 4 つの関数を 3 つに直す編集は通す|f.ts|export function f(a, b, c, d) {}|, d)|)
 overdeny|既存の 4 つの関数の引数の名前を書き換える編集は止める(引数の名前の並びで突き合わせるため)|f.ts|export function f(a, b, c, d) {}|d)|value)
 overdeny|既存の 4 つのメソッドの名前を書き換える編集は止める(関数名で突き合わせるため)|a.ts|class C { m(a, b, c, d) {} }|m(|run(
@@ -452,6 +458,7 @@ deny の理由に、タグ・行・見出しを載せる|a.ts|const x = 1;@@if (
 deny の理由に、関数名と this を除いた引数の並びを載せる|f.ts|const x = 1;@@export function f(this: Window, a: number, b = 2, { c }, ...d) {}|parameter-count|:2: f(a, b, {…}, ...d) — 引数は 3 つまで
 deny の理由に、無名のアロー関数の引数の並びを載せる|a.ts|const x = 1;@@run((a, b, c, d) => 0);|parameter-count|:2: (a, b, c, d) => — 引数は 3 つまで
 deny の理由に、コンストラクタの引数の並びを constructor の名前で載せる|a.ts|const x = 1;@@class C { constructor(a, b, c, d) {} }|parameter-count|:2: constructor(a, b, c, d) — 引数は 3 つまで
+deny の理由に、名前の無い関数式の引数の並びを function の形で載せる|a.ts|const x = 1;@@run(function (a, b, c, d) {});|parameter-count|:2: function (a, b, c, d) — 引数は 3 つまで
 CASES
 report_cases_ran "deny の理由の表" "$cases_before"
 
