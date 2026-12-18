@@ -88,16 +88,16 @@ report_multi_edit_cases() {
   done
 }
 
-# Write の表を 1 行ずつ走らせ、deny の理由に期待する違反の行が載るかを報告する。表は `ケース名|ファイル名|書く内容|違反の行のうちファイルのパスより後ろ`
-# (違反の行は `[nesting-depth] <ファイルのパス><ファイルのパスより後ろ>`)。
+# Write の表を 1 行ずつ走らせ、deny の理由に期待する違反の行が載るかを報告する。表は `ケース名|ファイル名|書く内容|タグ|違反の行のうちファイルのパスより後ろ`
+# (違反の行は `[<タグ>] <ファイルのパス><ファイルのパスより後ろ>`)。
 report_reason_cases() {
-  local label file_name content line_tail file_path reason found
-  while IFS='|' read -r label file_name content line_tail; do
+  local label file_name content tag line_tail file_path reason found
+  while IFS='|' read -r label file_name content tag line_tail; do
     file_path="$(fresh_project)/$file_name"
     reason="$(jq -n --arg f "$file_path" --arg c "$(cell_text "$content")" '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}' |
       CLAUDE_PROJECT_DIR="$(dirname "$file_path")" bash "$hook" | deny_reason)"
     found="載らない"
-    [[ "$reason" == *"[nesting-depth] $file_path$line_tail"* ]] && found="載る"
+    [[ "$reason" == *"[$tag] $file_path$line_tail"* ]] && found="載る"
     report_case "載る" "$found" "$label"
   done
 }
@@ -131,7 +131,7 @@ pass|try の else: に if だけを置いた形は連鎖として数えない|a.
 pass|早期 return で並べた if は通す|first.py|def first():@@    if a:@@        return 1@@    if b:@@        return 2@@    return 3
 pass|文字列とコメントの中の elif は数えない|a.py|s = 'if a: pass\nelif b: pass'  # elif c
 miss|構文エラーの内容は見ない|a.py|if a:@@    pass@@elif b@@
-miss|Python の if の組んだ条件は見ない(Python で見るのは elif の連鎖とネストの深さだけ)|a.py|if a and b:@@    pass
+miss|Python の if の組んだ条件は見ない(Python で見るのは elif の連鎖・ネストの深さ・引数の数だけ)|a.py|if a and b:@@    pass
 pass|.py で終わらないファイルは Python として見ない|a.py.txt|if a:@@    pass@@elif b:@@    pass
 deny|4 段目に入る if を止める(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:@@                pass
 pass|3 段までの入れ子は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            pass
@@ -148,6 +148,21 @@ pass|def の中で数え直す(Python)|a.py|if a:@@    if b:@@        if c:@@   
 pass|class の中で数え直す(max-depth と違う)(Python)|a.py|if a:@@    if b:@@        if c:@@            class X:@@                if d:@@                    pass
 pass|async def の中で数え直す(Python)|a.py|if a:@@    if b:@@        if c:@@            async def f():@@                if d:@@                    pass
 deny|def の本体の中でも 4 段目は止める(Python)|a.py|def f():@@    if a:@@        if b:@@            if c:@@                if d:@@                    pass
+deny|引数を 4 つ取る関数を止める(Python)|f.py|def f(a, b, c, d):@@    pass
+pass|引数が 3 つの関数は通す(Python)|f.py|def f(a, b, c):@@    pass
+deny|位置専用の引数も数える(Python)|f.py|def f(a, b, /, c, d):@@    pass
+deny|キーワード専用の引数も数える(Python)|f.py|def f(a, b, *, c, d):@@    pass
+deny|*args も 1 つと数える(Python)|f.py|def f(a, b, c, *args):@@    pass
+deny|**kwargs も 1 つと数える(Python)|f.py|def f(a, b, c, **kwargs):@@    pass
+pass|メソッドの self は数えない(Python)|a.py|class C:@@    def m(self, a, b, c):@@        pass
+pass|classmethod の cls は数えない(Python)|a.py|class C:@@    @classmethod@@    def m(cls, a, b, c):@@        pass
+pass|位置専用の self も数えない(Python)|a.py|class C:@@    def m(self, /, *, a, b, c):@@        pass
+deny|メソッドは self を除いて 4 つなら止める(Python)|a.py|class C:@@    def m(self, a, b, c, d):@@        pass
+deny|staticmethod は最初の引数も数える(Python)|a.py|class C:@@    @staticmethod@@    def m(a, b, c, d):@@        pass
+deny|クラスの外の関数は self という名前の引数も数える(Python)|f.py|def f(self, a, b, c):@@    pass
+deny|メソッドの中に置いた関数は最初の引数も数える(Python)|a.py|class C:@@    def m(self):@@        def inner(x, a, b, c):@@            pass
+deny|async def の 4 つも止める(Python)|f.py|async def f(a, b, c, d):@@    pass
+deny|lambda の 4 つも止める(Python)|a.py|f = lambda a, b, c, d: 0
 CASES
 report_cases_ran "Python の Write の表" "$cases_before"
 
@@ -185,6 +200,16 @@ pass|既存の 4 段目の with の本体を書き換える編集は通す(Pytho
 pass|既存の 4 段目の try の本体を書き換える編集は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            try:@@                x()@@            except E:@@                pass@@|x()|y()
 overdeny|既存の 4 段目の for のイテレータを書き換える編集は止める(見出しの綴りで突き合わせるため)(Python)|a.py|if a:@@    if b:@@        if c:@@            for v in w:@@                pass@@|in w:|in z:
 overdeny|既存の 4 段目の with の 2 つ目の項目の as の先を書き換える編集は止める(見出しの綴りで突き合わせるため)(Python)|a.py|if a:@@    if b:@@        if c:@@            with a as e, c as f:@@                pass@@|c as f:|c as g:
+deny|既存の 3 つの関数に引数を 1 つ足すのを止める(Python)|f.py|def f(a, b, c):@@    pass@@|c)|c, d)
+deny|既存の 4 つの関数に 5 つ目を足すのも止める(引数の名前の並びで突き合わせるため)(Python)|f.py|def f(a, b, c, d):@@    pass@@|d)|d, e)
+pass|既存の 4 つの関数の本体を書き換える編集は通す(Python)|f.py|def f(a, b, c, d):@@    x()@@|x()|y()
+pass|既存の 4 つの関数の上に行を足す編集は通す(行番号で突き合わせない)(Python)|f.py|import os@@def f(a, b, c, d):@@    pass@@|import os|import os@@import sys
+pass|既存の 4 つの関数の引数の型注釈を書き換える編集は通す(型注釈を綴りに含めない)(Python)|f.py|def f(a: int, b, c, d):@@    pass@@|a: int|a: str
+pass|既存の 4 つの関数の引数の既定値を書き換える編集は通す(既定値を綴りに含めない)(Python)|f.py|def f(a, b, c, d=1):@@    pass@@|d=1|d=2
+pass|既存の 4 つの関数を 3 つに直す編集は通す(Python)|f.py|def f(a, b, c, d):@@    pass@@|, d)|)
+overdeny|既存の 4 つの関数の引数の名前を書き換える編集は止める(引数の名前の並びで突き合わせるため)(Python)|f.py|def f(a, b, c, d):@@    pass@@|d)|value)
+overdeny|既存の 5 つの関数を 4 つに減らす編集も止める(Python)|f.py|def f(a, b, c, d, e):@@    pass@@|, e)|)
+deny|既存の 4 つの関数と同じ綴りの関数をもう 1 つ足すのを止める(Python)|a.py|class C:@@    def m(self, a, b, c, d):@@        pass@@|class C:|class D:@@    def m(self, a, b, c, d):@@        pass@@class C:
 CASES
 report_cases_ran "Python の Edit の表" "$cases_before"
 
@@ -200,7 +225,9 @@ report_cases_ran "Python の MultiEdit の表" "$cases_before"
 
 cases_before=$cases_reported
 report_reason_cases <<'CASES'
-deny の理由に、タグ・行・見出しを載せる(Python)|a.py|x = 1@@if a:@@    if b:@@        if c:@@            if d:@@                pass|:5: if d — ブロックのネストは 3 段まで
+deny の理由に、タグ・行・見出しを載せる(Python)|a.py|x = 1@@if a:@@    if b:@@        if c:@@            if d:@@                pass|nesting-depth|:5: if d — ブロックのネストは 3 段まで
+deny の理由に、関数名と self を除いた引数の並びを載せる(Python)|a.py|x = 1@@class C:@@    def m(self, a, *b, c, **d):@@        pass|parameter-count|:3: m(a, *b, c, **d) — 引数は 3 つまで
+deny の理由に、lambda の引数の並びを載せる(Python)|a.py|x = 1@@f = lambda a, b, c, d: 0|parameter-count|:2: lambda a, b, c, d — 引数は 3 つまで
 CASES
 report_cases_ran "Python の deny の理由の表" "$cases_before"
 
@@ -327,6 +354,25 @@ pass|メソッドの中で数え直す|a.ts|if (a) { if (b) { if (c) { const o =
 pass|static ブロックの中で数え直す|a.ts|if (a) { if (b) { if (c) { class X { static { if (d) {} } } } } }
 deny|関数の本体の中でも 4 段目は止める|a.ts|export function a() { if (a) { if (b) { if (c) { if (d) {} } } } }
 deny|4 段目に ) が欠けた文を置くのも止める(構文エラーも回復した構文木で見る)|a.ts|if (a) { if (b) { if (c) { if (d {} } } }
+deny|引数を 4 つ取る関数を止める|f.ts|export function f(a, b, c, d) {}
+pass|引数が 3 つの関数は通す|f.ts|export function f(a, b, c) {}
+deny|アロー関数の 4 つも止める|a.ts|run((a, b, c, d) => 0);
+deny|関数式の 4 つも止める|a.ts|run(function (a, b, c, d) {});
+deny|クラスのメソッドの 4 つも止める|a.ts|class C { m(a, b, c, d) {} }
+deny|オブジェクトのメソッドの 4 つも止める|a.ts|const o = { m(a, b, c, d) {} };
+deny|コンストラクタの 4 つも止める|a.ts|class C { constructor(a, b, c, d) {} }
+deny|コンストラクタの引数プロパティも 1 つと数える|a.ts|class C { constructor(private a: number, private b: number, c: number, d: number) {} }
+deny|無名の default export の関数の 4 つも止める|whatever.ts|export default function (a, b, c, d) {}
+deny|残余引数も 1 つと数える|f.ts|export function f(a, b, c, ...d) {}
+pass|分割代入 1 つは 1 つと数える|f.ts|export function f({ a, b, c, d }) {}
+deny|分割代入と既定値の引数も 1 つずつ数える|f.ts|export function f({ a }, [b], c, d = 1) {}
+pass|this 引数は数えない(max-params の既定と違う)|f.ts|export function f(this: Window, a: number, b: number, c: number) {}
+deny|this 引数を除いて 4 つなら止める|f.ts|export function f(this: Window, a: number, b: number, c: number, d: number) {}
+deny|.js の 4 つも止める|sum.js|export function sum(a, b, c, d) { return a + b + c + d; }
+miss|本体の無いオーバーロードは数えない(max-params と違う)|f.ts|export function f(a: number, b: number, c: number, d: number): void;@@export function f(...args: number[]) {}
+miss|関数型の型注釈は数えない(max-params と違う)|a.ts|type Handler = (a: A, b: B, c: C, d: D) => void;
+miss|) が欠けた関数は本体の無い宣言と読まれるので数えない(検出器は落ちない)|f.ts|export function f(a, b, c, d {}
+overdeny|呼ぶ側が引数の数を決めるコールバックも止める(Express のエラーミドルウェア)|a.ts|app.use((err, req, res, next) => {});
 CASES
 report_cases_ran "Write の表" "$cases_before"
 
@@ -369,6 +415,20 @@ pass|既存の 4 段目の with の本体を書き換える編集は通す|a.js|
 pass|既存の 4 段目の本体の前のコメントだけを書き換える編集は通す(見出しに本体の前のコメントを含めない)|a.ts|if (a) { if (b) { if (c) { if (d) /* old */ {} } } }|/* old */|/* new */
 pass|既存の 4 段目の文の直前の行コメントだけを書き換える編集は通す(見出しに文の前のコメントを含めない)|a.ts|if (a) { if (b) { if (c) {@@// old@@if (d) {} } } }|// old|// new
 overdeny|既存の 4 段目の do の条件を書き換える編集は止める(見出しの綴りで突き合わせるため)|a.ts|if (a) { if (b) { if (c) { do {} while (z); } } }|while (z)|while (ready)
+deny|既存の 3 つの関数に引数を 1 つ足すのを止める|f.ts|export function f(a, b, c) {}|c)|c, d)
+deny|既存の 4 つの関数に 5 つ目を足すのも止める(引数の名前の並びで突き合わせるため)|f.ts|export function f(a, b, c, d) {}|d)|d, e)
+pass|既存の 4 つの関数の本体を書き換える編集は通す|f.ts|export function f(a, b, c, d) { x(); }|x();|y();
+pass|既存の 4 つの無名のアロー関数の本体を書き換える編集は通す|a.ts|run((a, b, c, d) => x());|x()|y()
+pass|既存の 4 つの関数の上に行を足す編集は通す(行番号で突き合わせない)|f.ts|const x = 1;@@export function f(a, b, c, d) {}|const x = 1;|const x = 1;@@const y = 2;
+pass|既存の 4 つの関数の引数の型を書き換える編集は通す(型を綴りに含めない)|f.ts|export function f(a: number, b, c, d) {}|a: number|a: string
+pass|既存の 4 つの関数の引数の既定値を書き換える編集は通す(既定値を綴りに含めない)|f.ts|export function f(a, b, c, d = 1) {}|d = 1|d = 2
+pass|分割代入の中の既定値を書き換える編集は通す|f.ts|export function f({ a = 1 }, b, c, d) {}|a = 1|a = 2
+pass|既存の 4 つの関数を 3 つに直す編集は通す|f.ts|export function f(a, b, c, d) {}|, d)|)
+overdeny|既存の 4 つの関数の引数の名前を書き換える編集は止める(引数の名前の並びで突き合わせるため)|f.ts|export function f(a, b, c, d) {}|d)|value)
+overdeny|既存の 4 つのメソッドの名前を書き換える編集は止める(関数名で突き合わせるため)|a.ts|class C { m(a, b, c, d) {} }|m(|run(
+overdeny|既存の 5 つの関数を 4 つに減らす編集も止める|f.ts|export function f(a, b, c, d, e) {}|, e)|)
+deny|既存の 4 つの関数と同じ綴りの関数をもう 1 つ足すのを止める|a.ts|class C { m(a, b, c, d) {} }|class C {|class D { m(a, b, c, d) {} }@@class C {
+pass|既存の 4 つの無名の default export の関数を持つファイルでも、無関係な編集では止めない(検出器が落ちない)|whatever.ts|export default function (a, b, c, d) {}@@const x = 1;|const x = 1;|const x = 2;
 CASES
 report_cases_ran "Edit の表" "$cases_before"
 
@@ -384,7 +444,10 @@ report_cases_ran "MultiEdit の表" "$cases_before"
 
 cases_before=$cases_reported
 report_reason_cases <<'CASES'
-deny の理由に、タグ・行・見出しを載せる|a.ts|const x = 1;@@if (a) {@@  if (b) {@@    if (c) {@@      if (d) {}@@    }@@  }@@}|:5: if (d) — ブロックのネストは 3 段まで
+deny の理由に、タグ・行・見出しを載せる|a.ts|const x = 1;@@if (a) {@@  if (b) {@@    if (c) {@@      if (d) {}@@    }@@  }@@}|nesting-depth|:5: if (d) — ブロックのネストは 3 段まで
+deny の理由に、関数名と this を除いた引数の並びを載せる|f.ts|const x = 1;@@export function f(this: Window, a: number, b = 2, { c }, ...d) {}|parameter-count|:2: f(a, b, {…}, ...d) — 引数は 3 つまで
+deny の理由に、無名のアロー関数の引数の並びを載せる|a.ts|const x = 1;@@run((a, b, c, d) => 0);|parameter-count|:2: (a, b, c, d) => — 引数は 3 つまで
+deny の理由に、コンストラクタの引数の並びを constructor の名前で載せる|a.ts|const x = 1;@@class C { constructor(a, b, c, d) {} }|parameter-count|:2: constructor(a, b, c, d) — 引数は 3 つまで
 CASES
 report_cases_ran "deny の理由の表" "$cases_before"
 
