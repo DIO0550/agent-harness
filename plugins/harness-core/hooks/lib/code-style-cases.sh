@@ -161,6 +161,9 @@ deny|メソッドは self を除いて 4 つなら止める(Python)|a.py|class C
 deny|staticmethod は最初の引数も数える(Python)|a.py|class C:@@    @staticmethod@@    def m(a, b, c, d):@@        pass
 deny|クラスの外の関数は self という名前の引数も数える(Python)|f.py|def f(self, a, b, c):@@    pass
 deny|メソッドの中に置いた関数は最初の引数も数える(Python)|a.py|class C:@@    def m(self):@@        def inner(x, a, b, c):@@            pass
+pass|クラスの本体の if の下のメソッドも self を数えない(Python)|a.py|class C:@@    if x:@@        def m(self, a, b, c):@@            pass
+pass|クラスの本体の try の下のメソッドも self を数えない(Python)|a.py|class C:@@    try:@@        def m(self, a, b, c):@@            pass@@    except E:@@        pass
+deny|属性の形の staticmethod も最初の引数を数える(Python)|a.py|import builtins@@class C:@@    @builtins.staticmethod@@    def m(a, b, c, d):@@        pass
 deny|async def の 4 つも止める(Python)|f.py|async def f(a, b, c, d):@@    pass
 deny|lambda の 4 つも止める(Python)|a.py|f = lambda a, b, c, d: 0
 CASES
@@ -427,6 +430,7 @@ pass|既存の 4 つの関数を 3 つに直す編集は通す|f.ts|export funct
 overdeny|既存の 4 つの関数の引数の名前を書き換える編集は止める(引数の名前の並びで突き合わせるため)|f.ts|export function f(a, b, c, d) {}|d)|value)
 overdeny|既存の 4 つのメソッドの名前を書き換える編集は止める(関数名で突き合わせるため)|a.ts|class C { m(a, b, c, d) {} }|m(|run(
 overdeny|既存の 5 つの関数を 4 つに減らす編集も止める|f.ts|export function f(a, b, c, d, e) {}|, e)|)
+pass|既存の 5 つの関数を一度に 3 つまで減らす編集は通す|f.ts|export function f(a, b, c, d, e) {}|, d, e)|)
 deny|既存の 4 つの関数と同じ綴りの関数をもう 1 つ足すのを止める|a.ts|class C { m(a, b, c, d) {} }|class C {|class D { m(a, b, c, d) {} }@@class C {
 pass|既存の 4 つの無名の default export の関数を持つファイルでも、無関係な編集では止めない(検出器が落ちない)|whatever.ts|export default function (a, b, c, d) {}@@const x = 1;|const x = 1;|const x = 2;
 CASES

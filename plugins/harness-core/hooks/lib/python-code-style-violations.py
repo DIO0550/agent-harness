@@ -7,7 +7,7 @@
 | --- | --- | --- |
 | `[else-if-chain]` | `elif` の連鎖と、`else:` の直下に `if` だけを置いた形。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
 | `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding.md「ルール」 |
-| `[parameter-count]` | `def`・`async def`・`lambda` の引数が 4 つ以上(位置専用・キーワード専用も数え、`*args`・`**kwargs` は 1 つずつ。クラスの本体の直下の `def` は `@staticmethod` を除き最初の引数を数えない) | rules/coding.md「関数のシグネチャ」 |
+| `[parameter-count]` | `def`・`async def`・`lambda` の引数が 4 つ以上(位置専用・キーワード専用も数え、`*args`・`**kwargs` は 1 つずつ。最も近い外側のスコープがクラスの `def` は `@staticmethod` を除き最初の引数を数えない) | rules/coding.md「関数のシグネチャ」 |
 
 終了コード: 0 = 増えた違反が無い・対象外の拡張子・置き換え元が見つからない・書き換え前か後を構文解析できない / 1 = 違反を報告した。
 それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
@@ -40,6 +40,7 @@ NESTING_STATEMENTS = tuple(
 # `class` の本体は定義時に 1 度走る文の並びで、JS の static ブロック(ESLint の `max-depth` が数え直す)に当たる。
 # `lambda` は本体に文を置けないので境界にしない。
 NESTING_RESTARTS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+SCOPE_KINDS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 MAX_NESTING_DEPTH = 3
 MAX_PARAMETERS = 3
 
@@ -108,7 +109,8 @@ def python_code_style_violations(hook_input):
         continuations = {id(node.orelse[0]) for node in chained}
         heads = [node for node in chained if id(node) not in continuations]
         chain_violations = [chain_violation(text, head) for head in heads]
-        return chain_violations + nesting_depth_violations(text, tree) + parameter_count_violations(tree)
+        parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+        return chain_violations + nesting_depth_violations(text, tree, parents) + parameter_count_violations(tree, parents)
 
     def is_chained(node):
         """@returns `node` が `if` で、`else` 側がちょうど `if` 1 文なら True"""
@@ -123,11 +125,11 @@ def python_code_style_violations(hook_input):
         condition = flattened(ast.get_source_segment(text, head.test) or "")
         return violation_at(head, "else-if-chain", f"if {condition}: … elif — elif を連ねない")
 
-    def nesting_depth_violations(text, tree):
+    def nesting_depth_violations(text, tree, parents):
         """@param tree `text` の構文木
+        @param parents `tree` の節の `id` から親の節への対応
         @returns 段を増やす文のうち、4 段目以上に入るものの違反(`elif` は前の `if` と同じ段なので報告しない)
         """
-        parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
         statements = [node for node in ast.walk(tree) if adds_nesting_level(node, parents)]
         return [nesting_violation(text, node) for node in statements if nesting_depth_of(node, parents) > MAX_NESTING_DEPTH]
 
@@ -189,37 +191,66 @@ def python_code_style_violations(hook_input):
             return node.subject
         raise TypeError(f"見出しの取り方を決めていない文: {type(node).__name__}")
 
-    def parameter_count_violations(tree):
-        """@returns `def`・`async def`・`lambda` のうち、数える引数が `MAX_PARAMETERS` を超えるものの違反"""
-        methods = {id(statement) for node in ast.walk(tree) if isinstance(node, ast.ClassDef) for statement in node.body}
+    def parameter_count_violations(tree, parents):
+        """@param parents `tree` の節の `id` から親の節への対応
+        @returns `def`・`async def`・`lambda` のうち、数える引数が `MAX_PARAMETERS` を超えるものの違反
+        """
         functions = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))]
-        counted = [(node, counted_parameters(node, id(node) in methods)) for node in functions]
+        counted = [(node, counted_parameter_names(node, is_method(node, parents))) for node in functions]
         return [parameter_count_violation(node, names) for node, names in counted if len(names) > MAX_PARAMETERS]
 
-    def counted_parameters(node, is_method):
-        """@param is_method `node` がクラスの本体の直下に置いた `def` か
+    def is_method(node, parents):
+        """@returns `node` が `def` / `async def` で、最も近い外側のスコープ(`SCOPE_KINDS`)がクラスか。
+            クラスの本体の `if`・`try`・`with` の下に置いた `def` もメソッドになる
+        """
+        if isinstance(node, ast.Lambda):
+            return False
+        return isinstance(enclosing_scope_of(node, parents), ast.ClassDef)
+
+    def enclosing_scope_of(node, parents):
+        """@returns `node` の祖先のうち、最も近い `SCOPE_KINDS` の節。モジュールの直下なら None"""
+        ancestor = parents.get(id(node))
+        while ancestor is not None and not isinstance(ancestor, SCOPE_KINDS):
+            ancestor = parents.get(id(ancestor))
+        return ancestor
+
+    def counted_parameter_names(node, as_method):
+        """@param as_method `node` をメソッドとして数えるか
         @returns 数える引数の名前を宣言の順に並べたもの(`*args` は `*`、`**kwargs` は `**` を付ける)。メソッドの最初の引数
             (self / cls)は、`@staticmethod` でなければ名前によらず除く
         """
         arguments = node.args
         positional = [argument.arg for argument in arguments.posonlyargs + arguments.args]
-        receives_self = is_method and not is_static(node)
+        receives_self = as_method and not is_static(node)
         variadic = [] if arguments.vararg is None else ["*" + arguments.vararg.arg]
         keyword_only = [argument.arg for argument in arguments.kwonlyargs]
         keywords = [] if arguments.kwarg is None else ["**" + arguments.kwarg.arg]
         return positional[1 if receives_self else 0:] + variadic + keyword_only + keywords
 
     def is_static(node):
-        """@returns `node` に `@staticmethod` が付いているか"""
-        return any(isinstance(decorator, ast.Name) and decorator.id == "staticmethod" for decorator in node.decorator_list)
+        """@returns `node` に `@staticmethod`(`@builtins.staticmethod` のような属性の形も)が付いているか"""
+        return any(decorator_name_of(decorator) == "staticmethod" for decorator in node.decorator_list)
+
+    def decorator_name_of(decorator):
+        """@returns デコレータの名前(`@a.b` は `b`)。名前でも属性でもない式なら None"""
+        if isinstance(decorator, ast.Name):
+            return decorator.id
+        if isinstance(decorator, ast.Attribute):
+            return decorator.attr
+        return None
 
     def parameter_count_violation(node, names):
         """@param names `node` の数えた引数の名前
-        @returns `node` の違反。本文は `<関数名>(<引数の並び>)`、`lambda` は `lambda <引数の並び>`
+        @returns `node` の違反
+        """
+        return violation_at(node, "parameter-count", f"{parameter_list_of(node, names)} — 引数は {MAX_PARAMETERS} つまで")
+
+    def parameter_list_of(node, names):
+        """@param names `node` の数えた引数の名前
+        @returns `<関数名>(<引数の並び>)`。`lambda` は `lambda <引数の並び>`
         """
         parameters = ", ".join(names)
-        heading = f"lambda {parameters}" if isinstance(node, ast.Lambda) else f"{node.name}({parameters})"
-        return violation_at(node, "parameter-count", f"{heading} — 引数は {MAX_PARAMETERS} つまで")
+        return f"lambda {parameters}" if isinstance(node, ast.Lambda) else f"{node.name}({parameters})"
 
     def flattened(source):
         """@returns `source` の空白の並び(改行を含む)を 1 つの空白に詰めたもの"""

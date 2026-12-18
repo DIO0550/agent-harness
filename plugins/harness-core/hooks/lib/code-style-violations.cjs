@@ -254,13 +254,16 @@ function codeStyleViolations(hookInput, env) {
 
   /**
    * @param nodes 構文木の節
-   * @returns 本体を持つ関数のうち、数える引数が MaxParameters を超えるもの(本体の無いオーバーロード・`declare`・関数型は数えない)
+   * @returns 本体を持つ関数のうち、数える引数が MaxParameters を超える関数の違反
    */
   function parameterCountViolations(nodes) {
-    return nodes.filter(isFunctionWithBody).filter(node => countedParameters(node).length > MaxParameters)
-      .map(node => violationAt(node, 'parameter-count', `${parameterHeadingOf(node)} — 引数は ${MaxParameters} つまで`));
+    return nodes.filter(isFunctionWithBody).map(node => ({ node, parameters: countedParameters(node) }))
+      .filter(({ parameters }) => parameters.length > MaxParameters)
+      .map(({ node, parameters }) =>
+        violationAt(node, 'parameter-count', `${parameterListOf(node, parameters)} — 引数は ${MaxParameters} つまで`));
   }
 
+  /** @returns `node` が本体を持つ関数か(本体の無いオーバーロード・`declare` と、関数型の注釈は持たない) */
   function isFunctionWithBody(node) {
     return ts.isFunctionLike(node) && node.body !== undefined;
   }
@@ -272,10 +275,11 @@ function codeStyleViolations(hookInput, env) {
 
   /**
    * @param node 本体を持つ関数
+   * @param counted `node` の数えた引数
    * @returns `<関数名>(<引数の並び>)`。アローは `(<引数の並び>) =>`、コンストラクタは `constructor(…)`、名前の無い関数は `function (…)`
    */
-  function parameterHeadingOf(node) {
-    const parameters = countedParameters(node).map(parameterSpelling).join(', ');
+  function parameterListOf(node, counted) {
+    const parameters = counted.map(parameterSpelling).join(', ');
     if (ts.isArrowFunction(node)) return `(${parameters}) =>`;
     const name = ts.isConstructorDeclaration(node) ? 'constructor' : node.name?.getText();
     return name ? `${flattened(name)}(${parameters})` : `function (${parameters})`;
@@ -330,11 +334,11 @@ function codeStyleViolations(hookInput, env) {
   /**
    * @param statement トップレベルの文
    * @returns その文が置く関数(`name` が undefined なのは無名の default export。ファイルの関数として数えない)。
-   *          本体の無いオーバーロード・`declare` と、呼び出しで包んだ関数(`memo(() => …)`)は含めない
+   *          `isFunctionWithBody` に当たらない宣言と、呼び出しで包んだ関数(`memo(() => …)`)は含めない
    */
   function topLevelFunctions(statement) {
     if (ts.isFunctionDeclaration(statement)) {
-      return statement.body === undefined ? [] : [{ node: statement, name: statement.name?.text }];
+      return isFunctionWithBody(statement) ? [{ node: statement, name: statement.name?.text }] : [];
     }
     if (ts.isVariableStatement(statement)) {
       return statement.declarationList.declarations.filter(declaresFunction)
