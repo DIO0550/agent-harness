@@ -11,7 +11,8 @@
 # 内容の `@@` は改行、`␍` は CR、`¦` は `|` に戻してから渡す。ファイルはケースごとの一時ディレクトリに置き、そこを CLAUDE_PROJECT_DIR にする。
 #
 # Python の表を先に、TS / JS の表を後に走らせる。python3 が無い環境では、表を走らせず `report_unrunnable` で報告して終わる
-# (判定の読み取り `judge_output` も python3 を使うため)。TS / JS の構文解析器の `typescript` は、対象リポジトリの代わりに
+# (判定の読み取り `judge_output` も python3 を使うため)。python3 が 3.11 より古い(`ast.TryStar` が無い)なら、match / except* を含む
+# Python の表だけを走らせず `report_unrunnable` で報告する。TS / JS の構文解析器の `typescript` は、対象リポジトリの代わりに
 # `npm root -g` から読ませる(NODE_PATH)。node か typescript が無い環境では、TS / JS の表だけを走らせず `report_unrunnable` で報告する。
 # 処理系が無い・検出器が異常終了する経路は、PATH を組み替えて踏む。入力を組むのに jq を使う。
 set -uo pipefail
@@ -87,6 +88,20 @@ report_multi_edit_cases() {
   done
 }
 
+# Write の表を 1 行ずつ走らせ、deny の理由に期待する違反の行が載るかを報告する。表は `ケース名|ファイル名|書く内容|違反の行のうちファイルのパスより後ろ`
+# (違反の行は `[nesting-depth] <ファイルのパス><ファイルのパスより後ろ>`)。
+report_reason_cases() {
+  local label file_name content line_tail file_path reason found
+  while IFS='|' read -r label file_name content line_tail; do
+    file_path="$(fresh_project)/$file_name"
+    reason="$(jq -n --arg f "$file_path" --arg c "$(cell_text "$content")" '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}' |
+      CLAUDE_PROJECT_DIR="$(dirname "$file_path")" bash "$hook" | deny_reason)"
+    found="載らない"
+    [[ "$reason" == *"[nesting-depth] $file_path$line_tail"* ]] && found="載る"
+    report_case "載る" "$found" "$label"
+  done
+}
+
 # フックが使う bash・grep・dirname・cat と、引数のコマンドだけが居るディレクトリを作り、そのパスを書く。
 # node や python3 が無い環境の経路を、PATH にこのディレクトリだけを渡して狙って踏む。
 #
@@ -116,8 +131,23 @@ pass|try の else: に if だけを置いた形は連鎖として数えない|a.
 pass|早期 return で並べた if は通す|first.py|def first():@@    if a:@@        return 1@@    if b:@@        return 2@@    return 3
 pass|文字列とコメントの中の elif は数えない|a.py|s = 'if a: pass\nelif b: pass'  # elif c
 miss|構文エラーの内容は見ない|a.py|if a:@@    pass@@elif b@@
-miss|Python の if の組んだ条件は見ない(Python で見るのは elif の連鎖だけ)|a.py|if a and b:@@    pass
+miss|Python の if の組んだ条件は見ない(Python で見るのは elif の連鎖とネストの深さだけ)|a.py|if a and b:@@    pass
 pass|.py で終わらないファイルは Python として見ない|a.py.txt|if a:@@    pass@@elif b:@@    pass
+deny|4 段目に入る if を止める(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:@@                pass
+pass|3 段までの入れ子は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            pass
+deny|for・while・with も 1 段と数える(Python)|a.py|for x in y:@@    while a:@@        with c:@@            if d:@@                pass
+deny|try も 1 段と数える(Python)|a.py|try:@@    if a:@@        if b:@@            if c:@@                pass@@except E:@@    pass
+deny|except の中も try の 1 段に入る(Python)|a.py|try:@@    pass@@except E:@@    if a:@@        if b:@@            if c:@@                pass
+pass|except の中を try と別の段に数えない(Python)|a.py|try:@@    pass@@except E:@@    if a:@@        if b:@@            pass
+deny|finally の中も try の 1 段に入る(Python)|a.py|try:@@    pass@@finally:@@    if a:@@        if b:@@            if c:@@                pass
+pass|finally の中を try と別の段に数えない(Python)|a.py|try:@@    pass@@finally:@@    if a:@@        if b:@@            pass
+deny|async の for と with も 1 段と数える(Python)|a.py|async def run():@@    async for x in y:@@        async with c:@@            if d:@@                if e:@@                    pass
+deny|while の else: の中もそのループの 1 段に入る(Python)|a.py|while a:@@    pass@@else:@@    if b:@@        if c:@@            if d:@@                pass
+pass|while の else: の中をループと別の段に数えない(Python)|a.py|while a:@@    pass@@else:@@    if b:@@        if c:@@            pass
+pass|def の中で数え直す(Python)|a.py|if a:@@    if b:@@        if c:@@            def f():@@                if d:@@                    pass
+pass|class の中で数え直す(max-depth と違う)(Python)|a.py|if a:@@    if b:@@        if c:@@            class X:@@                if d:@@                    pass
+pass|async def の中で数え直す(Python)|a.py|if a:@@    if b:@@        if c:@@            async def f():@@                if d:@@                    pass
+deny|def の本体の中でも 4 段目は止める(Python)|a.py|def f():@@    if a:@@        if b:@@            if c:@@                if d:@@                    pass
 CASES
 report_cases_ran "Python の Write の表" "$cases_before"
 
@@ -136,6 +166,25 @@ miss|書き換え前が構文エラーなら突き合わせられないので見
 pass|old_string が見つからない編集はツールが失敗するので見ない|a.py|x = 1@@|nothing|if a:@@    pass@@elif b:@@    pass
 deny|CRLF のファイルでも既存の if と else に elif を挟むのを止める(Python)|a.py|if a:␍@@    pass␍@@else:␍@@    pass␍@@|    pass␍@@else:|    pass␍@@elif b:␍@@    pass␍@@else:
 pass|既存の連鎖の複数行の先頭条件を 1 行に直す編集は通す(空白を詰めて突き合わせるため)|a.py|if (a and@@        b):@@    pass@@elif c:@@    pass@@|if (a and@@        b):|if (a and b):
+pass|elif は前の if と同じ段に数える(Python)|a.py|if a:@@    pass@@elif b:@@    if c:@@        pass@@|        pass|        if d:@@            pass
+deny|else: の直下に if だけを置いた形は elif と違い 1 段深く数える(Python)|a.py|if a:@@    pass@@else:@@    if b:@@        if c:@@            pass@@|            pass|            if d:@@                pass
+pass|書き換え前から在った 4 段は、無関係な編集では止めない(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:@@                pass@@x = 1@@|x = 1|x = 2
+pass|既存の 4 段の上に行を足す編集は通す(行番号で突き合わせない)(Python)|a.py|import os@@if a:@@    if b:@@        if c:@@            if d:@@                pass@@|import os|import os@@import sys
+deny|既存の 3 段の中に 4 段目を足すのを止める(Python)|a.py|if a:@@    if b:@@        if c:@@            pass@@|            pass|            if d:@@                pass
+deny|既存の 4 段の中に 5 段目を足すのも止める(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:@@                pass@@|                pass|                if e:@@                    pass
+pass|既存の 4 段目の文の本体を書き換える編集は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:@@                x()@@|x()|y()
+pass|既存の 4 段目の見出しの行末コメントだけを書き換える編集は通す(見出しにコメントを含めない)(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:  # old@@                pass@@|# old|# new
+pass|既存の 4 段を 3 段に直す編集は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:@@                pass@@|            if d:@@                pass|            pass
+overdeny|既存の 4 段目の文の条件を書き換える編集は止める(見出しの綴りで突き合わせるため)(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:@@                pass@@|if d:|if ready:
+pass|既存の 4 段目の複数行の見出しを 1 行に直す編集は通す(空白を詰めて突き合わせるため)(Python)|a.py|if a:@@    if b:@@        if c:@@            if (d and@@                    e):@@                pass@@|if (d and@@                    e):|if (d and e):
+deny|既存の 3 段を if で包んで 4 段にするのを止める(Python)|a.py|if b:@@    if c:@@        if d:@@            pass@@|if b:@@    if c:@@        if d:@@            pass|if a:@@    if b:@@        if c:@@            if d:@@                pass
+deny|既存の 4 段と同じ綴りの 4 段をもう 1 つ足すのを止める(Python)|a.py|if a:@@    if b:@@        if c:@@            if d:@@                pass@@x = 1@@|x = 1|if a:@@    if b:@@        if c:@@            if d:@@                pass
+pass|既存の 4 段目の for の本体を書き換える編集は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            for v in w:@@                x()@@|x()|y()
+pass|既存の 4 段目の while の本体を書き換える編集は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            while d:@@                x()@@|x()|y()
+pass|既存の 4 段目の with の本体を書き換える編集は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            with c as f:@@                x()@@|x()|y()
+pass|既存の 4 段目の try の本体を書き換える編集は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            try:@@                x()@@            except E:@@                pass@@|x()|y()
+overdeny|既存の 4 段目の for のイテレータを書き換える編集は止める(見出しの綴りで突き合わせるため)(Python)|a.py|if a:@@    if b:@@        if c:@@            for v in w:@@                pass@@|in w:|in z:
+overdeny|既存の 4 段目の with の 2 つ目の項目の as の先を書き換える編集は止める(見出しの綴りで突き合わせるため)(Python)|a.py|if a:@@    if b:@@        if c:@@            with a as e, c as f:@@                pass@@|c as f:|c as g:
 CASES
 report_cases_ran "Python の Edit の表" "$cases_before"
 
@@ -148,6 +197,30 @@ deny|replace_all は全部置き換えた後の内容で見る(Python)|a.py|for 
 pass|replace_all でなければ最初の 1 つだけ置き換えて見る(Python)|a.py|for i in r:@@    pass@@MARK = 1@@if a:@@    pass@@MARK = 1@@|[{"old_string":"MARK = 1","new_string":"else:\n    if b:\n        pass"}]
 CASES
 report_cases_ran "Python の MultiEdit の表" "$cases_before"
+
+cases_before=$cases_reported
+report_reason_cases <<'CASES'
+deny の理由に、タグ・行・見出しを載せる(Python)|a.py|x = 1@@if a:@@    if b:@@        if c:@@            if d:@@                pass|:5: if d — ブロックのネストは 3 段まで
+CASES
+report_cases_ran "Python の deny の理由の表" "$cases_before"
+
+if python3 -I -c 'import ast; ast.TryStar' >/dev/null 2>&1; then
+  cases_before=$cases_reported
+  report_write_cases <<'CASES'
+deny|match も 1 段と数える(Python)|a.py|match v:@@    case 1:@@        if a:@@            if b:@@                if c:@@                    pass
+pass|case を 1 段と数えない(Python)|a.py|match v:@@    case 1:@@        if a:@@            if b:@@                pass
+deny|except* の中も try の 1 段に入る(Python)|a.py|try:@@    pass@@except* E:@@    if a:@@        if b:@@            if c:@@                pass
+pass|except* の中を try と別の段に数えない(Python)|a.py|try:@@    pass@@except* E:@@    if a:@@        if b:@@            pass
+CASES
+  report_cases_ran "Python の match / except* の表" "$cases_before"
+  cases_before=$cases_reported
+  report_edit_cases <<'CASES'
+pass|既存の 4 段目の match の本体を書き換える編集は通す(Python)|a.py|if a:@@    if b:@@        if c:@@            match v:@@                case 1:@@                    x()@@|x()|y()
+CASES
+  report_cases_ran "Python の match の Edit の表" "$cases_before"
+else
+  report_unrunnable 走る "python3 が 3.11 より古い" "code-style-cases.sh の Python の match / except* の表"
+fi
 
 # ast.parse は孤立サロゲートを含む文字列で UnicodeEncodeError(ValueError)を投げる。jq は孤立サロゲートの
 # エスケープを読めないので、入力の JSON を printf で組む。
@@ -234,6 +307,26 @@ pass|.js も対象で、規約どおりなら通す|sum.js|export function sum(a
 deny|.mjs の違反も止める|run.mjs|if (a && b) {}
 pass|対象外の拡張子は見ない|a.rb|if a and b then end
 pass|対象外の拡張子(.json)は見ない|a.json|{"if (a && b)": 1}
+deny|4 段目に入る if を止める|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }
+pass|3 段までの入れ子は通す|a.ts|if (a) { if (b) { if (c) {} } }
+deny|for・for in・for of・while も 1 段と数える|a.ts|for (;;) { for (const k in o) { for (const v of w) { while (a) {} } } }
+deny|do も 1 段と数える|a.ts|do { if (a) { if (b) { if (c) {} } } } while (z);
+deny|switch と try も 1 段と数える|a.ts|switch (k) { case 1: try { if (a) { if (b) {} } } finally {} }
+deny|catch の中も try の 1 段に入る|a.ts|try {} catch (e) { if (a) { if (b) { if (c) {} } } }
+pass|catch の中を try と別の段に数えない|a.ts|try {} catch (e) { if (a) { if (b) {} } }
+deny|finally の中も try の 1 段に入る|a.ts|try {} finally { if (a) { if (b) { if (c) {} } } }
+pass|finally の中を try と別の段に数えない|a.ts|try {} finally { if (a) { if (b) {} } }
+deny|with も 1 段と数える|a.js|with (o) { if (a) { if (b) { if (c) {} } } }
+deny|then にブロックを置かず続けた if も 1 段と数える(max-depth と違う)|a.ts|if (a) if (b) if (c) if (d) x();
+pass|case を 1 段と数えない|a.ts|switch (k) { case 1: if (a) { if (b) {} } }
+pass|ラベル付き文を段に数えない|a.ts|L: for (;;) { if (a) { if (b) {} } }
+pass|素のブロックを段に数えない|a.ts|for (;;) { { if (a) { if (b) {} } } }
+pass|namespace の本体を段に数えない|a.ts|namespace N { if (a) { if (b) { if (c) {} } } }
+pass|関数の中で数え直す|a.ts|if (a) { if (b) { if (c) { const run = () => { if (d) {} }; } } }
+pass|メソッドの中で数え直す|a.ts|if (a) { if (b) { if (c) { const o = { run() { if (d) {} } }; } } }
+pass|static ブロックの中で数え直す|a.ts|if (a) { if (b) { if (c) { class X { static { if (d) {} } } } } }
+deny|関数の本体の中でも 4 段目は止める|a.ts|export function a() { if (a) { if (b) { if (c) { if (d) {} } } } }
+deny|4 段目に ) が欠けた文を置くのも止める(構文エラーも回復した構文木で見る)|a.ts|if (a) { if (b) { if (c) { if (d {} } } }
 CASES
 report_cases_ran "Write の表" "$cases_before"
 
@@ -253,6 +346,29 @@ miss|else { if } の連鎖の中に else if を足す編集は止めない(先�
 overdeny|既存の連鎖の先頭の条件を書き換える編集は止める(先頭の条件で突き合わせるため)|a.ts|if (a) {} else if (b) {}|if (a)|if (ready)
 pass|old_string が見つからない編集はツールが失敗するので見ない|a.ts|const x = 1;|nothing|if (a && b) {}
 deny|CRLF のファイルでも既存の if と else に else if を挟むのを止める|a.ts|if (a) {␍@@} else {␍@@}␍@@|{␍@@} else {|{␍@@} else if (b) {␍@@} else {
+pass|else if は前の if と同じ段に数える|a.ts|if (a) {} else if (b) { if (c) {} }|if (c) {}|if (c) { if (d) {} }
+deny|else のブロックに if だけを置いた形は else if と違い 1 段深く数える|a.ts|if (a) {} else { if (b) { if (c) {} } }|if (c) {}|if (c) { if (d) {} }
+pass|書き換え前から在った 4 段は、無関係な編集では止めない|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }@@const x = 1;|const x = 1;|const x = 2;
+pass|既存の 4 段の上に行を足す編集は通す(行番号で突き合わせない)|a.ts|const x = 1;@@if (a) { if (b) { if (c) { if (d) {} } } }|const x = 1;|const x = 1;@@const y = 2;
+deny|既存の 3 段の中に 4 段目を足すのを止める|a.ts|if (a) { if (b) { if (c) {} } }|if (c) {}|if (c) { if (d) {} }
+deny|既存の 4 段の中に 5 段目を足すのも止める|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }|if (d) {}|if (d) { if (e) {} }
+deny|既存の 3 段を if で包んで 4 段にするのを止める|a.ts|if (b) { if (c) { if (d) {} } }|if (b) { if (c) { if (d) {} } }|if (a) { if (b) { if (c) { if (d) {} } } }
+deny|既存の 4 段と同じ綴りの 4 段をもう 1 つ足すのを止める|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }@@const x = 1;|const x = 1;|if (a) { if (b) { if (c) { if (d) {} } } }
+pass|既存の 4 段目の文の本体を書き換える編集は通す|a.ts|if (a) { if (b) { if (c) { if (d) { x(); } } } }|x();|y();
+pass|既存の 4 段目の do の本体を書き換える編集は通す(do の見出しに本体を含めない)|a.ts|if (a) { if (b) { if (c) { do { x(); } while (z); } } }|x();|y();
+pass|既存の 4 段を 3 段に直す編集は通す|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }|{ if (d) {} }|{}
+overdeny|既存の 4 段目の文の条件を書き換える編集は止める(見出しの綴りで突き合わせるため)|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }|if (d)|if (ready)
+pass|既存の 4 段目の複数行の見出しを 1 行に直す編集は通す(空白を詰めて突き合わせるため)|a.ts|if (a) { if (b) { if (c) { for (const v of@@  w) {} } } }|for (const v of@@  w)|for (const v of w)
+miss|既存の 4 段目の文を消して、同じ綴りの 4 段目を別の場所に足す編集は止めない(綴りの数で突き合わせるため)|a.ts|if (a) { if (b) { if (c) { if (d) {} } } }@@for (;;) { while (e) { switch (k) {} } }|if (a) { if (b) { if (c) { if (d) {} } } }@@for (;;) { while (e) { switch (k) {} } }|if (a) { if (b) { if (c) {} } }@@for (;;) { while (e) { switch (k) { default: if (d) {} } } }
+pass|書き換え前から 4 段目に ) が欠けた文を持つファイルでも、無関係な編集では止めない(検出器が落ちない)|a.ts|if (a) { if (b) { if (c) { if (d {} } } }@@const x = 1;|const x = 1;|const x = 2;
+pass|既存の 4 段目の try の本体を書き換える編集は通す(try の見出しに本体を含めない)|a.ts|if (a) { if (b) { if (c) { try { x(); } finally {} } } }|x();|y();
+pass|既存の 4 段目の switch の本体を書き換える編集は通す|a.ts|if (a) { if (b) { if (c) { switch (k) { case 1: x(); } } } }|x();|y();
+pass|既存の 4 段目の for の本体を書き換える編集は通す|a.ts|if (a) { if (b) { if (c) { for (;;) { x(); } } } }|x();|y();
+pass|既存の 4 段目の while の本体を書き換える編集は通す|a.ts|if (a) { if (b) { if (c) { while (z) { x(); } } } }|x();|y();
+pass|既存の 4 段目の with の本体を書き換える編集は通す|a.js|if (a) { if (b) { if (c) { with (o) { x(); } } } }|x();|y();
+pass|既存の 4 段目の本体の前のコメントだけを書き換える編集は通す(見出しに本体の前のコメントを含めない)|a.ts|if (a) { if (b) { if (c) { if (d) /* old */ {} } } }|/* old */|/* new */
+pass|既存の 4 段目の文の直前の行コメントだけを書き換える編集は通す(見出しに文の前のコメントを含めない)|a.ts|if (a) { if (b) { if (c) {@@// old@@if (d) {} } } }|// old|// new
+overdeny|既存の 4 段目の do の条件を書き換える編集は止める(見出しの綴りで突き合わせるため)|a.ts|if (a) { if (b) { if (c) { do {} while (z); } } }|while (z)|while (ready)
 CASES
 report_cases_ran "Edit の表" "$cases_before"
 
@@ -265,6 +381,12 @@ deny|replace_all は全部置き換えた後の内容で見る|a.ts|const s = 'M
 pass|replace_all でなければ最初の 1 つだけ置き換えて見る|a.ts|const s = 'MARK';@@MARK;@@|[{"old_string":"MARK","new_string":"if (a && b) {}"}]
 CASES
 report_cases_ran "MultiEdit の表" "$cases_before"
+
+cases_before=$cases_reported
+report_reason_cases <<'CASES'
+deny の理由に、タグ・行・見出しを載せる|a.ts|const x = 1;@@if (a) {@@  if (b) {@@    if (c) {@@      if (d) {}@@    }@@  }@@}|:5: if (d) — ブロックのネストは 3 段まで
+CASES
+report_cases_ran "deny の理由の表" "$cases_before"
 
 # 構文解析器の有無と異常終了。NODE_PATH を差し替えた一時ディレクトリの `typescript` を読ませる。
 #
