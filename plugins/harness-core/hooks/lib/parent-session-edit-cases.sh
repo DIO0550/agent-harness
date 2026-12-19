@@ -83,7 +83,7 @@ expect() {
 
 parent_edit='"hook_event_name":"PreToolUse","tool_name":"Edit",'
 parent_write='"hook_event_name":"PreToolUse","tool_name":"Write",'
-# サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(harness/case-law/process.md の実測)。
+# サブエージェントの中の呼び出しは、入力に `agent_id` / `agent_type` が載る(hooks/README.md「実測したフックの入力と起動」)。
 subagent_edit='"agent_id":"ab90e859b438c06a1","agent_type":"implementer","hook_event_name":"PreToolUse","tool_name":"Edit",'
 subagent_write='"agent_id":"ab90e859b438c06a1","agent_type":"implementer","hook_event_name":"PreToolUse","tool_name":"Write",'
 agent_id_only_edit='"agent_id":"ab90e859b438c06a1","hook_event_name":"PreToolUse","tool_name":"Edit",'

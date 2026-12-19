@@ -5,12 +5,12 @@
  *
  * | 報告のタグ | 違反 | 規範 |
  * | --- | --- | --- |
- * | `[combined-if-condition]` | `if` の条件に `&&` / `||` で組んだ式をそのまま置いた | rules/naming.md「条件を組んだ式に名前を付ける」 |
+ * | `[combined-if-condition]` | `if` の条件に `&&` / `||` で組んだ式をそのまま置いた | rules/naming/naming.md「条件を組んだ式に名前を付ける」 |
  * | `[combined-ternary]` | 三項演算子の中(条件・2 つの枝)に三項演算子を置いた | 同上 |
- * | `[else-if-chain]` | `else` に `if` を続けた(`else if`・`if` 1 文だけを包んだ `else { if … }`)。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
- * | `[one-function-per-file]` | トップレベルの関数が 2 つ以上ある、または関数名がファイル名と違う | rules/naming.md「ファイル名」 |
- * | `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding.md「ルール」 |
- * | `[parameter-count]` | 本体を持つ関数(関数宣言・関数式・アロー・メソッド・getter / setter・コンストラクタ)の引数が 4 つ以上。`this` 引数は数えず、残余引数・分割代入・引数プロパティは 1 つと数える | rules/coding.md「関数のシグネチャ」 |
+ * | `[else-if-chain]` | `else` に `if` を続けた(`else if`・`if` 1 文だけを包んだ `else { if … }`)。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming/naming.md「条件を組んだ式に名前を付ける」 |
+ * | `[one-function-per-file]` | トップレベルの関数が 2 つ以上ある、または関数名がファイル名と違う | rules/naming/naming.md「ファイル名」 |
+ * | `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding/coding.md「ルール」 |
+ * | `[parameter-count]` | 本体を持つ関数(関数宣言・関数式・アロー・メソッド・getter / setter・コンストラクタ)の引数が 4 つ以上。`this` 引数は数えず、残余引数・分割代入・引数プロパティは 1 つと数える | rules/coding/coding.md「関数のシグネチャ」 |
  *
  * 終了コード: 0 = 増えた違反が無い・対象外のファイル / 1 = 違反を報告した / 3 = 構文解析器(`typescript` の
  * コンパイラ API)が見つからない。それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。

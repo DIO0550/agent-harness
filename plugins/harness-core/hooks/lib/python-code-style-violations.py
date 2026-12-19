@@ -5,9 +5,9 @@
 
 | 報告のタグ | 違反 | 規範 |
 | --- | --- | --- |
-| `[else-if-chain]` | `elif` の連鎖と、`else:` の直下に `if` だけを置いた形。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming.md「条件を組んだ式に名前を付ける」 |
-| `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding.md「ルール」 |
-| `[parameter-count]` | `def`・`async def`・`lambda` の引数が 4 つ以上(位置専用・キーワード専用も数え、`*args`・`**kwargs` は 1 つずつ。最も近い外側のスコープがクラスの `def` は `@staticmethod` を除き最初の引数を数えない) | rules/coding.md「関数のシグネチャ」 |
+| `[else-if-chain]` | `elif` の連鎖と、`else:` の直下に `if` だけを置いた形。連鎖 1 本を先頭の `if` で 1 件と数える | rules/naming/naming.md「条件を組んだ式に名前を付ける」 |
+| `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding/coding.md「ルール」 |
+| `[parameter-count]` | `def`・`async def`・`lambda` の引数が 4 つ以上(位置専用・キーワード専用も数え、`*args`・`**kwargs` は 1 つずつ。最も近い外側のスコープがクラスの `def` は `@staticmethod` を除き最初の引数を数えない) | rules/coding/coding.md「関数のシグネチャ」 |
 
 終了コード: 0 = 増えた違反が無い・対象外の拡張子・置き換え元が見つからない・書き換え前か後を構文解析できない / 1 = 違反を報告した。
 それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。

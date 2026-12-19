@@ -3,7 +3,7 @@
 # セッション URL の提示: セッションの開始時に、URL と Issue の手掛かり、着手前の確認先を AI へ渡す
 # SessionStart フック。
 #
-# 対応する規約: rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」
+# 対応する規約: rules/process/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」
 #
 # **URL はセッションの中からしか作れない。** 規約だけに置いていた頃は、止まった経緯が
 # セッションの中にしか無いのに Issue から辿れない状態が実際に起きた
@@ -57,7 +57,7 @@ fi
 # 出力は JSON。message には二重引用符・バックスラッシュ・生の改行を入れない(jq を使わずに組み立てるため)。
 # 埋める可変部分は、形を検証した URL と Issue 番号だけにする(ブランチ名は引用符を含みうるので埋めない)。
 # 止める判定と問い合わせ方は通知に写さず、implementation-flow の共通手順へ委ねる(写すと片方だけ古くなる)。
-# assignee を付けないことは rules/process.md の同じ節が持ち、block-issue-assign.sh が止める。
+# assignee を付けないことは rules/process/process.md の同じ節が持ち、block-issue-assign.sh が止める。
 message="このセッションの URL は ${session_url}。${target}着手前に、その Issue の既存コメント・assignees・同じ Issue を閉じる open の PR を確認し、着手したらこの URL を載せた着手のコメントを残すこと。停止の判定と問い合わせ方は harness-core:implementation-flow スキルの「止める条件」と「フェーズ 1」に従う。経過コメントの書式は同じスキルの issue-comment-format.md を参照する。"
 
 cat <<JSON

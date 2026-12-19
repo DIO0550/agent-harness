@@ -22,12 +22,14 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 スキル・エージェント・フックは、プラグインを有効にしたリポジトリ（以下、対象リポジトリ）のルートから
 次を読む。新しいリポジトリでは `harness-init` が書き出す（`.claude/` のテンプレート 2 つを除く）。
 
-- `AGENTS.md`（`CLAUDE.md` はその symlink）・`rules/`（`process.md` ほか）と `harness/case-law/` — 入口・規範と判例
+- `AGENTS.md`（`CLAUDE.md` はその symlink）・`rules/<観点>/`（`process/process.md` ほか。判例は規範と同じフォルダの `case-law.md`） — 入口・規範と判例
 - `harness/records/` と `harness/records/count.sh`・`harness/records/always-loaded-cap` — マージ後の記録と、その集計・常時ロードの上限
 - `harness/githooks/pre-push` — push 前検査
 - `.claude/.commit-template.yml` / `.claude/.pr-template.yml` — `commit` / `pull-request` が読むテンプレート。無ければスキルの既定
 - `.github/workflows/pr-closing-issue.yml` / `.github/workflows/harness.yml` — 閉じる Issue を持たない PR を落とす検査と、常時ロードの上限・記録の集計の判定表
 - `harness/scaffold.json` — `harness-init` が書き出したときの答え・検査コマンド・書き出した版の commit と、ファイルの sha256（conflict を残したパスはそのとき生成した中身。`harness-sync` が取り込んだ後は、最後に人が見た生成物）。`harness-sync` が読む
+
+規約を観点フォルダに分ける前の版で書き出したリポジトリでは `harness-sync` が古いパスを removed として出すので、そこで育てた判例は同じ観点のフォルダの `case-law.md` へ手で移す。
 
 このほか、検査コマンドに library の CI の準備手順があれば `.github/workflows/stack-checks.yml` も書き出す（スキル・エージェント・フックはどれも読まない）。
 
@@ -58,4 +60,4 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 ディレクトリソースのマーケットプレイス（agent-harness 自身の `.claude/settings.json` の `./`）から
 install したプラグインは、install 後もマーケットプレイスのフォルダを読む（キャッシュの写しは使われない）。
 そのため agent-harness の作業ツリーを書き換えると、上の時点でそのまま効く。実測は
-`harness/case-law/process.md`。
+`hooks/README.md`「実測したフックの入力と起動」。

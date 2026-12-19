@@ -132,7 +132,7 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 
 `分類` はここから選ぶ。**勝手に増やさない。** どれにも当てはまらないなら `なし` と書く
 (それが規約の抜けの候補になる)。分類の中のどの形かは「形の名前」の行・「内容」・判例
-(`harness/case-law/`)が持つ。写し方は harness-record スキル Step 2。
+(`rules/<観点>/case-law.md`)が持つ。写し方は harness-record スキル Step 2。
 
 **表の「対応する規約」が `rules/architecture.md` / `rules/hooks.md` / `rules/components.md` /
 `rules/ui-verification.md` を指す行は、このリポジトリにまだ無い規範を指している**(移植元の
@@ -149,44 +149,44 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `layer-dependency` | rules/architecture.md「依存方向のルール」 |
 | `module-api` | rules/architecture.md「モジュールの公開API」 |
 | `utils-form` | rules/architecture.md「utils の形式」 |
-| `companion-object` | rules/coding.md「コンパニオンオブジェクトパターン」 |
-| `immutability` | rules/coding.md「イミュータブル」 |
-| `result-option` | rules/coding.md「エラーと不在の表現(Result / Option)」 |
-| `signature` | rules/coding.md「関数のシグネチャ」 |
-| `duplication-test` | rules/testing.md「テスト用ヘルパーの置き場所」(`__tests__/` のヘルパー・定数・フィクスチャの重複。本体比較で機械判定できる形) |
-| `duplication-derivation` | rules/coding.md「同じ処理が2箇所に現れたら共通化する」(同じ事実を別々のドメインオブジェクト・別々の道筋から独立に導いており、食い違う組み合わせが型で作れてしまう形) |
+| `companion-object` | rules/coding/coding.md「コンパニオンオブジェクトパターン」 |
+| `immutability` | rules/coding/coding.md「イミュータブル」 |
+| `result-option` | rules/coding/coding.md「エラーと不在の表現(Result / Option)」 |
+| `signature` | rules/coding/coding.md「関数のシグネチャ」 |
+| `duplication-test` | rules/testing/testing.md「テスト用ヘルパーの置き場所」(`__tests__/` のヘルパー・定数・フィクスチャの重複。本体比較で機械判定できる形) |
+| `duplication-derivation` | rules/coding/coding.md「同じ処理が2箇所に現れたら共通化する」(同じ事実を別々のドメインオブジェクト・別々の道筋から独立に導いており、食い違う組み合わせが型で作れてしまう形) |
 | `duplication-branch-shape` | 同上(`switch` や対応表の分岐が、由来ごとに同じ構造 — 器・見出し・件数・行の組み立て — を繰り返している形) |
 | `duplication-traversal` | 同上(同じ走査・同じ判定を書き足しており、同じ層の既存モジュールと同じことをしている形。`find` と `findIndex` のように戻り値だけが違う形を含む) |
 | `duplication-uncovered-shape` | 同上(同じ事実を 2 つの経路(コンパニオン経由と直接呼び出し等)から独立に引いている形 / 同じ見た目の UI 部品を手書きと共有コンポーネントの 2 実装で持っている形 / 関数型の注釈を 2 箇所に直書きしている形。上 4 語彙・`duplication-rationale` のどれにも当たらない重複) |
-| `duplication-rationale` | rules/coding.md「規約の適用範囲」(同じ判断根拠・説明(Why・仕様説明・定義理由・列挙)を、コードの経路や実装ではなく doc・comment・README・仕様書側で独立に複数箇所へ書いている形。重複しているのは実装ではなく説明文そのもので、`duplication-uncovered-shape` の経路/実装重複とは別軸) |
-| `type-vocabulary` | rules/coding.md「値の語彙を型で閉じる」 |
-| `illegal-state` | rules/coding.md「不正な状態を型で表現できなくする(型による境界)」 |
-| `naming-prefix-collision` | rules/naming.md「その名前が既に別の意味を持っていないか確認する」(既存の接頭辞・語幹が指している対象と、新しく付けた名前の対象がずれている形) |
+| `duplication-rationale` | rules/coding/coding.md「規約の適用範囲」(同じ判断根拠・説明(Why・仕様説明・定義理由・列挙)を、コードの経路や実装ではなく doc・comment・README・仕様書側で独立に複数箇所へ書いている形。重複しているのは実装ではなく説明文そのもので、`duplication-uncovered-shape` の経路/実装重複とは別軸) |
+| `type-vocabulary` | rules/coding/coding.md「値の語彙を型で閉じる」 |
+| `illegal-state` | rules/coding/coding.md「不正な状態を型で表現できなくする(型による境界)」 |
+| `naming-prefix-collision` | rules/naming/naming.md「その名前が既に別の意味を持っていないか確認する」(既存の接頭辞・語幹が指している対象と、新しく付けた名前の対象がずれている形) |
 | `naming-borrowed-convention` | 同上(他ツールの慣習名を借りたが、このリポジトリの文脈で何を指すかを言えない形) |
 | `naming-absent-metaphor` | 同上(UI 案・仕様書に `grep -i` で 0 回の比喩・抽象語を使った形) |
-| `naming-vocabulary-gap` | rules/naming.md / rules/coding.md(綴りの流儀や外部 API 名の借用可否など、命名規約にまだ判断基準が書かれていない論点がレビューで初めて示され、その場で rules へ追記して解消する形) |
-| `naming-vocabulary-alignment` | rules/naming.md「メソッド名を既存のドメインに揃える」/「名前と実体を一致させる」(新しく付ける名前が、既存の同じ意味の操作の呼び方 / 昇格先レイヤーの語彙 / 複数の公開物を 1 つの名前で覆えているかのいずれかに揃っていない形。`naming-prefix-collision` 等が指す「対象がずれている」とは別に、対象は合っているが規約の別の判断軸に揃っていない形) |
-| `comment-behavior-claim` | rules/coding.md「コメントは実装と一致させる」(実行・テストの結果についての主張を、実際に動かして確認しないまま書き、最初から事実と食い違っていた形) |
-| `comment-structure-claim` | rules/coding.md「コメントは実装と一致させる」(コード・外部ドキュメント(UI 案・仕様書等)の構造や中身についての主張を、読んで確認しないまま書き、最初から事実と食い違っていた形) |
-| `comment-stale-edit` | rules/coding.md「実装を変えたらコメントも同時に直す」(同じ差分内の別の変更に、コメント・doc の記述の一部だけが追随しなかった形のうち、下 4 語彙のどれにも当たらない単発の形) |
-| `comment-referent-drift` | rules/coding.md「実装を変えたらコメントも同時に直す」(コメント・doc が名指ししているシンボル名・型名・引数名・パスが、同じ差分内の改名・型変更・層移動に追随しなかった形) |
-| `comment-enumeration-drift` | rules/coding.md「実装を変えたらコメントも同時に直す」(コメント・doc が挙げる列挙・件数が、同じ差分内の項目の増減に追随しなかった形) |
-| `comment-premise-drift` | rules/coding.md「実装を変えたらコメントも同時に直す」(Why / Why not が前提にした構造が同じ差分内の別の変更で崩れ、理由や注記が古い前提・古い置き場所のまま残った形) |
-| `comment-block-placement` | rules/coding.md「実装を変えたらコメントも同時に直す」(doc コメントの物理的な付着先・行幅が、隣接する宣言や周囲の書式に対して機械的にずれた形) |
-| `comment-missing` | rules/coding.md「コメントは doc と Why / Why not に絞る」(書くべき Why / Why not がコードに無い形。読み手が『なぜこれではないのか』を聞くまで気づかれない。下 4 語彙のどれにも当たらない単発の形) |
+| `naming-vocabulary-gap` | rules/naming/naming.md / rules/coding/coding.md(綴りの流儀や外部 API 名の借用可否など、命名規約にまだ判断基準が書かれていない論点がレビューで初めて示され、その場で rules へ追記して解消する形) |
+| `naming-vocabulary-alignment` | rules/naming/naming.md「メソッド名を既存のドメインに揃える」/「名前と実体を一致させる」(新しく付ける名前が、既存の同じ意味の操作の呼び方 / 昇格先レイヤーの語彙 / 複数の公開物を 1 つの名前で覆えているかのいずれかに揃っていない形。`naming-prefix-collision` 等が指す「対象がずれている」とは別に、対象は合っているが規約の別の判断軸に揃っていない形) |
+| `comment-behavior-claim` | rules/comments/comments.md「コメントは実装と一致させる」(実行・テストの結果についての主張を、実際に動かして確認しないまま書き、最初から事実と食い違っていた形) |
+| `comment-structure-claim` | rules/comments/comments.md「コメントは実装と一致させる」(コード・外部ドキュメント(UI 案・仕様書等)の構造や中身についての主張を、読んで確認しないまま書き、最初から事実と食い違っていた形) |
+| `comment-stale-edit` | rules/comments/comments.md「実装を変えたらコメントも同時に直す」(同じ差分内の別の変更に、コメント・doc の記述の一部だけが追随しなかった形のうち、下 4 語彙のどれにも当たらない単発の形) |
+| `comment-referent-drift` | rules/comments/comments.md「実装を変えたらコメントも同時に直す」(コメント・doc が名指ししているシンボル名・型名・引数名・パスが、同じ差分内の改名・型変更・層移動に追随しなかった形) |
+| `comment-enumeration-drift` | rules/comments/comments.md「実装を変えたらコメントも同時に直す」(コメント・doc が挙げる列挙・件数が、同じ差分内の項目の増減に追随しなかった形) |
+| `comment-premise-drift` | rules/comments/comments.md「実装を変えたらコメントも同時に直す」(Why / Why not が前提にした構造が同じ差分内の別の変更で崩れ、理由や注記が古い前提・古い置き場所のまま残った形) |
+| `comment-block-placement` | rules/comments/comments.md「実装を変えたらコメントも同時に直す」(doc コメントの物理的な付着先・行幅が、隣接する宣言や周囲の書式に対して機械的にずれた形) |
+| `comment-missing` | rules/comments/comments.md「コメントは doc と Why / Why not に絞る」(書くべき Why / Why not がコードに無い形。読み手が『なぜこれではないのか』を聞くまで気づかれない。下 4 語彙のどれにも当たらない単発の形) |
 | `comment-missing-precedent-echo` | 同上(同じ役割を持つ先行・兄弟モジュールに既にある注記・Why が、新しく足した側に転記されていない形) |
 | `comment-missing-issue-only` | 同上(却下案・スコープ外の判断・非自明な選択の理由が Issue やコミットメッセージにしか書かれておらず、コードには転記されていない形) |
 | `comment-missing-divergence` | 同上(既存のパターン・先例・仕様(UI 案等)から意図的に外れた判断や、隣接する要素との非対称を選んだ理由がどこにも書かれていない形) |
 | `comment-missing-detection-limit` | 同上(テストにも視覚差分にも守られていないこと自体が書かれていない形。「気づく手段が無い」という開示の欠落) |
-| `comment-excess` | rules/coding.md「コメントはdocとWhy/Why notに絞る」(型・テスト・lintが守っている理由、規約(`rules/`)の文面の写し、What の言い換えを削らず書き残した形。`comment-missing-*` 系が指す「書くべきものが無い」とは逆向きで、書くべきでないものが残っている形) |
-| `test-placement` | rules/testing.md「配置と命名」 |
-| `test-default-input` | rules/testing.md「既定値・フォールバックがある処理では、既定値と違う答えになる入力を選ぶ」(確かめた入力が既定値と一致しており、規則を壊すミューテーションでも既定値側で通ってしまう形) |
-| `test-coverage-branch` | rules/testing.md「古典学派のテスト」/ `implementation-reviewer`「テストが守っているかの観点」(分岐・出し分けそのものを参照するテストが 1 件も無く、枝を消しても全件通る形) |
-| `test-coverage-branch-asymmetry` | rules/testing.md「その assert は落ちうるか」/ `implementation-reviewer`「テストが守っているかの観点」(対になる入出力・状態(true/false・前後・幅軸/高さ軸・出る/出ない・成功/失敗の経路 等)のうち片方しか確かめておらず、対称のもう片方へ壊すミューテーションが通ってしまう形。新設した枝が単体で 1 度も踏まれない `test-coverage-branch`(残置)とは、**対になる相手側の確認自体は他で存在するのに片方だけ書かれている**点で区別する) |
+| `comment-excess` | rules/comments/comments.md「コメントは doc と Why / Why not に絞る」(型・テスト・lintが守っている理由、規約(`rules/`)の文面の写し、What の言い換えを削らず書き残した形。`comment-missing-*` 系が指す「書くべきものが無い」とは逆向きで、書くべきでないものが残っている形) |
+| `test-placement` | rules/testing/testing.md「配置と命名」 |
+| `test-default-input` | rules/testing/testing.md「既定値・フォールバックがある処理では、既定値と違う答えになる入力を選ぶ」(確かめた入力が既定値と一致しており、規則を壊すミューテーションでも既定値側で通ってしまう形) |
+| `test-coverage-branch` | rules/testing/testing.md「古典学派のテスト」/ `implementation-reviewer`「テストが守っているかの観点」(分岐・出し分けそのものを参照するテストが 1 件も無く、枝を消しても全件通る形) |
+| `test-coverage-branch-asymmetry` | rules/testing/testing.md「その assert は落ちうるか」/ `implementation-reviewer`「テストが守っているかの観点」(対になる入出力・状態(true/false・前後・幅軸/高さ軸・出る/出ない・成功/失敗の経路 等)のうち片方しか確かめておらず、対称のもう片方へ壊すミューテーションが通ってしまう形。新設した枝が単体で 1 度も踏まれない `test-coverage-branch`(残置)とは、**対になる相手側の確認自体は他で存在するのに片方だけ書かれている**点で区別する) |
 | `test-coverage-wiring` | 同上(配線 — props → 表示、hook → コンポーネント — を通すテストが無く、配線を切っても全件通る形。単体だけを揃えた回に出る) |
 | `test-coverage-conflict` | 同上(2 つの状態が同時に成り立つ入力を作ったテストが無く、優先順位を反転しても全件通る形) |
-| `test-assert-unfalsifiable` | rules/testing.md「その assert は落ちうるか」(計画時点で載せたテストケースが、純関数の当然の帰結・空入力の自明な結果など、実装をどう壊しても同じ結果になる形。`test-default-input` は既定値と一致する入力の話で別物) |
-| `test-nesting` | rules/testing.md「テストの書き方: ネスト禁止」 |
+| `test-assert-unfalsifiable` | rules/testing/testing.md「その assert は落ちうるか」(計画時点で載せたテストケースが、純関数の当然の帰結・空入力の自明な結果など、実装をどう壊しても同じ結果になる形。`test-default-input` は既定値と一致する入力の話で別物) |
+| `test-nesting` | rules/testing/testing.md「テストの書き方: ネスト禁止」 |
 | `effect` | rules/hooks.md「useEffect: 最終手段として扱う」 |
 | `state-management` | rules/hooks.md「useState / useReducer の使い分け」 |
 | `ref-guard` | rules/hooks.md「useRef の使い分け」 |
@@ -196,7 +196,7 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `ui-fidelity-misread` | rules/ui-verification.md「見るのはスクリーンショットではなくマークアップ」/ `implementation-review.md`「UI 要素の意味の観点」(マークアップを見たうえで、UI 要素が実際に何を表しているかを他の画面・状態・属性と突き合わせずに断定して読み違える形) |
 | `vrt-blind-spot` | rules/ui-verification.md「Storybook の視覚差分(VRT)」(story のファイル移動・`title` 変更で story id が変わり VRT が「変更」ではなく new+deleted として出る形 / 視覚差分でしか守れない部品に単体 story が無く、器と中身が混ざった story でしか退行を追えない形。VRT という検知手段自体の死角で、`ui-fidelity` `ui-fidelity-misread` が指す「UI 案の読み違い」とは別軸) |
 | `drag-feedback-incomplete` | rules/ui-verification.md「表示確認」(操作の**結果**だけを確認し、ドラッグ等の**操作の最中**の見え方(掴んだ要素が画面に映っているか・掴める範囲が実際に反応するか)を確認していない形。操作中の絵を撮っていても、そこに操作対象が映っているかを見落とす場合を含む) |
-| `over-guard` | 過剰なブロック / フォールバック(implementation-flow のフェーズ 6。形「既定値での穴埋め」は rules/coding.md「取れなかった値を既定値で埋めない」) |
+| `over-guard` | 過剰なブロック / フォールバック(implementation-flow のフェーズ 6。形「既定値での穴埋め」は rules/coding/coding.md「取れなかった値を既定値で埋めない」) |
 | `plan` | 計画の誤り・不足(implementation-flow のフェーズ 3〜4。下記の `plan-*` 語彙のどれにも当たらない形) |
 | `plan-scope-verification` | implementation-flow フェーズ 3(SKILL.md「計画」フェーズ 3 手順 2)(一括置換・複数箇所の書き換えを伴う計画で、立てた収集条件・件数・基数・判定基準(想定した接続先や条件が実例で成立するか、検証コマンド自体が意図した範囲を覆っているかを含む)を対象になる実例へ実際に当てて検算していない形。pr-352 で下 2 語彙へ分割した) |
 | `plan-scope-count-verification` | 同上(フェーズ 3 手順 2)(計画に書いた件数・基数・列挙(モジュール表へ併記する実体の列挙を含む)を、対象になる実例へ項目ごとに突き合わせて数え直していない形。数え違い・見積もりの計算誤りを含む) |
@@ -207,18 +207,18 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `plan-comment-reference` | `plan-review.md`「ファイル表に挙がっているか」(移動・書き換えの対象を doc / Why コメント内でだけ名指ししているシンボルが、コードの参照だけを拾ったファイル表に挙がっていない形) |
 | `plan-migration-mapping` | `plan-review.md`「リファクタ・分割で消えるテストケースの移送先が計画に書かれているか」(既存テストファイルの分割・統合で、元のケース一覧と新しいファイルへの対応が計画に無く、観点が黙って抜け落ちる形) |
 | `plan-implicit-condition` | `plan-review.md`「既存のコードが前提にしている不変条件を、この計画が崩さないか」(述語の統合・参照方式の変更で、それまで暗黙に満たしていた条件・挙動が計画に書かれないまま変わる形) |
-| `plan-split-usability` | `plan-review.md`「タスクの分割は届く単位で見る」(rules/process.md「タスクの分割」の「独立してマージできるか」だけを基準に分け、届けた PR 単体では動作確認できない・症状が直っていない状態のまま出す形。残りをどう束ねる/同じ PR へ畳むかの基準が計画に無い) |
+| `plan-split-usability` | `plan-review.md`「タスクの分割は届く単位で見る」(rules/process/process.md「タスクの分割」の「独立してマージできるか」だけを基準に分け、届けた PR 単体では動作確認できない・症状が直っていない状態のまま出す形。残りをどう束ねる/同じ PR へ畳むかの基準が計画に無い) |
 | `version-bump-unverified` | `plan-review.md`「版を上げる判断は実物の状態で検算する」(フォーマットバージョン等を上げる判断が規約の文面としては正しくても、判断が前提にする実物の状態(該当ファイルの実在・その版で動作確認済みか)を確かめていない形) |
 | `plan-rejection-reasoning` | implementation-flow フェーズ 3(SKILL.md「計画」フェーズ 3 手順 5)(却下案・据え置き判断の理由が、実際のコード・仕様・時系列に照らして成立しているかを検算していない形。理由が事実と違う/実際に起こりやすい向きと逆/一時的な事実に依っている/対象の一部しか覆っていない、を含む) |
 | `plan-rejection-coverage` | implementation-flow フェーズ 3(SKILL.md「計画」フェーズ 3 手順 6)(却下案の一覧に、実在するいちばん近い代替案が挙がっておらず、却下の検討そのものが閉じないまま計画が進む形) |
-| `rules-consistency` | rules/rule-upkeep.md「規約の更新」/ `harness-growth`「Step 2a-1」(規約へ足した記述が、同じファイルの前の節と矛盾する / 規約自身が挙げている例で判定文が逆の答えを出す / 表の行が実在するケースを網羅していない / Why not の根拠が一時的な事実になっている形) |
-| `docs-consistency` | rules/rule-upkeep.md「規約の更新」/ `rules-consistency` の docs 版(`docs/` へ新設・追記した記述が、同じファイルの既存の記述・参照形式と矛盾する / 両方が同時に成立する入力が実在する形。`rules-consistency` は `rules/` への追記のみが対象で `docs/` を含まない) |
+| `rules-consistency` | rules/process/rule-upkeep.md「規約の更新」/ `harness-growth`「Step 2a-1」(規約へ足した記述が、同じファイルの前の節と矛盾する / 規約自身が挙げている例で判定文が逆の答えを出す / 表の行が実在するケースを網羅していない / Why not の根拠が一時的な事実になっている形) |
+| `docs-consistency` | rules/process/rule-upkeep.md「規約の更新」/ `rules-consistency` の docs 版(`docs/` へ新設・追記した記述が、同じファイルの既存の記述・参照形式と矛盾する / 両方が同時に成立する入力が実在する形。`rules-consistency` は `rules/` への追記のみが対象で `docs/` を含まない) |
 | `subagent-control` | `implementation-flow`「サブエージェントの使い方」(検証エージェントが指示に反して実装を書き換えた / バックグラウンド起動の結果を取り逃した形) |
 | `hook-environment` | `../../../hooks/README.md`「強制力の序列」(`echo hook-canary` が deny されず、`../../../hooks/` が発火しない実行環境だった形のうち、git hooks / CI の後工程が担保していて実害が無かった形。本来ブロック・検知するはずだった操作や欠陥が実際に素通りした形は `hook-environment-guard-miss`) |
 | `hook-environment-guard-miss` | `../../../hooks/README.md`「強制力の序列」(同上のうち、PreToolUse / PostToolUse が発火しなかったことで、本来その場でブロック・検知するはずだった操作や欠陥が実際に素通りし、コミットへの混入・禁止コマンドの実行・レビューまでの検知漏れなど後工程まで残った形) |
-| `tooling-rule-scope-gap` | rules/coding.md「規約の適用範囲」(`rules/` の規律が `../../../hooks/` `.github/scripts/` などハーネス自身のツールにも及ぶかどうかが宣言されていない形。ネスト段数・重複禁止等の判断基準はあっても対象範囲が書かれておらず、対象を harness 自身のスクリプトへ広げると気づかれない) |
-| `harness-process-drift` | `implementation-flow`「push 前に確認するコマンド」/ rules/coding.md「規約の適用範囲」(`.github/scripts/` や `../../../hooks/` へ新設・変更した検査内容が、対応する `rules/` の規範・`implementation-flow` の push 前コマンド一覧のどちらにも反映されず、CI でしか気づけない形。`tooling-rule-scope-gap` は「対象範囲の宣言」自体の欠落を指し、こちらは宣言済みの範囲内で**実際に新設した検査が手順書へ反映されていない**形) |
-| `tool-behavior-unverified` | rules/coding.md「外部の挙動は動かして確かめる」(シェル・CLI・パーサ・外部フォーマットの実際の挙動を、小さく実行して確かめないまま前提にして書いた形。heredoc の並び・PR 本文中のプレースホルダの記法・`git status --porcelain` の状態記号・設定ファイルが許可するフィールド・シェルの実行モード・`grep` の抽出条件などを含む) |
+| `tooling-rule-scope-gap` | rules/coding/coding.md「規約の適用範囲」(`rules/` の規律が `../../../hooks/` `.github/scripts/` などハーネス自身のツールにも及ぶかどうかが宣言されていない形。ネスト段数・重複禁止等の判断基準はあっても対象範囲が書かれておらず、対象を harness 自身のスクリプトへ広げると気づかれない) |
+| `harness-process-drift` | `implementation-flow`「push 前に確認するコマンド」/ rules/coding/coding.md「規約の適用範囲」(`.github/scripts/` や `../../../hooks/` へ新設・変更した検査内容が、対応する `rules/` の規範・`implementation-flow` の push 前コマンド一覧のどちらにも反映されず、CI でしか気づけない形。`tooling-rule-scope-gap` は「対象範囲の宣言」自体の欠落を指し、こちらは宣言済みの範囲内で**実際に新設した検査が手順書へ反映されていない**形) |
+| `tool-behavior-unverified` | rules/coding/coding.md「外部の挙動は動かして確かめる」(シェル・CLI・パーサ・外部フォーマットの実際の挙動を、小さく実行して確かめないまま前提にして書いた形。heredoc の並び・PR 本文中のプレースホルダの記法・`git status --porcelain` の状態記号・設定ファイルが許可するフィールド・シェルの実行モード・`grep` の抽出条件などを含む) |
 | `なし` | 既存の規約に対応が無い(＝規約の抜けの候補) |
 
 ---
@@ -233,7 +233,7 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 - 内容: `AssetPreviewCard` と名付けたが、`Asset*` はこのリポジトリでは「アセットパネルの
   一覧行」に使われている（`AssetList` / `AssetSearchField`）語彙で、この部品はカンバス上の
   プレビューだった。既存の接頭辞と対象が食い違っていたため `CanvasAssetPreview` へ改名した
-- 既存ルール: rules/naming.md「名前と実体を一致させる」
+- 既存ルール: rules/naming/naming.md「名前と実体を一致させる」
 - 次にどう防ぐか: 今回は記録のみ(1 回目)
 ````
 
@@ -442,7 +442,7 @@ pr-291#5・pr-267#17)で、原因の性質が異なる 4 種が 1 タグに畳�
 4 件側(列挙・件数の追随漏れ)を新しい行として追加した。**フック化は次点候補**:
 `comment-block-placement`(隣接する `/** */` ブロックの二重付着)は AST で機械判定できる
 見込みが高いが、既存の `.claude/hooks/lib/missing-doc-comments.py` はコンパニオンオブジェクト
-のメソッドのような入れ子の宣言を対象外にしており(`rules/coding.md` の対象と食い違う偽陽性を
+のメソッドのような入れ子の宣言を対象外にしており(`rules/coding/coding.md` の対象と食い違う偽陽性を
 避けるための既存の絞り込み)、対象を広げる改修と検証が要るため、この回では見送った。
 `comment-block-placement` が今後 2 回再発したら、2a に戻ってフック化を検討する。
 `comment-referent-drift`(改名・移動前の名前が残る形)は `grep` による絞り込みは機械的にできる
@@ -466,7 +466,7 @@ pr-280#17)、`rules/` の規律が harness 自身のツール(`.claude/hooks/` `
 載せたテストケースが実装をどう壊しても同じ結果になる形が 2 件(pr-261#7・pr-301#8)で、
 原因の性質が異なる 5 種が 1 タグに畳まれていた。残り 8 件(pr-233#13・pr-236#1・pr-240#12・
 pr-258#21・pr-261#18・pr-267#15・pr-282#21・pr-301#7)はそれぞれ単発の指摘のため、新語彙
-には割らず `harness/case-law/process.md`「単発」へ書き出して次を待つ(1 件しか出ていない
+には割らず `rules/process/case-law.md` の単発の表へ書き出して次を待つ(1 件しか出ていない
 分類は何もしない)。
 
 層はいずれも観点で置いた(`tooling-rule-scope-gap` のみ rules)。`vrt-blind-spot` は
@@ -486,7 +486,7 @@ pr-258#21・pr-261#18・pr-267#15・pr-282#21・pr-301#7)はそれぞれ単発�
 `tooling-rule-scope-gap` のみ rules へ置いた。**観点(検証エージェント)は実装前後に
 「気づく」ためのものだが、そもそも `rules/` 自身がどこまで及ぶかを宣言していないと、
 人でもエージェントでも拠り所にする文章が無く観点を強化しても気づけない。** そのため
-`rules/coding.md` に適用範囲の一文を追記した。**Why not 層 1・2:** 適用範囲そのものが
+`rules/coding/coding.md` に適用範囲の一文を追記した。**Why not 層 1・2:** 適用範囲そのものが
 規約の記述の欠落であり、機械判定にも段取り化にもなじまない。過去の記録の `分類: なし`
 は書き換えない。
 
@@ -618,7 +618,7 @@ pr-317#43・pr-435#16 等)という既存定義どおりの形のため、新語
 低いうえ、UI 案・仕様書からの意図的な引用を偽陽性として拾う。`duplication-rationale` が
 今後 2 回再発したら 2a に戻り、逐語一致に絞った検知だけをフック化できないか検討する)。
 **skill 化(新しいスキル)も不要**(既存の `implementation-reviewer` の 1 観点を追加する話で、
-新しい段取りが増えるわけではない)。**rules/ への追記は不要と判断した**: rules/coding.md
+新しい段取りが増えるわけではない)。**rules/ への追記は不要と判断した**: rules/coding/coding.md
 「規約の適用範囲」に「同じ処理が2箇所に現れたら共通化するは、コードだけでなく同じ判断根拠を
 説明する doc・docstring・README の重複にも適用する」と既に書かれており、欠けていたのは
 規範ではなく記録の語彙だった。

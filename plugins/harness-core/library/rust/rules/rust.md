@@ -6,20 +6,20 @@ paths:
 ---
 # Rust の規約
 
-Rust の規範。共通の規範（`rules/coding.md` ほか）に足すもの。
+Rust の規範。共通の規範（`rules/coding/coding.md` ほか）に足すもの。
 
 ## 共通の規範の読み替え
 
-- `rules/naming.md`「メソッド名を既存の語彙に揃える」: 値を組み立てる入口は `create` ではなく `new`。
+- `rules/naming/naming.md`「メソッド名を既存の語彙に揃える」: 値を組み立てる入口は `create` ではなく `new`。
   複数をまとめて返すものは `<返すもの>_of`（`dependencies_of`。接尾辞の `_of` は common の `of*`（接頭辞）とは別）にし、自前の関数・型の名前に
   `collect` / `Collection` を使わない（`Iterator::collect` と同じ操作に読まれる）。判定は `is_*` / `has_*`、変換は `to_*` / `into_*`
-- `rules/naming.md`「ファイル名」の 1 ファイル 1 関数: `impl` のメソッドはトップレベルの関数に数えない
-- `rules/coding.md`「doc に書く項目」: doc は rustdoc（`///` / `//!`）で書く。`@param` / `@returns` は使わず
+- `rules/naming/naming.md`「ファイル名」の 1 ファイル 1 関数: `impl` のメソッドはトップレベルの関数に数えない
+- `rules/comments/comments.md`「doc に書く項目」: doc は rustdoc（`///` / `//!`）で書く。`@param` / `@returns` は使わず
   引数と戻り値を本文に書き、`Result` を返すなら `# Errors`、パニックしうるなら `# Panics` の節を置く
-- `rules/testing.md`「配置と命名」: 実装のファイルには `#[cfg(test)] mod tests;` だけを置き、テストは `tests.rs` に書く。
+- `rules/testing/testing.md`「配置と命名」: 実装のファイルには `#[cfg(test)] mod tests;` だけを置き、テストは `tests.rs` に書く。
   カテゴリ（=ファイル）での分割は、観点が 2 つ以上なら `tests.rs` に `mod <観点>;` だけを置いて `tests/<観点>.rs` に分ける形で行う。
   段をつないだ結果は crate 直下の `tests/` で見る。テスト関数の名前は英語で `test_<対象>_<条件>_<期待結果>` にする
-- `rules/testing.md`「テストの書き方: ネスト禁止」の「ファイル直下にテストをフラットに並べる」は、`tests.rs`・`tests/<観点>.rs` の
+- `rules/testing/testing.md`「テストの書き方: ネスト禁止」の「ファイル直下にテストをフラットに並べる」は、`tests.rs`・`tests/<観点>.rs` の
   各ファイルをテストファイル 1 本として読む
 
 ## 前提として守るもの

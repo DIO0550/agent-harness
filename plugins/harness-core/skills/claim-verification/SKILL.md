@@ -16,7 +16,7 @@ description: "コメント・doc・Issue/PR 本文に「◯◯だからこうし
 **このスキルの管轄は主張の検証だけ。** 主張の種類ごとの確かめ方の対応表は
 `${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md`「コメントや却下理由が...事実を主張していたら」に
 既にあるので、ここでは複製せず参照する(同じ対応表を2箇所に持つと片方だけ古くなる。
-`rules/coding.md`「規約の適用範囲」)。
+`rules/coding/coding.md`「規約の適用範囲」)。
 
 ## 手順
 

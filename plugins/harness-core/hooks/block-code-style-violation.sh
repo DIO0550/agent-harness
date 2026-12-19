@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # TypeScript / JavaScript と Python のファイルへの Edit / Write / MultiEdit が、次の違反を新しく持ち込むなら拒否する PreToolUse フック
-# (rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限)。
+# (rules/naming/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限)。
 # Python で見るのは下の 3 つ目(連鎖)・5 つ目(ネスト)・6 つ目(引数)だけ。
 #
 # - `if` の条件に `&&` / `||` で組んだ式をそのまま置く
@@ -131,4 +131,4 @@ ${report}
 - nesting-depth: 早期 return / continue で浅くするか、名前が付く単位で関数へ切り出す(数え直す境界は検出器の doc)
 - parameter-count: 常に一緒に渡る値をまとめた型を作って名前を付け、1 つで受け取る。1 件ずつ受け取って呼び出し側でループしているなら、反復を関数の内側へ移す(数える引数は検出器の doc)
 
-規範は rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」「関数のシグネチャ」。"
+規範は rules/naming/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding/coding.md「ルール」「関数のシグネチャ」。"
