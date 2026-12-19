@@ -117,8 +117,7 @@ tools: Read, Grep, Glob, Bash
   計画に現れているのに、理由が Issue の見出し番号だけを指している・書かれていない形は、
   実装まで進んでから `implementation-reviewer` で毎回捕まっている（`rules/comments/comments.md`
   「コメントは doc と Why / Why not に絞る」）。計画の時点で見れば、コードを書く前に直せる
-- **ファイル表が、フェーズ 3 手順 1 の見落としやすいもの(コメント・doc での名指し、対象を直に組むサンプル・テストの入口、
-  対象に触れる docs)まで数え、直す記述を行の単位で書いているか**（`分類: plan-file-omission` / `plan-comment-reference`）
+- **ファイル表が、フェーズ 3 手順 1 の見落としやすいものまで数え、直す記述を行の単位で書いているか**（`分類: plan-file-omission` / `plan-comment-reference`）
 - **消すものがある計画なら、それを最後に使っていたものをフェーズ 3 手順 1 で数えたか。** typecheck も lint も
   落ちないまま死んだコードが残る（`分類: plan`。探し方は、残りの参照と消す名前に言及するコメントを
   grep で数え、画面から消える操作の代わりの入口が届くかを通しのテストで確かめる）
