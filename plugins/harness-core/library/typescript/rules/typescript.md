@@ -4,11 +4,11 @@ paths:
 ---
 # TypeScript の規約
 
-TypeScript の規範。共通の規範（`rules/coding.md` ほか）に足すもの。
+TypeScript の規範。共通の規範（`rules/coding/coding.md` ほか）に足すもの。
 
 ## 共通の規範の読み替え
 
-- `rules/naming.md`「ファイル名」の 1 ファイル 1 関数: 型と同名の `const`（下のコンパニオンオブジェクト）は
+- `rules/naming/naming.md`「ファイル名」の 1 ファイル 1 関数: 型と同名の `const`（下のコンパニオンオブジェクト）は
   関数を束ねる 1 つの値で、ファイル名は型名にする。このファイルにトップレベルの関数を足さない
 
 ## コンパニオンオブジェクト

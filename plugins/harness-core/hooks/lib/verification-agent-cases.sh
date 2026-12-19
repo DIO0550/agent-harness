@@ -17,7 +17,7 @@
 #
 # **Agent / Task の入力は Agent ツールの引数名に合わせて組んだもので、実物の PreToolUse から写していない。**
 # サブエージェントの中の Bash 呼び出しだけは、実物の入力が持つ `agent_id` / `agent_type` を載せて流す
-# (harness/case-law/process.md の実測)。
+# (hooks/README.md「実測したフックの入力と起動」)。
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"

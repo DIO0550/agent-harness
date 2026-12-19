@@ -4,7 +4,7 @@ paths:
 ---
 # TanStack Query の規約
 
-TanStack Query（v5）の規範。共通の規範（`rules/coding.md` ほか）と、置かれていれば `rules/react.md`・`rules/typescript.md` に足すもの。
+TanStack Query（v5）の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/react.md`・`rules/typescript.md` に足すもの。
 
 ## 共通の規範の読み替え
 

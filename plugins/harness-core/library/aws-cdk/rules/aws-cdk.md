@@ -6,13 +6,13 @@ paths:
 ---
 # AWS CDK の規約
 
-AWS CDK（TypeScript）の規範。共通の規範（`rules/coding.md` ほか）と `rules/typescript.md` に足すもの。
+AWS CDK（TypeScript）の規範。共通の規範（`rules/coding/coding.md` ほか）と `rules/typescript.md` に足すもの。
 
 ## 共通の規範の読み替え
 
 - `rules/typescript.md`「コンパニオンオブジェクト」の「`class` は使わない」: 論理単位は `Construct` を、Stack は `Stack` を、
   Stack の組を `Stage` で包むときは `Stage` を継承するクラスにする
-- `rules/coding.md`「イミュータブル」: `super(scope, id)` で `scope` の下に作ることと、props で受け取った Construct の `grant*` を呼ぶことは、
+- `rules/coding/coding.md`「イミュータブル」: `super(scope, id)` で `scope` の下に作ることと、props で受け取った Construct の `grant*` を呼ぶことは、
   引数の変更に数えない。それ以外の props の値は変更しない
 
 ## App のエントリポイント（`bin/`）

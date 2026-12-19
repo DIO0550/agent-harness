@@ -5,7 +5,7 @@ paths:
 ---
 # Storybook の規約
 
-Storybook の規範。共通の規範（`rules/coding.md` ほか）に足すもの。
+Storybook の規範。共通の規範（`rules/coding/coding.md` ほか）に足すもの。
 
 ## 共通の規範の読み替え
 

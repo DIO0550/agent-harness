@@ -47,7 +47,7 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 上書きせず、食い違うものは差分を見せて人に選んでもらう。
 
 - `AGENTS.md`（`CLAUDE.md` はその symlink）— 規約一覧の `@rules/` の import と、検査コマンド
-- `rules/`（共通 + スタック別）・`harness/case-law/`・`harness/records/`（`count.sh` と `always-loaded-cap`）
+- `rules/`（共通は観点フォルダ `rules/<観点>/` に規範と判例の空の枠 `case-law.md` を並べる + スタック別）・`harness/records/`（`count.sh` と `always-loaded-cap`）
 - `harness/githooks/pre-push`・`.github/`（CI・Issue テンプレート）・`.claude/settings.json`（プラグインの有効化）・`.claude/rules`（`rules/` への symlink。`paths:` 付きの規約を読み込ませる）
 
 書き出したあと、配線・push 前検査・常時ロードの上限を一度走らせて確かめてから渡す。手順は
@@ -99,8 +99,7 @@ main への push の CI が赤くなる。**赤くなったら版を上げる PR
 
 | 置き場所 | 中身 |
 | --- | --- |
-| [`rules/`](rules/) | 規範。`paths:` の無いものは `AGENTS.md` から常時、あるものは合うファイルを触ったときに読み込む（上限は `harness/records/always-loaded-cap`。`count.sh --ratchet` が突き合わせる） |
-| [`harness/case-law/`](harness/case-law/) | 判例。常時ロードしない。迷ったとき・指摘を受けたときだけ読む |
+| [`rules/`](rules/) | 規範と判例を観点フォルダ `rules/<観点>/` に並べる。`paths:` の無い規範は `AGENTS.md` から常時、あるものは合うファイルを触ったときに読み込む（上限は `harness/records/always-loaded-cap`。`count.sh --ratchet` が突き合わせる）。判例の `case-law.md` は常時ロードしない |
 | [`harness/records/`](harness/records/) | マージ後の評価記録。`count.sh` が分類ごとの再発数を数える |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | マーケットプレイスの定義（`harness-core` を載せる） |
@@ -147,7 +146,7 @@ claude plugin validate --strict . && claude plugin validate --strict plugins/har
   `rules/ui-verification.md`（Storybook・Playwright）
 - TypeScript / pnpm 前提の検査フック（lint・typecheck・doc コメント・テスト規約・import 規約）と、
   それを走らせる CI
-- design-composer の評価記録 117 本（判例だけを持ってきている。再発数はこのリポジトリの
+- design-composer の評価記録 117 本と判例（再発数・判例はこのリポジトリの
   最初のマージから数え直す）
 - `harness/evals/`（常時ロードの記述を削ったときの回答を比べる実験）。課題と採点が TypeScript の
   テスト配置・命名と、移植元のテスト規約スキャン・固定コミットに結びついている。手法を使うなら、

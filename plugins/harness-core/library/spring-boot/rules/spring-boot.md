@@ -4,7 +4,7 @@ paths:
 ---
 # Spring Boot の規約
 
-Spring Boot のアプリケーションの規範。共通の規範（`rules/coding.md` ほか）と `rules/java.md` に足すもの。
+Spring Boot のアプリケーションの規範。共通の規範（`rules/coding/coding.md` ほか）と `rules/java.md` に足すもの。
 
 ## ドメイン型
 
@@ -36,7 +36,7 @@ Spring Boot のアプリケーションの規範。共通の規範（`rules/codi
 
 - サービスクラスの単体テストでは Spring のコンテキストを起動しない（`@SpringBootTest` を使わない）。依存はコンストラクタに渡して `new` で組み立てる
 - 純粋なロジックの依存（自作の計算クラスなど）はモックにせず、`new` で作った本物を渡す。代替するのはプロセス外の依存（DB・外部 API）だけで、
-  代替の形は `rules/testing.md`「2. モックは原則使わない」のとおりフェイクを優先する
+  代替の形は `rules/testing/testing.md`「2. モックは原則使わない」のとおりフェイクを優先する
 - プロセス外の依存を Mockito のモックで代替するときは、戻り値のスタブ（`when(…).thenReturn(…)`）に留め、結果はサービスの戻り値・状態で確かめる。
   `verify` は戻り値で確かめられない副作用（通知の送信・削除の実行など）だけに使う
 - Web 層・永続化層は、コンテキスト全体ではなくスライス（`@WebMvcTest`・`@DataJpaTest`）で確かめる

@@ -314,8 +314,6 @@ def generated_files(library, values, templates=Templates):
             files[f"rules/{name}"] = content
             if not is_path_scoped(content):
                 imported_rule_names.append(name)
-    for case in sorted((library / "common" / "case-law").glob("*.md")):
-        files[f"harness/case-law/{case.name}"] = case.read_bytes()
     placeholders = placeholder_values(values, imported_rule_names)
     ci = ci_checks(library, values)
     for template in sorted(path for path in templates.rglob("*") if path.is_file()):

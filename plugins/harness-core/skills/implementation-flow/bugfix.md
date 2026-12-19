@@ -22,7 +22,7 @@
 
 テストケースの一覧の**先頭**に再現テストを置き、次を書く。
 
-- 置くファイルと、テストの名前(仕様の文。`rules/testing.md`)。このリポジトリのフックなら
+- 置くファイルと、テストの名前(仕様の文。`rules/testing/testing.md`)。このリポジトリのフックなら
   判定表(`*-cases.sh`)のケース
 - 再現テストを走らせる検査(このリポジトリでは `harness/githooks/pre-push` が呼ぶ判定表で、プラグインと `.github/scripts/` の表は
   `harness/githooks/run-case-tables.sh` 経由。

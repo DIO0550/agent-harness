@@ -7,8 +7,8 @@
 # 対応する規約: implementation-flow「役割の分担」の「親はリポジトリの中のファイルを編集しない」。
 #
 # 親とサブエージェントは入力の `agent_id` で見分ける。サブエージェントの中の Edit / Write の PreToolUse には
-# `agent_id` / `agent_type` が載り、親の呼び出しには無く、`session_id` は共通だった(harness/case-law/process.md
-# 「サブエージェントの起動とフックの入力を実測した」)。PostToolUse に `agent_id` が載るかは測っていないので、
+# `agent_id` / `agent_type` が載り、親の呼び出しには無く、`session_id` は共通だった(hooks/README.md
+# 「サブエージェントの起動とフックの入力」)。PostToolUse に `agent_id` が載るかは測っていないので、
 # PreToolUse に置く。
 #
 # implementation-flow の中かどうかは、record-firings.sh が書く発火ログの区切りで決める。中に入る区切りは
@@ -25,7 +25,7 @@
 # リポジトリのルートは CLAUDE_PROJECT_DIR から取り、空なら通す。プラグインのフックはプラグインのフォルダ
 # (マーケットプレイスのフォルダ・クローン先)に置かれるので、置き場所から辿っても対象リポジトリにならない。
 # プラグインのフックに渡る CLAUDE_PROJECT_DIR は起動時の作業ディレクトリで、複数のリポジトリを並べて開く
-# 起動では親ディレクトリになり、並べた全リポジトリが対象になる(harness/case-law/process.md
+# 起動では親ディレクトリになり、並べた全リポジトリが対象になる(hooks/README.md
 # 「起動の形で発火が割れた対照」)。空のときに $PWD へ逃がす案は採らない。$PWD は cd で動き、外を指すと
 # 無関係な編集まで止める。
 #

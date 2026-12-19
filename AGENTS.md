@@ -11,11 +11,12 @@ AI エージェントに実装させるためのハーネスと、それを配�
 
 ## 規約一覧（常時ロード）
 
-- @rules/coding.md
-- @rules/naming.md
-- @rules/process.md
+- @rules/coding/coding.md
+- @rules/comments/comments.md
+- @rules/naming/naming.md
+- @rules/process/process.md
 
-実例は `harness/case-law/` に置いて常時ロードしない。分け方と常時ロードの上限は `rules/rule-upkeep.md`。
+実例は規範と同じ観点フォルダの `case-law.md` に置いて常時ロードしない。分け方と常時ロードの上限は `rules/process/rule-upkeep.md`。
 
 ## 進め方
 

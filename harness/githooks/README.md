@@ -36,7 +36,7 @@ git config --get core.hooksPath   # → harness/githooks
 （`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`）は
 判定表を通して振る舞いを見るだけで、構文・lint は見ていない。アプリケーションのソースが
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
-（`rules/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
+（`rules/coding/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
 
 `shellcheck` / `python3` / `jq` / `claude` が無い環境では、それを使う検査だけを飛ばして通す。
 検査できないことを理由に push を止めても検査の質は上がらないため。

@@ -4,13 +4,13 @@ paths:
 ---
 # React の規約
 
-React の規範。共通の規範（`rules/coding.md` ほか）に足すもの。
+React の規範。共通の規範（`rules/coding/coding.md` ほか）に足すもの。
 
 ## 共通の規範の読み替え
 
-- `rules/naming.md`「ファイル名」の 1 ファイル 1 関数: `Parent.Child` で公開する複合コンポーネントは、
+- `rules/naming/naming.md`「ファイル名」の 1 ファイル 1 関数: `Parent.Child` で公開する複合コンポーネントは、
   子を別ファイルの関数にし、親のファイルで名前空間に束ねる
-- `rules/naming.md`「条件を組んだ式に名前を付ける」は JSX にも当てはめる。`&&` / `||` で 2 つ以上の条件を組んだ式を
+- `rules/naming/naming.md`「条件を組んだ式に名前を付ける」は JSX にも当てはめる。`&&` / `||` で 2 つ以上の条件を組んだ式を
   JSX にそのまま置かない
 
 ## effect

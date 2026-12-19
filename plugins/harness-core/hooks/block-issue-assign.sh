@@ -2,7 +2,7 @@
 #
 # 自リポジトリの Issue に assignee を付ける呼び出し(`mcp__github__issue_write` の `assignees` /
 # `gh issue create --assignee` / `gh issue edit --add-assignee` / `gh api` の assignees)を拒否する PreToolUse フック
-# (`rules/process.md`「Issue に紐づいて起動したら、セッションの URL を Issue に残す」。`parallel-issue-work`)。
+# (`rules/process/process.md`「Issue に紐づいて起動したら、セッションの URL を Issue に残す」。`parallel-issue-work`)。
 #
 # どの形を assign とみなすかは、検出器 lib/issue-assign-violations.py の docstring だけが持つ。ここは入力を
 # 渡して、報告を deny の JSON にするだけ。

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Issue に assignee を付ける呼び出しを見つける。
 
-`rules/process.md`「Issue に紐づいて起動したら、セッションの URL を Issue に残す」は、自分で進める Issue に assign しない
+`rules/process/process.md`「Issue に紐づいて起動したら、セッションの URL を Issue に残す」は、自分で進める Issue に assign しない
 ことを求める。assign はそれを起点に起動するルーティンへ任せる合図なので、エージェントが付けると同じ Issue を
 2 つのセッションが並行して進める（`parallel-issue-work`）。規範を読んでいても作成の呼び出しに混ぜて付けた
 実例があるので、付ける呼び出しそのものを見る。
@@ -255,7 +255,7 @@ assign は、それを起点に起動するルーティンへ Issue を任せる
 1. このセッションで進める Issue なら、assignee を外して呼び直す（着手の印はセッション URL のコメントが担う）
 2. ルーティンへ任せたいなら、人が GitHub の画面で assign する
 
-規範: rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」"""
+規範: rules/process/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」"""
 
 
 def main() -> int:

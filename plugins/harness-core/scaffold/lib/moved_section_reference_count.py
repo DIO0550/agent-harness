@@ -6,10 +6,10 @@ import sys
 
 # `harness/records/pr-*.md` は過去の回の記録で、その時点の節の名前を書き残すものなので書き換えない。
 RECORD_NAME = re.compile(r"pr-.*\.md")
-REFERENCE = re.compile(r"rules/([A-Za-z0-9_-]+\.md)`?(?:[ \t]*の[ \t]*)?((?:「[^」]+」)+)")
+REFERENCE = re.compile(r"rules/([A-Za-z0-9_/-]+\.md)`?(?:[ \t]*の[ \t]*)?((?:「[^」]+」)+)")
 SECTION_NAME = re.compile(r"「([^」]+)」")
 HEADING = re.compile(r"#{2,3} (.+)")
-# 名指しが行をまたぐ形。drift-cases.sh の `named_headings` と同じ繋ぎ方。
+# 名指しが行をまたぐ形。drift-cases.sh の `named_frame_headings` と同じ繋ぎ方。
 LINE_BREAK = re.compile(r"\n[ \t]*(#[ \t]*)?")
 
 
@@ -22,18 +22,21 @@ def normalized(text: str) -> str:
 
 
 def headings_by_rule(rules_dir: str) -> dict[str, set[str]]:
-    """rules のディレクトリ直下の各規約が持つ `##` と `###` の見出しを、規約のファイル名ごとに返す。
+    """rules のディレクトリの下（観点フォルダの中を含む）の各規約が持つ `##` と `###` の見出しを、規約の
+    rules のディレクトリからの相対パスごとに返す。
 
     @param rules_dir 見出しを引く規約のディレクトリ
     """
     headings = {}
-    for name in sorted(os.listdir(rules_dir)):
-        path = os.path.join(rules_dir, name)
-        if not (name.endswith(".md") and os.path.isfile(path)):
-            continue
+    for directory, _, files in sorted(os.walk(rules_dir)):
+        for name in sorted(files):
+            if not name.endswith(".md"):
+                continue
 
-        lines = open(path, encoding="utf-8").read().split("\n")
-        headings[name] = {normalized(match.group(1).strip()) for match in map(HEADING.fullmatch, lines) if match}
+            path = os.path.join(directory, name)
+            lines = open(path, encoding="utf-8").read().split("\n")
+            rule = os.path.relpath(path, rules_dir).replace(os.sep, "/")
+            headings[rule] = {normalized(match.group(1).strip()) for match in map(HEADING.fullmatch, lines) if match}
 
     return headings
 
@@ -72,7 +75,7 @@ def documents_under(scan_root: str) -> list[str]:
 
 
 def moved_section_reference_count(rules_dir: str, scan_root: str) -> int:
-    """走査の根の下の文書が `rules/<ファイル>.md` の後ろに「…」で名指した節のうち、名指した規約に見出しが無く、
+    """走査の根の下の文書が `rules/<パス>.md` の後ろに「…」で名指した節のうち、名指した規約に見出しが無く、
     rules のディレクトリの別の規約にある件数を返す。
 
     @param rules_dir 見出しを引く規約のディレクトリ

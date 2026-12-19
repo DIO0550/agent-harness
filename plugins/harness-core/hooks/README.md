@@ -11,7 +11,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | スクリプト | イベント | 内容 |
 | --- | --- | --- |
 | `hook-canary.sh` | `PreToolUse` (Bash) | **カナリア**。`echo hook-canary` を必ず deny する。フックが発火する環境かを確かめるためだけのもの |
-| `session-url-notice.sh` | `SessionStart` | **セッション URL の提示**。Issue へ残すよう促し、assignee は付けさせない(rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。ブランチ名から読める Issue 番号を出し、着手前に既存のコメント・assignees・同じ Issue を閉じる open の PR を確かめさせる(重複着手の防止) |
+| `session-url-notice.sh` | `SessionStart` | **セッション URL の提示**。Issue へ残すよう促し、assignee は付けさせない(rules/process/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。ブランチ名から読める Issue 番号を出し、着手前に既存のコメント・assignees・同じ Issue を閉じる open の PR を確かめさせる(重複着手の防止) |
 | `record-firings.sh` | `SessionStart` / `PostToolUse` (Skill/Task/Agent) | **スキル・サブエージェントの発火ログ**。`harness-record` の「発火」欄の材料。`block-parent-session-edit.sh` も implementation-flow の中かどうかを決めるために読む |
 | `post-merge-review.sh` | `PostToolUse` (Bash / merge) | **マージ後の 3 つ**を提示する(Issue への追記 / 続きの Issue / `harness-record`) |
 | `track-verification-agent-activity.sh` | `PreToolUse` + `PostToolUse` (Task/Agent) | **作業ツリーを書き換えるサブエージェントの実行中フラグ**。`plan-reviewer` / `implementation-reviewer` / `implementer` の開始・終了をセッション別・種類別のマーカーで数える。この 3 つの起動のうち、**`run_in_background: true` を明示したものは拒否する**(背景で起動すると印が起動の直後に消えるため。フックの冒頭) |
@@ -19,12 +19,12 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `block-parent-session-edit.sh` | `PreToolUse` (Edit/Write) | **implementation-flow の中の親セッションの編集を拒否**(`implementation-flow`「役割の分担」)。入力に `agent_id` の無い(親の)Edit / Write で、リポジトリの中のファイルを指し、発火ログの最後の区切りが flow の中なら deny する。区切りになる起動と通す入力はフックの冒頭 |
 | `block-run-without-install.sh` | `PreToolUse` (Bash) | **インストールせずに取ってきて実行するコマンドの禁止**。`npx` / `bunx` / `uvx` / `pnpm dlx` / `yarn dlx` / `pipx run` / `npm exec` / `npm create` / `pnpm create` / `yarn create`、および引数がリモートのときの `go run` / `deno run` を拒否する |
 | `block-issue-without-flow-kind.sh` | `PreToolUse` (Bash / `mcp__github__issue_write`) | **作業の種類を決めていない Issue と、本文の共通節(ゴール / 完了の確かめ方 / 拠り所 / 決めてよい範囲)が揃っていない Issue の作成を拒否**(`implementation-flow` フェーズ 1「種類の確定」の 4)。作成とみなす形・通す条件・行の書式は `lib/issue-flow-kind-violations.py` の docstring と定数が持つ。python3 が使えなければ通し(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)、検出器が異常終了したら deny する |
-| `block-issue-assign.sh` | `PreToolUse` (Bash / `mcp__github__issue_write`) | **自リポジトリの Issue に assignee を付ける呼び出しを拒否**(rules/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。assign とみなす形は `lib/issue-assign-violations.py` の docstring が持つ。python3 が使えなければ通し(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)、検出器が異常終了したら deny する |
+| `block-issue-assign.sh` | `PreToolUse` (Bash / `mcp__github__issue_write`) | **自リポジトリの Issue に assignee を付ける呼び出しを拒否**(rules/process/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。assign とみなす形は `lib/issue-assign-violations.py` の docstring が持つ。python3 が使えなければ通し(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)、検出器が異常終了したら deny する |
 | `block-issue-comment-format.sh` | `PreToolUse` (Bash / `mcp__github__add_issue_comment` / `mcp__github__update_issue_comment`) | **自リポジトリの Issue コメントの先頭 2 行(見出しとセッション URL)を検査**し、`implementation-flow` の `issue-comment-format.md` の書式と対象を外れたら拒否する。python3 が使えなければ通し(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)、検出器が異常終了したら deny する |
 | `block-git-add-all.sh` | `PreToolUse` (Bash) | **一括ステージングの禁止**(規範は `commit` スキル「禁止事項」)。`git add -A` / `--all` / `.` / `-a` を拒否する。ヒアドキュメントの本文と引用符の中(コマンド置換を含まないもの)は見ない |
 | `block-commit-md-heading.sh` | `PreToolUse` (Bash) | **コミット本文の行頭 `#` の禁止**(規範は `commit` スキルの本文の「書式」)。引用符の外に `git commit` があれば、ヒアドキュメントの本文(無ければコマンド全体)の行頭 `#` を拒否する |
 | `block-protected-branch-edit.sh` | `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit) | **保護ブランチでの編集の禁止**。フックの作業ディレクトリのブランチが保護ブランチ(一覧はフックの `protected_branches`)なら拒否する。入力は読まず、どのツールで止めるかは matcher が決める |
-| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS と Python の編集が持ち込むコード規約の違反を拒否**(rules/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違える・ブロックのネストを 4 段目に入れる・引数を 4 つ以上取る関数を置くの 6 つ。Python は `elif` の連鎖(`else:` の直下に `if` だけを置いた形を含む)・ネストの深さ・引数の数だけを見る。**書き換え前から在った違反は数えない**。TS / JS の構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通す。Python は python3 の `ast` を使い、python3 が無ければ通す(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)。検出器が異常終了したら deny する |
+| `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS と Python の編集が持ち込むコード規約の違反を拒否**(rules/naming/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違える・ブロックのネストを 4 段目に入れる・引数を 4 つ以上取る関数を置くの 6 つ。Python は `elif` の連鎖(`else:` の直下に `if` だけを置いた形を含む)・ネストの深さ・引数の数だけを見る。**書き換え前から在った違反は数えない**。TS / JS の構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通す。Python は python3 の `ast` を使い、python3 が無ければ通す(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)。検出器が異常終了したら deny する |
 
 **移植元の検査フック（lint / typecheck / doc コメント / テスト規約 / import 規約 / 判別子の
 直読み / lint 抑制の禁止）は持ってきていない。**(`block-code-style-violation.sh` は移植ではなく、agent-harness で新しく足した規約の検査) どれも TypeScript のソースと pnpm を
@@ -96,7 +96,7 @@ git のイベントに対応物が無い。
 | --- | --- |
 | `block-git-during-verification-agent.sh`(セッション中の行為の禁止) | **無し**。この競合はセッションの実行タイミングだけが原因で、コミット後のリポジトリの状態には痕跡が残らない |
 | `block-run-without-install.sh`(セッション中の行為の禁止) | **無し**。取ってきて即実行したことはリポジトリに何も残さない(依存ファイルにもロックファイルにも書かれない)ので、push の時点では検査する対象が無い |
-| `session-url-notice.sh`(セッション URL の提示) | **無し**。URL はセッションの中にしか無く、残す先も GitHub のコメントなので、push の時点で痕跡が残らない。落ちても穴は開かない(規約が rules/process.md に残り、失っても情報が 1 つ足りないだけでガードは破れない) |
+| `session-url-notice.sh`(セッション URL の提示) | **無し**。URL はセッションの中にしか無く、残す先も GitHub のコメントなので、push の時点で痕跡が残らない。落ちても穴は開かない(規約が rules/process/process.md に残り、失っても情報が 1 つ足りないだけでガードは破れない) |
 | `record-firings.sh`(発火ログ) | **無し**。`harness-record` の計測は失敗しても穴は開かない(セッション見出しが無いログは `harness-record` が「計測対象外」と書く設計で、フック不発が誤ったゼロにはならない。ただしスキルは、Skill ツールを通らない起動だと見出しがあっても発火行が書かれない → 下の「区切りがログに残らない起動」)。一方、同じログを読む `block-parent-session-edit.sh` は、ログに implementation-flow の区切りが無ければ素通りするので、こちらが落ちると親の編集の拒否も効かなくなる |
 | `block-parent-session-edit.sh`(セッション中の行為の禁止) | **無し**。誰が編集したか(親かサブエージェントか)はコミットに残らない。発火する環境でも残る穴は下 |
 | `post-merge-review.sh`(マージ後の提示) | **無し**。提示するだけでブロックしないので、落ちても穴は開かない |
@@ -221,7 +221,7 @@ grep -c $'\tsession\t' "${TMPDIR:-/tmp}/agent-harness-firings-${CLAUDE_CODE_SESS
 
 **同じ「リモート実行環境」でも発火する場合としない場合がある**ので、不発を前提に設計しつつ、
 発火する側を捨てない(層 3 に置く価値はある)。起動時の作業ディレクトリ・並べたリポジトリの数で
-発火が割れた対照は `harness/case-law/process.md`「起動の形で発火が割れた対照」。
+発火が割れた対照は「実測したフックの入力と起動」の「起動の形で発火が割れた対照」。
 
 **カナリアだけは外部コマンドに依存しない。** PreToolUse は exit 2 以外の異常終了を
 「非ブロックのエラー」として素通りさせるので、`jq` の無い環境では他のフックと同様に
@@ -235,6 +235,80 @@ deny のメッセージは、`jq` / `python3` が欠けていればその名前�
 検出そのものは指示ベースだが、**失敗しても穴は開かない**。ゲートは git hooks と CI にあり、
 カナリアはそれが効いているかを知るためだけのもの。指示ベースに置いてよいのは、
 失敗してもガードが破れない検出系だけ。
+
+## 実測したフックの入力と起動
+
+フックの設計が前提にしている、Claude Code と実行環境の振る舞い。計測用のフック(入力を tmp へ書き出すだけ。
+測り終えて消した)で確かめた(2026-10-10、Claude Code on the web の 1 セッション。後の 2 つの表は別に測った版を添える)。
+版や実行環境が変わったら測り直す。
+
+### サブエージェントの起動とフックの入力
+
+| 確かめたこと | 結果 |
+|---|---|
+| `planner` / `implementer` が定義どおり起動するか | implementer 3 回・planner 4 回、すべて起動した(`Agent type not found` は出ない)。`tools` は定義どおり(planner は Edit / Write を持たない) |
+| implementer **自身**の `git add` | 前面で起動した implementer の中の `git add --dry-run` は deny された。そのとき実行中の印も在った |
+| implementer の実行中に**親**の `git add` を挟めるか | 挟めなかった。同じメッセージに Agent(前面)と Bash を並べると、Bash の PreToolUse は Agent の PostToolUse の後に来た(1 回)。Agent を並べた場合は測っていない |
+| Agent の PreToolUse の入力に `run_in_background` が載るか | `tool_input` に `true` / `false` で載る(Agent の PreToolUse 6 件すべて) |
+| `run_in_background: false` を渡して前面で起動したか | 11 回とも、起動の直後には返らなかった(最初は前面)。起動から 120 秒以内に終わった 4 回(5.7〜49.6 秒)は前面のまま完了の結果が返った。120 秒を超えた 7 回(planner・plan-reviewer・implementer・実装検証のエージェント)は、すべて起動から 120.4〜120.6 秒で「Async agent launched」が返り、背景へ移された |
+| `run_in_background` を省き、同じメッセージに複数の Agent を並べた起動 | 読み取り専用のレビュアー 9 件(2 メッセージ)は、すべて起動から 0.5〜16.8 秒で「Async agent launched」が返った(最初から背景)。作業ツリーを書き換えるエージェントをこの形で起動した場合は測っていない |
+| 前面で起動したときの PostToolUse | 完了時に来る(`tool_response.status: "completed"`) |
+| 背景で起動したときの PostToolUse | 起動の直後に来る(`"async_launched"` / `isAsync: true` / `agentId` 付き)。120 秒で背景へ移されたエージェントは、完了の時点で印のディレクトリが空だった。移された implementer では「Async agent launched」が返った時刻と印のディレクトリの mtime が一致したので、移された時点で PostToolUse が来て印が消えたと読める(その瞬間の入力は取れていない) |
+| Agent の Pre と Post を結び付ける ID | 両方に同じ `tool_use_id` が載る(揃った 6 組すべて) |
+| `SubagentStop` | 前面(1 回)・背景(1 回)とも完了時に届いた(`agent_id` / `agent_type` 付き)。背景で起動したものを `TaskStop` で止めたときは届かなかった |
+| サブエージェントの中の呼び出しを PreToolUse で見分けられるか | 見分けられる。サブエージェントの中の Bash / Write / Edit には `agent_id` / `agent_type` が載り、親の呼び出しには無い。`session_id` は親と同じ。Agent 自身の PreToolUse には起動される側の `agent_id` が無く(`subagent_type` だけ)、PostToolUse の `tool_response.agentId` で分かる |
+| セッションの途中で `.claude/settings.json` に足した配線 | 足した直後から効いた(`SubagentStop`) |
+| セッションの途中でプラグインの `hooks/hooks.json` を書き換えた配線 | 次のセッションから効いた |
+| セッションの途中でプラグインのフックのスクリプト本体を書き換えた | 次の発火から効いた |
+| ディレクトリソースのマーケットプレイスから install したプラグインの `CLAUDE_PLUGIN_ROOT` | install 後もマーケットプレイスのフォルダを指した(キャッシュの写しは使われない)。github ソースはクローン先 |
+| セッションの途中でプラグインのスキルを書き換えた | 次のセッションか、`/reload-plugins` の後から効いた |
+
+未測: 前面で起動したサブエージェントを人が止めたとき(Esc / 停止ボタン)に、PostToolUse と
+`SubagentStop` が来るか。
+
+別のセッションで観察したこと(上の計測には入っていない):
+
+- セッションの途中で `.claude/agents/` に足した定義が、同じセッションの途中から呼べた。
+  `implementation-flow`「サブエージェントの使い方」の「呼べないことがある」とは別の結果で、どちらも起きる
+- プラグインの `agents/` に足した定義を同じセッションの途中から呼べるか、`/reload-plugins` で呼べるかは未測
+- `block-git-during-verification-agent.sh` はコマンドの文字列だけを見るので、git を実行しない
+  コマンド(本文に `git add` の綴りを含むだけ)も止まる
+
+**判定の分かれ目:** git 操作の競合は、**誰の呼び出しか**と**いま前面か背景か**を分けて見る。前面の
+起動中に git を叩きうるのはサブエージェント自身で、親の呼び出しは返るまで走らない(Bash で 1 回)。
+背景の起動中は親も動く。`run_in_background: false` で前面に起動しても、この実行環境では 120 秒を超えた
+起動は 7 件とも約 120 秒で背景へ移された。印が効くのはその前までで、移された後は実行が続いていても印は無い。
+前面だったかは渡した値ではなく返りで見る。完了の結果なら最後まで前面、起動の約 120 秒後に
+「Async agent launched」が返ったら前面から移されたもの、起動の直後に返ったら最初から背景。
+
+### 起動の形で発火が割れた対照
+
+同じ日・同じ Issue の 2 つのセッションで、プロジェクトの `.claude/settings.json` に配線したフックの発火が割れた。
+
+| | 1 つ目 | 2 つ目 |
+|---|---|---|
+| 起動 | Issue の assigned で起動した routine(3 リポジトリを `/home/user` 配下に並べる) | 前のセッションが別のセッションとして起動(対象のリポジトリだけ) |
+| 起動時の作業ディレクトリ | `/home/user` | リポジトリルート |
+| セッションの中で見た `CLAUDE_PROJECT_DIR` | 空 | 空 |
+| `echo hook-canary` | 通った | deny された |
+| 発火ログの見出し(SessionStart) | 無い | ある |
+| 読み方(上の「発火しているかを確かめる(カナリア)」の表) | 本当に不発 | 発火している |
+
+その `.claude/settings.json` のコマンドは `${CLAUDE_PROJECT_DIR:-.}` を基準にしていた。差は起動時の
+作業ディレクトリとリポジトリの数だけだが、**どちらが効いたかは切り分けていない**。候補は 2 つで、
+複数リポジトリの起動ではプロジェクトの settings が読まれないか、読まれても `.` が `/home/user` を
+指してスクリプトが見つからないか。フックのプロセスから見た環境変数は測っていない。
+
+**判定の分かれ目:** 不発を見たら、まず起動時の作業ディレクトリがリポジトリルートかを見る。違うなら、
+その回の不発は実行環境の性質ではなく起動の形の結果かもしれない。切り分けるまでは両方を残す。
+
+プラグインのフックから見た値は、`claude -p --plugin-dir`(2.1.332)で次のように測った。上の表の「空」は
+セッションの Bash ツールの中で見た値で、プラグインのフックで空になる起動は観測していない。
+
+| 値 | 単一リポジトリの起動 | `/home/user` に並べて `--add-dir` で開く起動 |
+|---|---|---|
+| `CLAUDE_PROJECT_DIR` | 起動時の作業ディレクトリ(そのリポジトリ) | 起動時の作業ディレクトリ(親ディレクトリ。並べた全リポジトリがその下に入る) |
+| `$PWD` と入力の `cwd` | `cd` に従って動く | `cd` に従って動く |
 
 ## 例外(エスケープハッチ)
 
