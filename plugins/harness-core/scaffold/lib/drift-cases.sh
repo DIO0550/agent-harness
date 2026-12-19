@@ -5,18 +5,24 @@
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
 # （`moved_section_reference_count.py`）を見る。
 #
-# 照合する共通の規約は、`library/common/stack.json` の `rules` と agent-harness の `rules/` 直下の `.md` を合わせたもの。
-# 片方だけから作ると、agent-harness に足して library と stack.json の両方へ写し忘れた規約が照合から漏れる。
+# 規約は観点ごとのフォルダ `rules/<観点>/` に、規範の `.md` と判例の `case-law.md` を並べて置く。library の `case-law.md` は
+# 対象リポジトリへ書き出す空の枠で、判例を持たない。各観点の `case-law.md` が自分だけを `paths:` に持つこと・library の枠が
+# 枠の見出しだけを持つこと・プラグインが判例の置き場を `harness/case-law` / `common/case-law` で名指していないこと・
+# プラグインが名指す枠の見出しがあることを見る。
+#
+# 照合する共通の規約は、`library/common/stack.json` の `rules` と agent-harness の `rules/` の下の `.md` を合わせたもの
+# （`rules/` からの相対パス）。片方だけから作ると、agent-harness に足して library と stack.json の両方へ写し忘れた規約が
+# 照合から漏れる。
 #
 # 使い方: bash plugins/harness-core/scaffold/lib/drift-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら写しと原本がずれている。
 #
 # 照合から外すもの: `harness/githooks/pre-push` と `README.md`（agent-harness はプラグインの判定表を足すので別物）、
-# `.claude/settings.json`（agent-harness はディレクトリをソースにする）、`harness/case-law/README.md` の写しの
-# 中身（agent-harness は移植の経緯を持つ。見出しだけを照合する）、`always-loaded-cap`（リポジトリごとの値）、`AGENTS.md`。
+# `.claude/settings.json`（agent-harness はディレクトリをソースにする）、`case-law.md`（agent-harness は自分の判例を
+# 育て、library は空の枠のまま）、`always-loaded-cap`（リポジトリごとの値）、`AGENTS.md`。
 #
-# 報告は `hooks/lib/case-table.sh` の `report_case`。判例の節の切り出し・stack.json と frontmatter の読み取りと、
-# 節への名指しの照合に python3 を使う。
+# 報告は `hooks/lib/case-table.sh` の `report_case`。stack.json と frontmatter の読み取りと、節への名指しの照合に
+# python3 を使う。
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -49,16 +55,13 @@ sameness_of() {
   printf 'differs'
 }
 
-# 照合する共通の規約の名前を、重複を除いて 1 行に 1 つ書く。
+# 照合する共通の規約の `rules/` からの相対パスを、`case-law.md` と重複を除いて 1 行に 1 つ書く。
 rule_names_to_compare() {
-  local path
   {
     python3 -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1], encoding="utf-8"))["rules"]))' \
       "$library/stack.json"
-    for path in "$repo_root"/rules/*.md; do
-      [ -f "$path" ] && basename "$path"
-    done
-  } | sort -u
+    (cd "$repo_root/rules" && find . -name '*.md' -type f | sed 's|^\./||')
+  } | grep -v '\(^\|/\)case-law\.md$' | sort -u
 }
 
 # 規約の frontmatter の `paths:` に並ぶ glob を、書かれた順に `,` で繋いで書く。ファイルが無ければ `missing`、
@@ -120,70 +123,84 @@ while IFS= read -r name; do
   report_case same "$(sameness_of "$repo_root/rules/$name" "$library/rules/$name")" "library/common/rules/$name は agent-harness の rules/$name と同一"
 done < <(rule_names_to_compare)
 
-report_case '**/*test*,**/*test*/**,**/*spec*,**/*spec*/**,**/*-cases.*' "$(paths_of "$repo_root/rules/testing.md")" \
-  "rules/testing.md の paths の並びが、言語に依らない「テストらしい名前」の 5 本と一致する"
-report_case 'rules/**,case-law/**,harness/records/**,AGENTS.md,CLAUDE.md' "$(paths_of "$repo_root/rules/rule-upkeep.md")" \
-  "rules/rule-upkeep.md の paths の並びが、規約・判例・記録の 5 本と一致する"
+report_case '**/*test*,**/*test*/**,**/*spec*,**/*spec*/**,**/*-cases.*' "$(paths_of "$repo_root/rules/testing/testing.md")" \
+  "rules/testing/testing.md の paths の並びが、言語に依らない「テストらしい名前」の 5 本と一致する"
+report_case 'rules/**,harness/records/**,AGENTS.md,CLAUDE.md' "$(paths_of "$repo_root/rules/process/rule-upkeep.md")" \
+  "rules/process/rule-upkeep.md の paths の並びが、規約・記録の 4 本と一致する"
 report_case '**/src/**,**/Sources/**,**/lib/**,**/libs/**,**/domain*/**,**/feature*/**,**/service*/**,**/adapter*/**,**/infra*/**' \
-  "$(paths_of "$repo_root/rules/structure.md")" \
-  "rules/structure.md の paths の並びが、言語に依らない「ソース・層・機能のフォルダらしい名前」の 9 本と一致する"
+  "$(paths_of "$repo_root/rules/structure/structure.md")" \
+  "rules/structure/structure.md の paths の並びが、言語に依らない「ソース・層・機能のフォルダらしい名前」の 9 本と一致する"
 
-# `## ` の見出しから次の `## ` の前までを 1 節とし、写しの各節を原本の同じ見出しの節と比べて、
-# 食い違う・原本に無い節の数を書く（節末の空行は比べない）。
-section_drift="$(cat <<'PY'
-import os
-import sys
-
-library_dir, original_dir = sys.argv[1:3]
-
-
-def sections_of(path):
-    lines = open(path, encoding="utf-8").read().split("\n")
-    starts = [i for i, line in enumerate(lines) if line.startswith("## ")]
-    found = {}
-    for index, start in enumerate(starts):
-        end = starts[index + 1] if index + 1 < len(starts) else len(lines)
-        found[lines[start]] = "\n".join(lines[start:end]).rstrip()
-    return found
-
-
-drift = 0
-compared = 0
-for name in sorted(os.listdir(library_dir)):
-    if name == "README.md" or not name.endswith(".md"):
-        continue
-    original = sections_of(os.path.join(original_dir, name))
-    for heading, body in sections_of(os.path.join(library_dir, name)).items():
-        compared += 1
-        if original.get(heading) != body:
-            drift += 1
-print(drift if compared > 0 else "compared=0")
-PY
-)"
-report_case 0 "$(python3 -c "$section_drift" "$library/case-law" "$repo_root/harness/case-law" 2>&1)" \
-  "library/common/case-law/ の 7 本の各節が、agent-harness の判例の同じ見出しの節と同一"
-
-# 判例の節への名指しを拾って、その判例のファイルで名前を含む `## ` の見出しへ解決し、解決した見出しが写しと原本の両方に
-# あるかを、プラグインの本文（scaffold/ と library/ の写しを除く）・library/common/rules の順に 1 行ずつ
-# `<欠けた件数> <解決した件数>` で書く。拾う形は、両方で `harness/case-law/<ファイル>` の後ろに並ぶ「…」、library/common/rules
-# だけで `判例` の後ろに並ぶ「…」か `…`（`<ファイル>` を前に置かなければ、規約と同名の判例）。
+# 観点フォルダ（rules の直下のフォルダ）のうち、`case-law.md` の `paths:` が `rules/<観点>/case-law.md` の 1 本だけでないものを
+# `<観点>=<paths の並び>` で `,` で繋いで書く。すべて揃っていれば `none`、観点フォルダが無ければそう書く。
 #
-# 名前を含む見出しへ解決するのは、名前が見出しの一部だけを書くことがあるため（`module-api` など）。改行を消してから拾うのは、
-# 行をまたいで書かれることがあるため（シェルのコメントの `# ` を挟む）。
-#
-# `判例` の形を library/common/rules だけに当てるのは、agents にファイル名を書かない名指し（`naming-precedent`）があり、
-# プラグインの本文ではどの判例かを決められず落ちるため。
-#
-# `判例` を含む行の「…」を全部拾う照合にはしない。rule-upkeep.md の判断軸の太字の「…」のような、名指しでない「…」まで拾って
-# 誤って NG を出すため。
-named_headings="$(cat <<'PY'
+# @param $1 rules のディレクトリ
+case_law_paths_mismatches() {
+  local folder name globs joined
+  local folders=0
+  local mismatches=()
+  for folder in "$1"/*/; do
+    [ -d "$folder" ] || continue
+    folders=$((folders + 1))
+    name="$(basename "$folder")"
+    globs="$(paths_of "${folder}case-law.md")"
+    [ "$globs" = "rules/$name/case-law.md" ] || mismatches+=("$name=$globs")
+  done
+  if [ "$folders" -eq 0 ]; then
+    printf '観点フォルダが 0 本'
+    return 0
+  fi
+  joined="$(IFS=,; printf '%s' "${mismatches[*]}")"
+  printf '%s' "${joined:-none}"
+}
+
+report_case none "$(case_law_paths_mismatches "$library/rules")" \
+  "library/common/rules の観点フォルダごとに、自分だけを paths に持つ case-law.md がある"
+report_case none "$(case_law_paths_mismatches "$repo_root/rules")" \
+  "agent-harness の rules の観点フォルダごとに、自分だけを paths に持つ case-law.md がある"
+
+# library の `case-law.md`（判例の空の枠）が持つ、枠の見出し以外の `## ` の見出しの数を書く。枠の見出しは process/ の
+# `## 単発（まだ語彙にしていない）` だけ。`case-law.md` が 1 本も無ければそう書く。
+library_case_law_extra_headings() {
+  local frame allowed
+  local extra=0 frames=0
+  for frame in "$library"/rules/*/case-law.md; do
+    [ -f "$frame" ] || continue
+    frames=$((frames + 1))
+    allowed=''
+    [ "$(basename "$(dirname "$frame")")" = process ] && allowed='## 単発（まだ語彙にしていない）'
+    extra=$((extra + $(grep '^## ' "$frame" | grep -cvxF -- "$allowed")))
+  done
+  if [ "$frames" -eq 0 ]; then
+    printf 'case-law.md が 0 本'
+    return 0
+  fi
+  printf '%s' "$extra"
+}
+
+report_case 0 "$(library_case_law_extra_headings)" \
+  "library/common/rules の case-law.md は判例の枠の見出し以外の ## を持たない"
+
+# プラグイン（判定表のこのファイルと scaffold-cases.sh を除く）で、判例の置き場を `harness/case-law` か `common/case-law` で
+# 名指す行の数。2 本を除くのは、置き場が無いことを確かめる側として綴りを持つため。
+plugin_lines_naming_case_law_tree() {
+  grep -rnIE 'harness/case-law|common/case-law' "$plugin_root" |
+    grep -v -e "^$lib_dir/drift-cases.sh:" -e "^$lib_dir/scaffold-cases.sh:" | wc -l | tr -d ' '
+}
+
+report_case 0 "$(plugin_lines_naming_case_law_tree)" \
+  "プラグイン・library・templates に判例の置き場としての harness/case-law・common/case-law が無い"
+
+# プラグインの本文（scaffold/ と library/ を除く）が `rules/<観点>/case-law.md` の後ろに「…」で名指す見出しを拾い、
+# その観点の library の枠と agent-harness の case-law.md の両方で、名前を含む `## ` の見出しへ 1 つに解決できるかを
+# `<解決できなかった件数> <名指しの件数>` で書く。改行を消してから拾うのは、行をまたいで書かれることがあるため。
+named_frame_headings="$(cat <<'PY'
 import os
 import re
 import sys
 
-plugin_root, library_dir, original_dir, common_rules_dir = sys.argv[1:5]
-PATH_NAMING = re.compile(r"harness/case-law/([A-Za-z]+\.md)`?\s*((?:「[^」]+」)+)")
-CASE_LAW_NAMING = re.compile(r"判例\s*(?:`([A-Za-z]+\.md)`\s*)?(?:((?:「[^」]+」)+)|`([^`]+)`)")
+plugin_root, library_rules, own_rules = sys.argv[1:4]
+NAMING = re.compile(r"rules/([A-Za-z0-9_-]+)/case-law\.md`?(?:[ \t]*の[ \t]*)?((?:「[^」]+」)+)")
 QUOTED_NAME = re.compile(r"「([^」]+)」")
 LINE_BREAK = re.compile(r"\n[ \t]*(#[ \t]*)?")
 
@@ -203,81 +220,86 @@ def plugin_text():
     return LINE_BREAK.sub("", "\n".join(texts))
 
 
-def path_namings(text):
-    return [
-        (match.group(1), name)
-        for match in PATH_NAMING.finditer(text)
-        for name in QUOTED_NAME.findall(match.group(2))
-    ]
-
-
-def case_law_namings(text, rule_name):
-    return [
-        (match.group(1) or rule_name, name)
-        for match in CASE_LAW_NAMING.finditer(text)
-        for name in (QUOTED_NAME.findall(match.group(2)) if match.group(2) else [match.group(3)])
-    ]
-
-
-def common_rules_namings():
-    namings = []
-    for name in sorted(os.listdir(common_rules_dir)):
-        if not name.endswith(".md"):
-            continue
-        text = LINE_BREAK.sub("", open(os.path.join(common_rules_dir, name), encoding="utf-8").read())
-        namings += path_namings(text) + case_law_namings(text, name)
-    return namings
-
-
-def headings_of(path):
+def resolves(rules_dir, viewpoint, name):
+    path = os.path.join(rules_dir, viewpoint, "case-law.md")
     if not os.path.isfile(path):
-        return []
-    return [line for line in open(path, encoding="utf-8").read().split("\n") if line.startswith("## ")]
+        return False
+    lines = open(path, encoding="utf-8").read().split("\n")
+    return len([line for line in lines if line.startswith("## ") and name in line]) == 1
 
 
-def heading_check_of(namings):
-    resolved = set()
-    unresolved = 0
-    for file_name, name in namings:
-        hits = [heading for heading in headings_of(os.path.join(original_dir, file_name)) if name in heading]
-        if len(hits) == 1:
-            resolved.add((file_name, hits[0]))
-        else:
-            unresolved += 1
-    missing = sum(1 for file_name, heading in resolved if heading not in headings_of(os.path.join(library_dir, file_name)))
-    return f"{missing + unresolved} {len(resolved)}"
-
-
-print(heading_check_of(path_namings(plugin_text())))
-print(heading_check_of(common_rules_namings()))
+namings = [
+    (match.group(1), name)
+    for match in NAMING.finditer(plugin_text())
+    for name in QUOTED_NAME.findall(match.group(2))
+]
+unresolved = sum(
+    1 for viewpoint, name in namings if not (resolves(library_rules, viewpoint, name) and resolves(own_rules, viewpoint, name))
+)
+print(f"{unresolved} {len(namings)}")
 PY
 )"
-{
-  read -r named_missing named_count
-  read -r rules_named_missing rules_named_count
-} <<<"$(python3 -c "$named_headings" "$plugin_root" "$library/case-law" "$repo_root/harness/case-law" "$library/rules" 2>&1)"
-[ "${named_count:-}" = 27 ] || named_missing="照合した見出しが ${named_count:-0} 件"
-report_case 0 "$named_missing" "プラグインが名指す判例の見出し（27 件）が library/common/case-law/ と agent-harness の判例の両方にある"
-[ "${rules_named_count:-}" = 4 ] || rules_named_missing="照合した見出しが ${rules_named_count:-0} 件"
-report_case 0 "$rules_named_missing" "library/common/rules が名指す判例の見出し（4 件）が library/common/case-law/ と agent-harness の判例の両方にある"
+read -r frame_unresolved frame_named_count <<<"$(python3 -c "$named_frame_headings" "$plugin_root" "$library/rules" "$repo_root/rules" 2>&1)"
+[ "${frame_named_count:-}" = 1 ] || frame_unresolved="照合した名指しが ${frame_named_count:-0} 件"
+report_case 0 "$frame_unresolved" \
+  "プラグインが名指す rules/<観点>/case-law.md の見出し（1 件）が library の枠と agent-harness の case-law.md の両方にある"
 
-# 規約 2 本（a.md は `## 甲`・`## 己`、b.md は `## 乙`・`### 丙`・`## 「丁」を数える`・`## 己`）と、名指しを書いた
-# 文書 1 本を一時ディレクトリに置き、`moved_section_reference_count.py` の出力を書く。
+# library の各スタックの rules で、PR・Issue の番号（`pr-<数字>`・`#<数字>`）を含む行の数。
+library_rules_lines_with_numbers() {
+  grep -rniE 'pr-[0-9]+|#[0-9]+' "$plugin_root"/library/*/rules | wc -l | tr -d ' '
+}
+
+report_case 0 "$(library_rules_lines_with_numbers)" "library の rules に PR・Issue の番号が無い"
+
+# 規約 2 本（a は `## 甲`・`## 己`、b は `## 乙`・`### 丙`・`## 「丁」を数える`・`## 己`）と、名指しを書いた文書 1 本を
+# 一時ディレクトリに置き、そのディレクトリを書く。規約は `flat` なら `rules/a.md`・`rules/b.md`、`nested` なら観点フォルダの
+# 形の `rules/a/a.md`・`rules/b/b.md` に置く。
+#
+# @param $1 規約の置き方（`flat` / `nested`）
+# @param $2 文書のファイル名
+# @param $3 文書の中身
+moved_fixture_with_document() {
+  local fixture
+  local a_rule=rules/a.md b_rule=rules/b.md
+  [ "$1" = nested ] && a_rule=rules/a/a.md && b_rule=rules/b/b.md
+  fixture="$(mktemp -d "$work/moved.XXXXXX")"
+  mkdir -p "$(dirname "$fixture/$a_rule")" "$(dirname "$fixture/$b_rule")"
+  printf '%s\n' '# 規約 A' '' '## 甲' '' '## 己' >"$fixture/$a_rule"
+  printf '%s\n' '# 規約 B' '' '## 乙' '' '### 丙' '' '## 「丁」を数える' '' '## 己' >"$fixture/$b_rule"
+  printf '%s\n' "$3" >"$fixture/$2"
+  printf '%s' "$fixture"
+}
+
+# 規約を `rules/` の直下に置いたフィクスチャ（`moved_fixture_with_document` の `flat`）で、
+# `moved_section_reference_count.py` の出力を書く。
 #
 # @param $1 文書のファイル名
 # @param $2 文書の中身
 # @param $3 （任意）文書を指す symlink のファイル名
 moved_reference_count_in_fixture() {
   local fixture
-  fixture="$(mktemp -d "$work/moved.XXXXXX")"
-  mkdir -p "$fixture/rules"
-  printf '%s\n' '# 規約 A' '' '## 甲' '' '## 己' >"$fixture/rules/a.md"
-  printf '%s\n' '# 規約 B' '' '## 乙' '' '### 丙' '' '## 「丁」を数える' '' '## 己' >"$fixture/rules/b.md"
-  printf '%s\n' "$2" >"$fixture/$1"
+  fixture="$(moved_fixture_with_document flat "$1" "$2")"
   [ -z "${3:-}" ] || ln -s "$1" "$fixture/$3"
   python3 "$moved_section_reference_count" "$fixture/rules" "$fixture" 2>&1
 }
 
+# 規約を観点フォルダに置いたフィクスチャ（`moved_fixture_with_document` の `nested`）で、
+# `moved_section_reference_count.py` の出力を書く。
+#
+# @param $1 文書のファイル名
+# @param $2 文書の中身
+moved_reference_count_in_nested_fixture() {
+  local fixture
+  fixture="$(moved_fixture_with_document nested "$1" "$2")"
+  python3 "$moved_section_reference_count" "$fixture/rules" "$fixture" 2>&1
+}
+
+report_case 0 "$(moved_reference_count_in_nested_fixture doc.md 'rules/a/a.md「甲」を見る')" \
+  "観点フォルダの規約で、名指したファイルにある節は数えない"
+report_case 1 "$(moved_reference_count_in_nested_fixture doc.md 'rules/a/a.md「乙」を見る')" \
+  "観点フォルダの規約で、別のファイルにある ## の節を名指したら 1 件"
+report_case 1 "$(moved_reference_count_in_nested_fixture doc.md 'rules/a.md「甲」を見る')" \
+  "観点フォルダへ移った節を、移る前の rules/ 直下のパスで名指したら 1 件"
 report_case 0 "$(moved_reference_count_in_fixture doc.md $'rules/a.md「甲」を見る\nrules/a.md「戊」を見る')" \
   "名指したファイルにある節と、どこにも無い節は数えない"
 report_case 1 "$(moved_reference_count_in_fixture doc.md 'rules/a.md「乙」を見る')" \
@@ -303,10 +325,10 @@ report_case 0 "$(python3 "$moved_section_reference_count" "$repo_root/rules" "$r
 #
 # @param $@ grep に渡す綴りと追加のオプション
 written_lines_with() {
-  grep -r "$@" "$templates" "$plugin_root"/library/*/rules "$library/case-law/README.md" | wc -l | tr -d ' '
+  grep -r "$@" "$templates" "$plugin_root"/library/*/rules | wc -l | tr -d ' '
 }
 
-written_range="書き出す範囲（templates・各スタックの rules・case-law/README）"
+written_range="書き出す範囲（templates・各スタックの rules）"
 report_case 0 "$(written_lines_with -F 'plugins/harness-core')" "${written_range}に plugins/harness-core が無い"
 report_case 0 "$(written_lines_with -i -F 'design-composer')" "${written_range}に design-composer が無い"
 report_case 0 "$(written_lines_with -i -F 'tightrope')" "${written_range}に tightrope が無い"

@@ -7,7 +7,7 @@
 # 使い方: bash plugins/harness-core/scaffold/lib/scaffold-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら書き出しが変わっている。
 #
-# ライブラリは、ケースごとの期待を実ライブラリの中身から切り離すため、既定では `common` だけ（rules 2 本）の
+# ライブラリは、ケースごとの期待を実ライブラリの中身から切り離すため、既定では `common` だけ（観点フォルダ 2 つ）の
 # フィクスチャを `--library` で渡す。実ライブラリを使うのは、実ライブラリそのものを検査する・detect.py の出力を
 # そのまま渡して通しで走らせるケースだけ。`got=absent` は plan の出力にそのパスが無い・生成されたファイルが無いこと。
 #
@@ -190,26 +190,28 @@ frontmatter_case_names() {
   awk -v want="$1" '/^=== / && $2 == want { print $3 }' "$frontmatter_cases"
 }
 
-# フィクスチャのライブラリを作る。`common`（rules は coding.md と naming.md、判例は README と 7 本）と、
-# 選んだときだけ使われる `fixture-stack`（rules は fixture-stack.md）・`scoped-stack`（rules は `paths:` を持つ
-# scoped-stack.md）・`nested-stack`（rules は入れ子の sub/nested.md）を持つ。
+# フィクスチャのライブラリを作る。`common`（rules は観点フォルダ coding/・naming/ に、規範の coding.md・naming.md と、
+# 自分だけを `paths:` に持つ判例の枠 case-law.md を並べる）と、選んだときだけ使われる `fixture-stack`（rules は fixture-stack.md）・
+# `scoped-stack`（rules は `paths:` を持つ scoped-stack.md）・`nested-stack`（rules は入れ子の sub/nested.md）を持つ。
 build_fixture_library() {
-  local name
+  local viewpoint
   rm -rf "${fixture_library:?}"
-  mkdir -p "$fixture_library/common/rules" "$fixture_library/common/case-law" "$fixture_library/fixture-stack/rules" \
+  mkdir -p "$fixture_library/common/rules/coding" "$fixture_library/common/rules/naming" "$fixture_library/fixture-stack/rules" \
     "$fixture_library/scoped-stack/rules" "$fixture_library/nested-stack/rules/sub"
-  printf '%s\n' '{"name":"common","rules":["coding.md","naming.md"]}' >"$fixture_library/common/stack.json"
-  printf '%s\n' '# コーディング規約（フィクスチャ）' >"$fixture_library/common/rules/coding.md"
-  printf '%s\n' '# 命名規約（フィクスチャ）' >"$fixture_library/common/rules/naming.md"
+  printf '%s\n' '{"name":"common","rules":["coding/case-law.md","coding/coding.md","naming/case-law.md","naming/naming.md"]}' \
+    >"$fixture_library/common/stack.json"
+  printf '%s\n' '# コーディング規約（フィクスチャ）' >"$fixture_library/common/rules/coding/coding.md"
+  printf '%s\n' '# 命名規約（フィクスチャ）' >"$fixture_library/common/rules/naming/naming.md"
+  for viewpoint in coding naming; do
+    printf -- '---\npaths:\n  - rules/%s/case-law.md\n---\n\n# 判例: %s（フィクスチャ）\n' "$viewpoint" "$viewpoint" \
+      >"$fixture_library/common/rules/$viewpoint/case-law.md"
+  done
   printf '%s\n' '{"name":"fixture-stack","rules":["fixture-stack.md"]}' >"$fixture_library/fixture-stack/stack.json"
   printf '%s\n' '# スタックの規約（フィクスチャ）' >"$fixture_library/fixture-stack/rules/fixture-stack.md"
   printf '%s\n' '{"name":"scoped-stack","rules":["scoped-stack.md"]}' >"$fixture_library/scoped-stack/stack.json"
   frontmatter_case list >"$fixture_library/scoped-stack/rules/scoped-stack.md"
   printf '%s\n' '{"name":"nested-stack","rules":["sub/nested.md"]}' >"$fixture_library/nested-stack/stack.json"
   printf '%s\n' '# 入れ子の規約（フィクスチャ）' >"$fixture_library/nested-stack/rules/sub/nested.md"
-  for name in README architecture coding naming planning process testing ui; do
-    printf '# 判例: %s（フィクスチャ）\n' "$name" >"$fixture_library/common/case-law/$name.md"
-  done
 }
 
 # scaffold.py のサブコマンドを対象リポジトリへ当てる（標準エラーもそのまま出す）。
@@ -292,8 +294,8 @@ print(json.dumps(eval(sys.argv[2]), ensure_ascii=False, separators=(",", ":"), s
 ' "$repo/.claude/settings.json" "$1" 2>/dev/null || printf 'error(json)'
 }
 
-# apply の後の AGENTS.md の `@rules/` の行に並ぶ規約と、rules/ の直下にある .md（下のフォルダは見ない）を、
-# どちらも整列した JSON で `imported=<並び> written=<並び>` と書く。AGENTS.md が無ければ `absent`。
+# apply の後の AGENTS.md の `@rules/` の行に並ぶ規約と、rules/ の下にある .md（観点フォルダの中を含む）を、どちらも
+# rules/ からの相対パスを整列した JSON で `imported=<並び> written=<並び>` と書く。AGENTS.md が無ければ `absent`。
 imported_rules() {
   [ -f "$repo/AGENTS.md" ] || {
     printf 'absent'
@@ -303,7 +305,12 @@ imported_rules() {
 import json, os, re, sys
 agents, rules = sys.argv[1:3]
 imported = sorted(re.findall(r"^- @rules/(\S+\.md)", open(agents, encoding="utf-8").read(), re.M))
-written = sorted(name for name in os.listdir(rules) if name.endswith(".md")) if os.path.isdir(rules) else []
+written = sorted(
+    os.path.relpath(os.path.join(directory, name), rules)
+    for directory, _, files in os.walk(rules)
+    for name in files
+    if name.endswith(".md")
+)
 dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 print(f"imported={dump(imported)} written={dump(written)}")
 ' "$repo/AGENTS.md" "$repo/rules"
@@ -382,6 +389,26 @@ detect_from_repo() {
   python3 "$detect" "$repo" >"$detect_json" 2>/dev/null
 }
 
+# 実ライブラリの common が書き出す規約の、rules/ からの相対パス。
+real_common_rules=(
+  coding/case-law.md coding/coding.md comments/case-law.md comments/comments.md naming/case-law.md naming/naming.md
+  process/case-law.md process/process.md process/rule-upkeep.md structure/case-law.md structure/structure.md
+  testing/case-law.md testing/testing.md
+)
+
+# 実ライブラリで common と渡したスタックの規約を書き出したときの、`imported_rules` の期待を書く。@rules/ に入るのは
+# common の paths の無い 4 本だけ。
+#
+# @param $@ スタックが書き出す規約の、rules/ からの相対パス
+expected_real_library_rules() {
+  python3 -c '
+import json, sys
+dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+imported = ["coding/coding.md", "comments/comments.md", "naming/naming.md", "process/process.md"]
+print(f"imported={dump(imported)} written={dump(sorted(sys.argv[1:]))}")
+' "${real_common_rules[@]}" "$@"
+}
+
 build_fixture_library
 cases_before=$cases_reported
 
@@ -390,10 +417,10 @@ report_case 0 "$(python3 "$scaffold" check-library "$real_library" >/dev/null 2>
   "実ライブラリに誤りが無ければ check-library は exit 0"
 
 new_repo
-put rules/coding.md '# 対象リポジトリが持っていた coding.md'
+put rules/coding/coding.md '# 対象リポジトリが持っていた coding.md'
 run_scaffold apply >/dev/null
 conflict_kept=changed
-[ "$(cat "$repo/rules/coding.md")" = '# 対象リポジトリが持っていた coding.md' ] && conflict_kept=unchanged
+[ "$(cat "$repo/rules/coding/coding.md")" = '# 対象リポジトリが持っていた coding.md' ] && conflict_kept=unchanged
 report_case unchanged "$conflict_kept" "conflict のファイルは apply 後も中身が変わらない"
 
 new_repo
@@ -467,9 +494,8 @@ new_repo
 expected_paths="$(python3 -c '
 import json, sys
 print(json.dumps(sorted(sys.argv[1:]), ensure_ascii=False, separators=(",", ":")))
-' AGENTS.md CLAUDE.md .claude/rules rules/coding.md rules/naming.md \
-  harness/case-law/README.md harness/case-law/architecture.md harness/case-law/coding.md harness/case-law/naming.md \
-  harness/case-law/planning.md harness/case-law/process.md harness/case-law/testing.md harness/case-law/ui.md \
+' AGENTS.md CLAUDE.md .claude/rules \
+  rules/coding/coding.md rules/coding/case-law.md rules/naming/naming.md rules/naming/case-law.md \
   harness/records/README.md harness/records/count.sh harness/records/count-cases.sh harness/records/frontmatter-cases.txt harness/records/always-loaded-cap \
   harness/githooks/pre-push harness/githooks/set-hooks-path.sh harness/githooks/README.md \
   .github/workflows/pr-closing-issue.yml .github/workflows/harness.yml \
@@ -484,8 +510,8 @@ run_scaffold apply >/dev/null
 report_case same "$(planned actions)" "apply の後にもう一度 plan するとすべて same"
 
 new_repo
-put rules/coding.md '# 対象リポジトリが持っていた coding.md'
-report_case conflict "$(planned action rules/coding.md)" "違う中身の rules/coding.md は conflict"
+put rules/coding/coding.md '# 対象リポジトリが持っていた coding.md'
+report_case conflict "$(planned action rules/coding/coding.md)" "違う中身の rules/coding/coding.md は conflict"
 
 new_repo
 put AGENTS.md '# 対象リポジトリが持っていた AGENTS.md'
@@ -509,30 +535,30 @@ report_case conflict "$(planned action CLAUDE.md reason=differs)" "CLAUDE.md が
 new_repo
 printf '%s\n' '{"stacks":["swift"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","rule-upkeep.md","structure.md","swift.md","testing.md"]' \
+report_case "$(expected_real_library_rules swift.md)" \
   "$(imported_rules)" \
-  "実ライブラリで swift を選んで apply すると swift.md を書き出し、AGENTS.md の @rules/ には入れない"
+  "実ライブラリで swift を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で swift.md を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["aws-cdk","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["aws-cdk.md","coding.md","naming.md","process.md","rule-upkeep.md","structure.md","testing.md","typescript.md"]' \
+report_case "$(expected_real_library_rules aws-cdk.md typescript.md)" \
   "$(imported_rules)" \
-  "実ライブラリで aws-cdk と typescript を選んで apply すると aws-cdk.md と typescript.md を書き出し、AGENTS.md の @rules/ には入れない"
+  "実ライブラリで aws-cdk と typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で aws-cdk.md と typescript.md を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["java","spring-boot"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","java.md","naming.md","process.md","rule-upkeep.md","spring-boot.md","structure.md","testing.md"]' \
+report_case "$(expected_real_library_rules java.md spring-boot.md)" \
   "$(imported_rules)" \
-  "実ライブラリで java と spring-boot を選んで apply すると java.md と spring-boot.md を書き出し、AGENTS.md の @rules/ には入れない"
+  "実ライブラリで java と spring-boot を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で java.md と spring-boot.md を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["react","tanstack-query","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","react.md","rule-upkeep.md","structure.md","tanstack-query.md","testing.md","typescript.md"]' \
+report_case "$(expected_real_library_rules react.md tanstack-query.md typescript.md)" \
   "$(imported_rules)" \
-  "実ライブラリで react・tanstack-query・typescript を選んで apply すると tanstack-query.md を書き出し、AGENTS.md の @rules/ には入れない"
+  "実ライブラリで react・tanstack-query・typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本でスタックの規約を入れない"
 
 new_repo
 run_scaffold apply >/dev/null
@@ -576,20 +602,20 @@ report_case unsupported-stack "$(planned unsupported haskell)" "library に無�
 
 new_repo
 run_scaffold apply >/dev/null
-report_case 'imported=["coding.md","naming.md"] written=["coding.md","naming.md"]' "$(imported_rules)" \
-  "AGENTS.md の @rules/ の行が、書き出した rules/ の直下の規約と一致"
+report_case 'imported=["coding/coding.md","naming/naming.md"] written=["coding/case-law.md","coding/coding.md","naming/case-law.md","naming/naming.md"]' \
+  "$(imported_rules)" "観点フォルダの判例の枠 case-law.md は書き出すが、AGENTS.md の @rules/ には規範だけが入る"
 
 new_repo
 printf '%s\n' '{"stacks":["fixture-stack"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply >/dev/null
-report_case 'imported=["coding.md","fixture-stack.md","naming.md"] written=["coding.md","fixture-stack.md","naming.md"]' \
+report_case 'imported=["coding/coding.md","fixture-stack.md","naming/naming.md"] written=["coding/case-law.md","coding/coding.md","fixture-stack.md","naming/case-law.md","naming/naming.md"]' \
   "$(imported_rules)" \
   "ライブラリにあるスタックを選ぶと、その rules が書き出され、paths の無い rules は AGENTS.md の @rules/ にも足される"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","stacks":["fixture-stack"]}' >"$answers_json"
 run_scaffold apply >/dev/null
-report_case 'imported=["coding.md","fixture-stack.md","naming.md"] written=["coding.md","fixture-stack.md","naming.md"]' \
+report_case 'imported=["coding/coding.md","fixture-stack.md","naming/naming.md"] written=["coding/case-law.md","coding/coding.md","fixture-stack.md","naming/case-law.md","naming/naming.md"]' \
   "$(imported_rules)" "answers の stacks が detect の stacks を上書きし、その paths の無い rules が @rules/ に入る"
 
 new_repo
@@ -669,21 +695,21 @@ run_scaffold apply >/dev/null
 report_case 755 "$(file_mode_of harness/records/count.sh)" "生成した harness/records/count.sh は実行できる（mode 755）"
 
 new_repo
-put rules/coding.md '# 対象リポジトリが持っていた coding.md'
+put rules/coding/coding.md '# 対象リポジトリが持っていた coding.md'
 run_scaffold apply >/dev/null
 recorded_conflict=absent
 if [ -f "$repo/harness/scaffold.json" ]; then
   recorded_conflict="$(python3 -c '
 import json, sys
 files = json.load(open(sys.argv[1], encoding="utf-8")).get("files", {})
-print(files.get("rules/coding.md", "absent"))
+print(files.get("rules/coding/coding.md", "absent"))
 ' "$repo/harness/scaffold.json" 2>/dev/null || printf 'error(json)')"
 fi
-report_case "$(sha256sum "$fixture_library/common/rules/coding.md" | cut -d' ' -f1)" "$recorded_conflict" \
+report_case "$(sha256sum "$fixture_library/common/rules/coding/coding.md" | cut -d' ' -f1)" "$recorded_conflict" \
   "init で conflict を残したパスも、files にはそのとき生成した中身の sha256 が入る"
 
 new_repo
-put rules/coding.md $'# 対象リポジトリが持っていた coding.md\n\n生成するものより長い'
+put rules/coding/coding.md $'# 対象リポジトリが持っていた coding.md\n\n生成するものより長い'
 put rules/local.md $'# 対象リポジトリだけの規約\n\n1\n2'
 run_scaffold apply >/dev/null
 report_case match "$(cap_state)" "always-loaded-cap は conflict で残る rules と既存の rules を含めても、生成した count.sh --ratchet と一致"
@@ -695,10 +721,10 @@ report_case match "$(cap_state)" \
   "既存の AGENTS.md が paths: を持つ frontmatter で始まっても常時ロードに数え、生成した count.sh --ratchet と一致"
 
 new_repo
-put rules/coding.md '# 対象リポジトリが持っていた coding.md'
+put rules/coding/coding.md '# 対象リポジトリが持っていた coding.md'
 diff_output="$(run_scaffold diff)"
 diff_got=absent
-diff_headers="$(printf '%s\n' "$diff_output" | grep -cE '^(--- a|\+\+\+ b)/rules/coding\.md')"
+diff_headers="$(printf '%s\n' "$diff_output" | grep -cE '^(--- a|\+\+\+ b)/rules/coding/coding\.md')"
 [ "$diff_headers" -eq 2 ] && diff_got=present
 report_case present "$diff_got" "diff は conflict のパスに unified diff を出す"
 
@@ -733,9 +759,15 @@ report_case '[]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" 
 
 new_repo
 run_scaffold apply "$real_library" >/dev/null
-report_case 'imported=["coding.md","naming.md","process.md"] written=["coding.md","naming.md","process.md","rule-upkeep.md","structure.md","testing.md"]' \
+report_case "$(expected_real_library_rules)" \
   "$(imported_rules)" \
-  "実ライブラリの共通の規約だけで apply すると、rule-upkeep.md・structure.md・testing.md を書き出し、AGENTS.md の @rules/ には入れない"
+  "実ライブラリの共通の規約だけで apply すると、観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で case-law.md・rule-upkeep.md・structure.md・testing.md を入れない"
+
+new_repo
+run_scaffold apply "$real_library" >/dev/null
+case_law_tree=absent
+[ -e "$repo/harness/case-law" ] && case_law_tree=present
+report_case absent "$case_law_tree" "実ライブラリで apply すると harness/case-law/ を書き出さない"
 
 new_repo
 run_scaffold apply >/dev/null
@@ -753,7 +785,8 @@ report_case conflict "$(planned action .claude/rules reason=not-symlink)" "既�
 new_repo
 printf '%s\n' '{"stacks":["scoped-stack"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply >/dev/null
-report_case 'imported=["coding.md","naming.md"] written=["coding.md","naming.md","scoped-stack.md"]' "$(imported_rules)" \
+report_case 'imported=["coding/coding.md","naming/naming.md"] written=["coding/case-law.md","coding/coding.md","naming/case-law.md","naming/naming.md","scoped-stack.md"]' \
+  "$(imported_rules)" \
   "paths 付きの規約は書き出すが @rules/ に入れない"
 
 # 対象リポジトリに何も無いときの always-loaded-cap。以下のケースは、ここからの差で見る
@@ -1198,10 +1231,10 @@ change_library_file() {
   printf '%s\n' "${2:-$library_line}" >>"$changed_library_dir/$1"
 }
 
-# フィクスチャのライブラリを写し、common の coding.md だけを変える。
+# フィクスチャのライブラリを写し、common の coding/coding.md だけを変える。
 changed_library() {
   copy_library
-  change_library_file common/rules/coding.md
+  change_library_file common/rules/coding/coding.md
 }
 
 # 写したライブラリのスタックに規約を足し、stack.json の rules にも足す。
@@ -1575,32 +1608,32 @@ report_case null "$(record_value 'record["source_commit"]')" \
 
 applied_repo
 changed_library
-report_case upstream-changed "$(synced action-of rules/coding.md)" "ライブラリだけ変わった規約は upstream-changed"
+report_case upstream-changed "$(synced action-of rules/coding/coding.md)" "ライブラリだけ変わった規約は upstream-changed"
 
 applied_repo
-append_to_repo rules/naming.md "$local_line"
+append_to_repo rules/naming/naming.md "$local_line"
 changed_library
-report_case '["rules/coding.md"]' "$(synced paths)" "対象だけ変えた規約は出ず、同じ入力でライブラリだけ変えた規約だけが出る"
+report_case '["rules/coding/coding.md"]' "$(synced paths)" "対象だけ変えた規約は出ず、同じ入力でライブラリだけ変えた規約だけが出る"
 
 applied_repo
 changed_library
-report_case '["rules/coding.md"]' "$(synced paths)" \
+report_case '["rules/coding/coding.md"]' "$(synced paths)" \
   "ライブラリの変更で常時ロードの行が増えても always-loaded-cap と symlink は出ない"
 
 applied_repo
 put .claude/settings.json '{"permissions":{"allow":["Bash(ls)"]}}'
 changed_library
-report_case '["rules/coding.md"]' "$(synced paths)" "対象で .claude/settings.json を書き換えても出ない"
+report_case '["rules/coding/coding.md"]' "$(synced paths)" "対象で .claude/settings.json を書き換えても出ない"
 
 applied_repo
-append_to_repo rules/coding.md "$local_line"
+append_to_repo rules/coding/coding.md "$local_line"
 changed_library
-report_case both-changed "$(synced action-of rules/coding.md)" "両方が違う中身に変わった規約は both-changed"
+report_case both-changed "$(synced action-of rules/coding/coding.md)" "両方が違う中身に変わった規約は both-changed"
 
 applied_repo
-append_to_repo rules/coding.md "$library_line"
+append_to_repo rules/coding/coding.md "$library_line"
 changed_library
-report_case converged "$(synced action-of rules/coding.md)" "両方が同じ中身に変わった規約は converged"
+report_case converged "$(synced action-of rules/coding/coding.md)" "両方が同じ中身に変わった規約は converged"
 
 applied_repo
 copy_library
@@ -1622,20 +1655,20 @@ report_case both-changed:unrecorded "$(synced action-of rules/zz-new.md)" \
 
 applied_repo
 copy_library
-remove_library_rule common naming.md
-report_case removed "$(synced action-of rules/naming.md)" "ライブラリから消えた規約は、対象が変わっていなければ removed"
+remove_library_rule common naming/naming.md
+report_case removed "$(synced action-of rules/naming/naming.md)" "ライブラリから消えた規約は、対象が変わっていなければ removed"
 
 applied_repo
-append_to_repo rules/naming.md "$local_line"
+append_to_repo rules/naming/naming.md "$local_line"
 copy_library
-remove_library_rule common naming.md
-report_case removed:local-changed "$(synced action-of rules/naming.md)" \
+remove_library_rule common naming/naming.md
+report_case removed:local-changed "$(synced action-of rules/naming/naming.md)" \
   "ライブラリから消えた規約は、対象が変わっていれば removed（local-changed）"
 
 applied_repo
-remove_from_repo rules/coding.md
+remove_from_repo rules/coding/coding.md
 changed_library
-report_case both-changed:deleted-locally "$(synced action-of rules/coding.md)" \
+report_case both-changed:deleted-locally "$(synced action-of rules/coding/coding.md)" \
   "記録にあり対象で消したファイルをライブラリが変えたら both-changed（deleted-locally）"
 
 applied_repo
@@ -1652,9 +1685,9 @@ copy_library
 report_case 2 "$(sync_plan_exit_code)" "scaffold.json に check_commands が無い（#28 より前の init）と sync-plan は exit 2"
 
 new_repo
-put rules/naming.md '# 対象リポジトリが持っていた naming.md'
+put rules/naming/naming.md '# 対象リポジトリが持っていた naming.md'
 run_scaffold apply >/dev/null
-append_to_repo rules/coding.md "$local_line"
+append_to_repo rules/coding/coding.md "$local_line"
 copy_library
 report_case absent "$(synced actions)" \
   "ライブラリが変わっていなければ、対象だけ変えた規約と init で conflict を残した規約があっても actions は空"
@@ -1664,23 +1697,23 @@ run_scaffold apply "$real_library" >/dev/null
 report_case absent "$(synced actions --library "$real_library")" "実ライブラリで apply した直後の sync-plan は actions が空"
 
 applied_repo
-remove_from_repo rules/naming.md
+remove_from_repo rules/naming/naming.md
 copy_library
-remove_library_rule common naming.md
-report_case converged "$(synced action-of rules/naming.md)" "記録にあり、ライブラリから消え、対象でも消した規約は converged"
+remove_library_rule common naming/naming.md
+report_case converged "$(synced action-of rules/naming/naming.md)" "記録にあり、ライブラリから消え、対象でも消した規約は converged"
 
 new_repo
 mkdir -p "$repo/.claude/rules"
 run_scaffold apply >/dev/null
 changed_library
-report_case '["rules/coding.md"]' "$(synced paths)" \
+report_case '["rules/coding/coding.md"]' "$(synced paths)" \
   ".claude/rules がディレクトリのまま残ったリポジトリでも、ライブラリだけ変えた規約だけが出る"
 
 applied_repo
-remove_from_repo rules/coding.md
-mkdir -p "$repo/rules/coding.md"
+remove_from_repo rules/coding/coding.md
+mkdir -p "$repo/rules/coding/coding.md"
 changed_library
-report_case both-changed:not-regular "$(synced action-of rules/coding.md)" \
+report_case both-changed:not-regular "$(synced action-of rules/coding/coding.md)" \
   "対象で規約のパスがディレクトリになっているのをライブラリが変えたら both-changed（not-regular）"
 
 applied_repo
@@ -1689,7 +1722,7 @@ copy_library
 report_case 2 "$(sync_plan_exit_code)" "source_commit が null でも 40 桁・64 桁の 16 進でもない scaffold.json は exit 2"
 
 applied_repo
-edit_record 'record["files"]["rules/coding.md"] = "abc"'
+edit_record 'record["files"]["rules/coding/coding.md"] = "abc"'
 copy_library
 report_case 2 "$(sync_plan_exit_code)" "files の値が 64 桁の 16 進でない scaffold.json は exit 2"
 
@@ -1753,15 +1786,15 @@ report_case 0 "$(sync_plan_exit_code)" "source_commit が 64 桁の 16 進の sc
 
 applied_repo
 changed_library
-report_case "$(sha_of_file "$changed_library_dir/common/rules/coding.md")" "$(synced generated-of rules/coding.md)" \
+report_case "$(sha_of_file "$changed_library_dir/common/rules/coding/coding.md")" "$(synced generated-of rules/coding/coding.md)" \
   "upstream-changed の choices_template の generated は新しい生成物の sha256"
 
 applied_repo
-cp "$repo/rules/coding.md" "$work/coding-copy.md"
-remove_from_repo rules/coding.md
-ln -s "$work/coding-copy.md" "$repo/rules/coding.md"
+cp "$repo/rules/coding/coding.md" "$work/coding-copy.md"
+remove_from_repo rules/coding/coding.md
+ln -s "$work/coding-copy.md" "$repo/rules/coding/coding.md"
 changed_library
-report_case both-changed:not-regular "$(synced action-of rules/coding.md)" \
+report_case both-changed:not-regular "$(synced action-of rules/coding/coding.md)" \
   "symlink 2 パス以外の規約が記録と同じ中身のファイルへの symlink なら、ライブラリが変えると both-changed（not-regular）"
 
 applied_repo
@@ -1798,31 +1831,31 @@ report_case "$head_sha" "$(GIT_DIR="$other_git_tree/.git" synced top current_com
 
 applied_repo
 changed_library
-report_case present "$(mentions_all "$(planned_diff)" '--- a/rules/coding.md' '+++ b/rules/coding.md' "+$library_line")" \
+report_case present "$(mentions_all "$(planned_diff)" '--- a/rules/coding/coding.md' '+++ b/rules/coding/coding.md' "+$library_line")" \
   "upstream-changed は a/（対象）→ b/（新しい生成物）の差分を出し、足された行が入る"
 
 applied_repo
-append_to_repo rules/coding.md "$local_line"
+append_to_repo rules/coding/coding.md "$local_line"
 changed_library
 base_diff="$(planned_diff --base-plugin "$(base_plugin)")"
 base_diff_got=absent
-[ "$(mentions_all "$base_diff" '--- base/rules/coding.md' '+++ new/rules/coding.md' "+$library_line")" = present ] && base_diff_got=lib-only
+[ "$(mentions_all "$base_diff" '--- base/rules/coding/coding.md' '+++ new/rules/coding/coding.md' "+$library_line")" = present ] && base_diff_got=lib-only
 [ "$base_diff_got" = lib-only ] && [ "$(mentions_all "$base_diff" "$local_line")" = present ] && base_diff_got=mixed
 report_case lib-only "$base_diff_got" \
   "both-changed に --base-plugin を渡すと base/ → new/ の差分を出し、そこに対象だけの行は入らない"
 
 applied_repo
-append_to_repo rules/coding.md "$local_line"
+append_to_repo rules/coding/coding.md "$local_line"
 changed_library
 unverified_base="$(base_plugin)"
-printf '%s\n' '記録と合わない base の行' >>"$unverified_base/library/common/rules/coding.md"
+printf '%s\n' '記録と合わない base の行' >>"$unverified_base/library/common/rules/coding/coding.md"
 report_case present "$(mentions_all "$(planned_diff --base-plugin "$unverified_base")" base-unverified)" \
   "base の再生成が記録の sha256 と合わなければ base の差分を出さず base-unverified と書く"
 
 applied_repo
-append_to_repo rules/coding.md "$local_line"
+append_to_repo rules/coding/coding.md "$local_line"
 changed_library
-report_case present "$(mentions_all "$(planned_diff)" '--- a/rules/coding.md' base-unavailable)" \
+report_case present "$(mentions_all "$(planned_diff)" '--- a/rules/coding/coding.md' base-unavailable)" \
   "--base-plugin が無いとき both-changed は a/ → b/ の差分と base-unavailable を書く"
 
 applied_repo
@@ -1831,7 +1864,7 @@ add_library_rule common zz-new.md '# ライブラリに足された規約'
 report_case present "$(mentions_all "$(planned_diff)" '--- /dev/null' '+++ b/rules/zz-new.md')" "added は /dev/null → b/ の差分を出す"
 
 applied_repo
-append_to_repo rules/coding.md "$local_line"
+append_to_repo rules/coding/coding.md "$local_line"
 changed_library
 broken_base="$(base_plugin)"
 printf '%s\n' '{"name":"common","rules":' >"$broken_base/library/common/stack.json"
@@ -1848,41 +1881,41 @@ report_case present "$(mentions_all "$(planned_diff --base-plugin "$(base_plugin
 applied_repo
 changed_library
 plan_choices
-change_library_file common/rules/coding.md 'plan の後にライブラリが足した行'
+change_library_file common/rules/coding/coding.md 'plan の後にライブラリが足した行'
 report_case 2:empty "$(diff_exit_and_output)" "plan の後に写したライブラリを変えると、sync-diff は差分を書かずに exit 2"
 
 applied_repo
 changed_library
 plan_choices
-fill_choices rules/coding.md.generated=null
+fill_choices rules/coding/coding.md.generated=null
 report_case 2:empty "$(diff_exit_and_output)" \
   "新しい生成物があるパスの generated が null の choices を渡すと、sync-diff は差分を書かずに exit 2"
 
 # A: sync-apply
 
-old_coding="$fixture_library/common/rules/coding.md"
-new_coding="$changed_library_dir/common/rules/coding.md"
+old_coding="$fixture_library/common/rules/coding/coding.md"
+new_coding="$changed_library_dir/common/rules/coding/coding.md"
 
 applied_repo
 changed_library
-apply_choices rules/coding.md=take
-report_case new "$(same_as rules/coding.md "$new_coding" "$old_coding")" "upstream-changed に take を選ぶと、対象が新しい生成物になる"
+apply_choices rules/coding/coding.md=take
+report_case new "$(same_as rules/coding/coding.md "$new_coding" "$old_coding")" "upstream-changed に take を選ぶと、対象が新しい生成物になる"
 
 applied_repo
 changed_library
-apply_choices rules/coding.md=take
-report_case new "$(recorded_state rules/coding.md "$new_coding" "$old_coding")" "take の後の files はそのパスの新しい生成物の sha256"
+apply_choices rules/coding/coding.md=take
+report_case new "$(recorded_state rules/coding/coding.md "$new_coding" "$old_coding")" "take の後の files はそのパスの新しい生成物の sha256"
 
 applied_repo
 changed_library
-apply_choices rules/coding.md=keep
-report_case new "$(recorded_state rules/coding.md "$new_coding" "$old_coding")" \
+apply_choices rules/coding/coding.md=keep
+report_case new "$(recorded_state rules/coding/coding.md "$new_coding" "$old_coding")" \
   "keep を選ぶと files は新しい生成物の sha256 になる（次に出るのはライブラリがまた変わったとき）"
 
 applied_repo
 changed_library
-apply_choices rules/coding.md=keep
-report_case old "$(same_as rules/coding.md "$new_coding" "$old_coding")" "keep を選んだ対象の中身は変わらない"
+apply_choices rules/coding/coding.md=keep
+report_case old "$(same_as rules/coding/coding.md "$new_coding" "$old_coding")" "keep を選んだ対象の中身は変わらない"
 
 applied_repo
 cp "$repo/harness/githooks/pre-push" "$new_pre_push"
@@ -1902,63 +1935,63 @@ report_case absent:absent "$(presence_of rules/scoped-stack.md):$(recorded_prese
   "removed に take を選ぶと対象から消え、files からも消える"
 
 applied_repo
-append_to_repo rules/coding.md "$local_line"
+append_to_repo rules/coding/coding.md "$local_line"
 changed_library
-apply_choices rules/coding.md=keep
-report_case new "$(recorded_state rules/coding.md "$new_coding" "$old_coding")" \
+apply_choices rules/coding/coding.md=keep
+report_case new "$(recorded_state rules/coding/coding.md "$new_coding" "$old_coding")" \
   "both-changed に keep を選ぶと、対象は変えずに files を新しい生成物の sha256 にする"
 
 applied_repo
-append_to_repo rules/naming.md "$local_line"
+append_to_repo rules/naming/naming.md "$local_line"
 changed_library
-change_library_file common/rules/naming.md
+change_library_file common/rules/naming/naming.md
 plan_choices
-fill_choices rules/coding.md=take rules/naming.md=take
-report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+fill_choices rules/coding/coding.md=take rules/naming/naming.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding/coding.md rules/naming/naming.md)" \
   "both-changed に take を選ぶと、正しい take を混ぜても exit 2 で何も書かない"
 
 applied_repo
 changed_library
-change_library_file common/rules/naming.md
+change_library_file common/rules/naming/naming.md
 plan_choices
-fill_choices rules/coding.md=take -rules/naming.md
-report_case 2:same:same "$(apply_tuple rules/coding.md)" \
+fill_choices rules/coding/coding.md=take -rules/naming/naming.md
+report_case 2:same:same "$(apply_tuple rules/coding/coding.md)" \
   "選択が要るパスの選択が欠けていると、正しい take を混ぜても exit 2 で何も書かない"
 
 applied_repo
-append_to_repo rules/naming.md "$local_line"
+append_to_repo rules/naming/naming.md "$local_line"
 changed_library
-change_library_file common/case-law/README.md
+change_library_file common/rules/coding/case-law.md
 plan_choices
-fill_choices rules/coding.md=take rules/naming.md=take harness/case-law/README.md=merge
-report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+fill_choices rules/coding/coding.md=take rules/naming/naming.md=take rules/coding/case-law.md=merge
+report_case 2:same:same:same "$(apply_tuple rules/coding/coding.md rules/naming/naming.md)" \
   "区分の付いていないパス・take / keep 以外の選択があると、正しい take を混ぜても exit 2 で何も書かない"
 
 applied_repo
 edit_record 'record["source_commit"] = sys.argv[3]' "$fake_sha"
 changed_library
-apply_choices rules/coding.md=take
+apply_choices rules/coding/coding.md=take
 report_case "$head_sha" "$(record_value 'record["source_commit"]')" \
   "sync-apply が書いた後の scaffold.json の source_commit は今のもの"
 
 applied_repo
 changed_library
-change_library_file common/rules/naming.md
+change_library_file common/rules/naming/naming.md
 plan_choices
-change_library_file common/rules/naming.md 'plan の後にライブラリが足した行'
-fill_choices rules/coding.md=take rules/naming.md=take
-report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+change_library_file common/rules/naming/naming.md 'plan の後にライブラリが足した行'
+fill_choices rules/coding/coding.md=take rules/naming/naming.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding/coding.md rules/naming/naming.md)" \
   "plan の後に写したライブラリの同じ規約を変えると、upstream-changed への take は正しい take を混ぜても exit 2 で何も書かない"
 
 applied_repo
-append_to_repo rules/coding.md "$local_line"
+append_to_repo rules/coding/coding.md "$local_line"
 changed_library
 plan_choices
-cp "$new_coding" "$repo/rules/coding.md"
-fill_choices rules/coding.md=keep
+cp "$new_coding" "$repo/rules/coding/coding.md"
+fill_choices rules/coding/coding.md=keep
 run_sync sync-apply --choices "$choices_json" >/dev/null 2>&1
 merged_status=$?
-report_case 0:new "$merged_status:$(recorded_state rules/coding.md "$new_coding" "$old_coding")" \
+report_case 0:new "$merged_status:$(recorded_state rules/coding/coding.md "$new_coding" "$old_coding")" \
   "both-changed を手で新しい生成物と同じ中身にしてから keep を選ぶと、exit 0 で files がその sha256 になる"
 
 applied_repo '["scoped-stack"]'
@@ -1966,8 +1999,8 @@ append_to_repo rules/scoped-stack.md "$local_line"
 changed_library
 remove_library_rule scoped-stack scoped-stack.md
 plan_choices
-fill_choices rules/coding.md=take rules/scoped-stack.md=take
-report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/scoped-stack.md)" \
+fill_choices rules/coding/coding.md=take rules/scoped-stack.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding/coding.md rules/scoped-stack.md)" \
   "removed（local-changed）に take を選ぶと、正しい take を混ぜても exit 2 で何も書かない"
 
 applied_repo
@@ -2014,11 +2047,11 @@ report_case AGENTS.md "$(readlink "$repo/CLAUDE.md")" \
 
 applied_repo
 changed_library
-change_library_file common/rules/naming.md
-change_library_file common/case-law/README.md
+change_library_file common/rules/naming/naming.md
+change_library_file common/rules/coding/case-law.md
 plan_choices
-fill_choices rules/coding.md=take rules/naming.md=take rules/naming.md.generated=drop
-report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+fill_choices rules/coding/coding.md=take rules/naming/naming.md=take rules/naming/naming.md.generated=drop
+report_case 2:same:same:same "$(apply_tuple rules/coding/coding.md rules/naming/naming.md)" \
   "choice が null のまま・generated の欠けた選択があると、正しい take を混ぜても exit 2 で何も書かない"
 
 applied_repo
@@ -2040,25 +2073,25 @@ applied_repo '["scoped-stack"]'
 changed_library
 remove_library_rule scoped-stack scoped-stack.md
 plan_choices
-fill_choices rules/coding.md=take rules/scoped-stack.md=take "rules/scoped-stack.md.generated=$(sha_of_text removed)"
-report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/scoped-stack.md)" \
+fill_choices rules/coding/coding.md=take rules/scoped-stack.md=take "rules/scoped-stack.md.generated=$(sha_of_text removed)"
+report_case 2:same:same:same "$(apply_tuple rules/coding/coding.md rules/scoped-stack.md)" \
   "新しい生成物の無いパスの generated が null でないと、正しい take を混ぜても exit 2 で何も書かない"
 
 applied_repo
 changed_library
-change_library_file common/rules/naming.md
+change_library_file common/rules/naming/naming.md
 plan_choices
-fill_choices rules/coding.md=take rules/naming.md=take rules/naming.md.generated=null
-report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+fill_choices rules/coding/coding.md=take rules/naming/naming.md=take rules/naming/naming.md.generated=null
+report_case 2:same:same:same "$(apply_tuple rules/coding/coding.md rules/naming/naming.md)" \
   "新しい生成物のあるパスの generated が null だと、正しい take を混ぜても exit 2 で何も書かない"
 
 applied_repo
 changed_library
 printf '%s\n' '# 一時名の symlink の先' >"$work/temp-link-target"
 temp_target_before="$(sha_of_file "$work/temp-link-target")"
-ln -s "$work/temp-link-target" "$repo/rules/.coding.md.harness-sync"
+ln -s "$work/temp-link-target" "$repo/rules/coding/.coding.md.harness-sync"
 plan_choices
-fill_choices rules/coding.md=take
+fill_choices rules/coding/coding.md=take
 record_before="$(path_digest harness/scaffold.json)"
 run_sync sync-apply --choices "$choices_json" >/dev/null 2>&1
 temp_status=$?
@@ -2067,17 +2100,17 @@ report_case 2:same:same \
   "upstream-changed の規約の一時名が既に外への symlink としてあると、take は exit 2 で symlink の先も scaffold.json も変えない"
 
 applied_repo
-append_to_repo rules/naming.md "$local_line"
+append_to_repo rules/naming/naming.md "$local_line"
 changed_library
 plan_choices
-fill_choices rules/coding.md=take rules/naming.md=take
-report_case 2:same:same:same "$(apply_tuple rules/coding.md rules/naming.md)" \
+fill_choices rules/coding/coding.md=take rules/naming/naming.md=take
+report_case 2:same:same:same "$(apply_tuple rules/coding/coding.md rules/naming/naming.md)" \
   "区分の付いていないパスへの take だけがあっても、正しい take を混ぜて exit 2 で何も書かない"
 
 applied_repo
 unsynced_before="$(record_value 'record["files"][".claude/settings.json"]'):$(record_value 'record["files"]["harness/records/always-loaded-cap"]')"
 changed_library
-apply_choices rules/coding.md=take
+apply_choices rules/coding/coding.md=take
 report_case "$unsynced_before" \
   "$(record_value 'record["files"][".claude/settings.json"]'):$(record_value 'record["files"]["harness/records/always-loaded-cap"]')" \
   "sync-apply の後も、files の .claude/settings.json と always-loaded-cap の記録は init のまま残る"
