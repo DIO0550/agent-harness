@@ -24,7 +24,7 @@ bash harness/records/count.sh            # 分類ごとの再発数（増やす�
 HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}" bash harness/records/count.sh --shrink   # 縮める側の入力（Step 3。--unused を含む）
 ```
 
-**2 つとも必ず走らせる。** 縮める側を数字で出していなかった間、`rules/` が正味マイナスになったコミットは全履歴で 0 件だった。**数字が出ない条件は満たされていても発火しない。**
+**2 つとも必ず走らせる。** **数字が出ない条件は満たされていても発火しない。**
 
 | 列 | 意味 |
 | --- | --- |
@@ -50,7 +50,7 @@ HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}" bash harness/records/count.sh --shrink
 
 | # | 層 | 置き場所 | 選ぶ条件 |
 | --- | --- | --- | --- |
-| 1 | `hook` | **まずその言語の linter の設定**(いまこのリポジトリには無い)。ルールで書けなければ git hooks(`harness/githooks/`。置き場所と配線は `harness/githooks/README.md`)または CI(自前の検査は `${CLAUDE_PLUGIN_ROOT}/hooks/lib/` に置いて 3 層で共有する) | **機械的に判定できる**(文字列・AST・コマンドの成否で白黒が付く) |
+| 1 | `hook` | **まずその言語の linter の設定**。ルールで書けなければ git hooks(`harness/githooks/`。置き場所と配線は `harness/githooks/README.md`)または CI(自前の検査は `${CLAUDE_PLUGIN_ROOT}/hooks/lib/` に置いて 3 層で共有する) | **機械的に判定できる**(文字列・AST・コマンドの成否で白黒が付く) |
 | 2 | `skill` | `${CLAUDE_PLUGIN_ROOT}/skills/` に新しいスキルを作る | **毎回同じ段取りを踏む作業**があり、順番を間違えると結果が変わる |
 | 3 | `観点` | 既存スキルの手順、または `${CLAUDE_PLUGIN_ROOT}/agents/` の検証エージェントの観点に足す | 実装前・検証時に気づける観点 |
 | 4 | `rules` | `rules/` に追記する、または表現を直す | 判断基準がどこにも書かれていない / 書いてあるが読まれていない |
@@ -76,7 +76,7 @@ HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}" bash harness/records/count.sh --shrink
    ```markdown
    **この回の介入（`count.sh` が数える行）:**
 
-   - 対策済: `naming` 層=rules at pr-168
+   - 対策済: `<分類>` 層=<層> at pr-<番号>
    ```
 
 2. **上の層に置けたら、下の層の記述を参照 1 行に縮める。** フックにしたのに `rules/` の該当節をそのまま残すと、総量が増える一方になる
@@ -115,6 +115,7 @@ bash harness/records/count.sh --ratchet
 同じ分類が対策後も 5 回出るのは、その語彙が**別種の問題を 1 つのタグに畳んでいる**サイン。「N 回目」にもう情報が無い。
 
 - 直近の同分類の指摘を並べ、亜種ごとに新しい語彙を切って `${CLAUDE_PLUGIN_ROOT}/skills/harness-record/templates/record.md` の語彙表へ足す(**語彙表は `harness-record` 側にあるが、更新するのはこのスキル**)
+- 並べた指摘のうち 1 件しか出ていない亜種は、新しい語彙に割らず旧タグに残す(1 件しか出ていない分類は何もしない、と同じ理由)
 - **旧タグにも締めの `対策済` 行を足す。** 新語彙側にしか足さないと、`count.sh` は旧タグの最終介入を書き換え前のまま読み続け、旧タグに残っていた記録がいつまでも「介入後の再発」として数えられ続ける。旧タグの `対策済` 行は層を変えず(据え置き)、`at pr-<最後に出た記録の番号>` で締める
 - **過去の記録は書き換えない。** 新しい語彙の数えは、足したあとの記録から始まる
 - 割った結果、片方の亜種が機械判定できるなら、その場で 2a に戻ってフック化を検討する
@@ -127,7 +128,7 @@ bash harness/records/count.sh --ratchet
 
 - **機械的に判定できるものだけをフックにする。** 「帰属先が正しいか」「この正規化は過剰か」のような判断はフックにできない(文字列一致では偽陽性しか出ない)
 - フックが誤って止めると実装者はエスケープハッチを探すようになり、**フック全体が信用されなくなる**(経緯は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「例外」)
-- 迷ったら**既存のフックが何を見ているか**を読む。`check-test-rules.sh` のように「`test()` ブロックの中だけ」と対象を絞れるなら成立する。絞れないなら成立しない
+- 迷ったら**既存のフックが何を見ているか**を読む。対象を絞れる(「`test()` ブロックの中だけ」など)なら成立する。絞れないなら成立しない
 - **弱める(報告に留める / 追加行だけに絞る)前に、`--all` 相当で件数を数えて、埋められるなら埋める。** 埋めれば絞る理由そのものが消える。弱めるなら、その理由といつ強められるかを `${CLAUDE_PLUGIN_ROOT}/hooks/README.md` へ書く
 - 足したら配線も更新する。git hooks は `harness/githooks/`、Claude Code のフックは `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` と `${CLAUDE_PLUGIN_ROOT}/hooks/README.md` の表と配線の判定表(`${CLAUDE_PLUGIN_ROOT}/hooks/lib/hooks-wiring-cases.sh`)。`hooks.json` の変更は次のセッションから効く
 - **配線には「人が踏む手順」も含める**(`分類: harness-process-drift`)。CI(`.github/`)だけが走らせる検査は、`implementation-flow` フェーズ 7 の push 前コマンド一覧へも足す。足さないと CI で落ちて初めて存在を知る。手順そのものを書き換えたら、**その手順を呼ぶ側**(ルーティンの起動プロンプト等)が古い段取り・古いフラグを指していないかも確かめる
