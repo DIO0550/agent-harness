@@ -157,5 +157,3 @@ git log -S"AuthTokenVerifier"          # ある識別子が増減したコミッ
 git log --follow -p -- <file>          # ファイルの変遷を判断理由込みで追う
 git log --format=%B <base>..HEAD       # PR作成時にブランチ内の判断を集める
 ```
-
-見出し文字列は `decision_record.sections[].title` に揃えて表記ゆれを作らないこと。`--grep` の検索性はそこに依存している。
