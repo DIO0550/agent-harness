@@ -8,8 +8,6 @@ allowed-tools: Bash(git log *), Bash(git diff *), Bash(gh pr create *), Read, Gl
 
 対象リポジトリに `harness/flow/pull-request.md` があれば先に読み、そこが足す・置き換える手順に従う。食い違えば `harness/flow/` が勝つ(決まりと理由は `${CLAUDE_PLUGIN_ROOT}/README.md`)。
 
-PRテンプレートに沿ったプルリクエスト説明文の作成を支援するスキル。
-
 ## テンプレート参照順序
 
 PR本文を作成する際は、以下の順でテンプレートを参照する。
@@ -97,15 +95,9 @@ PR 本文は Markdown としてレンダリングされるため、`##` 見出�
 
 | 優先度 | 記法 | 使う場面 |
 |:-|:-|:-|
-| 1 | Mermaid `flowchart` | **デフォルト。** すべての変更（処理フロー・状態遷移・API通信・DBスキーマ・依存関係を含む）をまず四角＋矢印で表現する |
+| 1 | Mermaid `flowchart` | **デフォルト**(GitHub がそのまま描画する)。すべての変更（処理フロー・状態遷移・API通信・DBスキーマ・依存関係を含む）をまず四角＋矢印で表現する |
 | 2 | ASCII art | flowchart では表現しにくい複雑なレイアウト・複数図の統合 |
 | 3 | Mermaid `stateDiagram-v2` / `sequenceDiagram` / `erDiagram` / `graph` | flowchart でも ASCII でも本質を伝えきれない、極めて特殊なケースのみ |
-
-### 記法の使い分け
-
-1. **まず `flowchart` で描けないか検討する** — GitHub でネイティブにレンダリングされ、四角＋矢印で直感的
-2. flowchart に収まらない複雑なレイアウトや複数図の統合は ASCII art
-3. 専用図（状態マシン図・シーケンス図・ER図・依存関係図）は flowchart / ASCII の両方で本質を伝えきれない極めて特殊なケースのみの最終手段
 
 ### 生成ルール
 
