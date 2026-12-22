@@ -12,8 +12,9 @@ Spring Boot のアプリケーションの規範。共通の規範（`rules/codi
 - `rules/naming/naming.md`「ファイル名」の「使ったライブラリ・API の名前をモジュール名にしない」: interface の実装クラスには当てず、
   `Impl` ではなく実装の違いを名前に出す（`JpaOrderRepository`・`StripePaymentGateway`）。interface のほうは、共通の規範のとおり何を持っているかで名付ける。
   実装が 1 つで違いを名付けられないなら、`Default` を付けるか interface を作らない
-- `rules/coding/coding.md`「関数のシグネチャ」の引数の上限（3 つ）: Bean のコンストラクタが受け取る依存には当てず、
-  数を減らすためだけにまとめる型を作らない。多くなったときは下の「依存の注入と Bean の定義」のとおりクラスを分ける
+- `rules/coding/coding.md`「関数のシグネチャ」の引数の上限（3 つ）: Bean のコンストラクタと `@Bean` メソッドが受け取る依存、
+  `@ConfigurationProperties` の record の項目には当てず、数を減らすためだけにまとめる型を作らない。
+  Bean の依存が多くなったときは下の「依存の注入と Bean の定義」のとおりクラスを分ける
 
 ## ドメイン型
 
@@ -74,8 +75,8 @@ Spring Boot のアプリケーションの規範。共通の規範（`rules/codi
   メソッドごとに付ける（JPA では、付け忘れた書き込みがエラーなしに保存されない）
 - `readOnly`・`isolation`・`timeout` は境界のメソッドにだけ書く。既存のトランザクションに参加する内側のメソッドでは、既定では黙って無視される
 - 同じクラスの中から `@Transactional` のメソッドを呼んで、その設定に頼らない（既定のプロキシ方式では黙って効かない）。別の Bean に分けるか `TransactionTemplate` で書く
-- `private`・`final` のメソッド、`@PostConstruct` の中、`new` したオブジェクトでは `@Transactional` に頼らない（トランザクションが始まらず、警告も出ない。
-  `final` は注入したフィールドが null に見えて落ちることもある）。
+- `private`・`final` のメソッド、`@PostConstruct` の中、`new` したオブジェクトでは `@Transactional` に頼らない（トランザクションが始まらないまま、呼び出しは通る。
+  `final` は起動時のログに警告が出ることがあるだけで、注入したフィールドが null に見えて落ちることもある）。
   別スレッドに渡した処理にもトランザクションは引き継がれない
 - JPA の Web アプリでは `spring.jpa.open-in-view=false` を明示し、要る関連はサービスの中で読み込んでから返す
 
