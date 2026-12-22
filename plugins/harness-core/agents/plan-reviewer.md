@@ -76,7 +76,7 @@ tools: Read, Grep, Glob, Bash
   （`分類: naming-vocabulary-alignment`）。接頭辞の衝突が無くても次の 3 つで揃っていない
   ことがある
   - **既存の同じ意味の操作と同じ動詞・語形になっているか**（`rules/naming/naming.md`「メソッド名を
-    既存のドメインに揃える」）。委譲先が `collect*` なのに呼び出し側が `referrers` のような
+    既存の語彙に揃える」）。委譲先が `collect*` なのに呼び出し側が `referrers` のような
     別語形になっていないか
   - **昇格先のレイヤーの語彙に合っているか**。`features/` では自然でも `src/domains/` へ
     上げると UI 側の語彙（`Enabled` 等）が紛れ込むことがある
