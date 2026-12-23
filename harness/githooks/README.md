@@ -30,7 +30,7 @@ git config --get core.hooksPath   # → harness/githooks
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
 | `set-hooks-path.sh` | 手で 1 度 | `core.hooksPath` をここへ向ける。git の無い環境・git リポジトリでない場所では黙って飛ばす |
-| `run-case-tables.sh` | `pre-push`（python3 と jq があるとき）と CI の `.github/workflows/case-tables.yml` | プラグインと `.github/scripts/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びはスクリプトが持つ）。Issue コメントの書式の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる |
+| `run-case-tables.sh` | `pre-push`（python3 と jq があるとき）と CI の `.github/workflows/case-tables.yml` | プラグインと `.github/scripts/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びはスクリプトが持つ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる |
 
 **構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
 （`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`）は

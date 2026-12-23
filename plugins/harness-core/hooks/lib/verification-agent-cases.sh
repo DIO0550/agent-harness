@@ -185,8 +185,7 @@ quoted_tmpdir="$TMPDIR/q\"x\\y"
 mkdir -p "$quoted_tmpdir"
 TMPDIR="$quoted_tmpdir" agent_verdict s25 PreToolUse "$foreground_implementation_reviewer" >/dev/null
 expect deny "$(TMPDIR="$quoted_tmpdir" judge_payload "$block_hook" "$(git_payload s25)")" "TMPDIR に \" と \\ が入っていても、拒否文は JSON として読める"
-marker_location="$(printf '%s' "$(TMPDIR="$quoted_tmpdir" bash "$block_hook" <<<"$(git_payload s25)")" |
-  python3 -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' 2>/dev/null)"
+marker_location="$(TMPDIR="$quoted_tmpdir" bash "$block_hook" <<<"$(git_payload s25)" | deny_reason)"
 marker_location_in_reason=missing
 if [[ "$marker_location" == *"$quoted_tmpdir/agent-harness-verification-agents-s25/active.*"* ]]; then
   marker_location_in_reason=present
