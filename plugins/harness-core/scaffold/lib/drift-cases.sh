@@ -4,7 +4,8 @@
 # あわせて、対象リポジトリへ書き出す範囲（各スタックの rules を含む）に agent-harness・移植元の固有の綴りが
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
 # （`moved_section_reference_count.py`）を見る。プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
-# agent-harness に実在するかも数える。`harness-init` が検出するパッケージマネージャに、`release-age.md` の表の行があるかも見る。
+# agent-harness に実在するかも数える。`harness-init` が検出するパッケージマネージャと、スタックから決まる
+# 道具（cargo・Maven・Gradle・SwiftPM）に、`release-age.md` の表の行があるかも見る。
 #
 # 規約は観点ごとのフォルダ `rules/<観点>/` に、規範の `.md` と判例の `case-law.md` を並べて置く。library の `case-law.md` は
 # 対象リポジトリへ書き出す空の枠で、判例を持たない。各観点の `case-law.md` が自分だけを `paths:` に持つこと・library の枠が
@@ -138,9 +139,14 @@ report_case '**/package.json,**/pnpm-workspace.yaml,**/.npmrc,**/.yarnrc.yml,**/
   "$(paths_of "$repo_root/rules/process/dependencies.md")" \
   "rules/process/dependencies.md の paths の並びが、依存の宣言と取り込みの設定の 16 本と一致する"
 
-# `detect.py` の `Lockfiles` が返すパッケージマネージャのうち、`release-age.md` の表の 1 列目に無いものを `,` で繋いで書く。
-# すべてあれば `none`。
-managers_without_release_age_row() {
+# `detect.py` の `Lockfiles` が返すパッケージマネージャと、スタックから決まる道具（cargo・Maven・Gradle・SwiftPM）のうち、
+# `release-age.md` の表の 1 列目に無いものを `,` で繋いで書く。すべてあれば `none`、`release-age.md` が無ければ `missing`。
+tools_without_release_age_row() {
+  local release_age="$plugin_root/skills/harness-init/release-age.md"
+  [ -f "$release_age" ] || {
+    printf 'missing'
+    return 0
+  }
   python3 -c '
 import re
 import sys
@@ -149,18 +155,16 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 from detect import Lockfiles
 
-try:
-    text = open(sys.argv[2], encoding="utf-8").read()
-except OSError:
-    text = ""
+stack_tools = {"cargo", "Maven", "Gradle", "SwiftPM"}
+text = open(sys.argv[2], encoding="utf-8").read()
 rows = [line for line in text.split("\n") if line.startswith("| `")]
 listed = {name for row in rows for name in re.findall(r"`([^`]+)`", row.split("|")[1])}
-print(",".join(sorted(set(Lockfiles.values()) - listed)) or "none")
-' "$plugin_root/scaffold" "$plugin_root/skills/harness-init/release-age.md" 2>&1
+print(",".join(sorted((set(Lockfiles.values()) | stack_tools) - listed)) or "none")
+' "$plugin_root/scaffold" "$release_age" 2>&1
 }
 
-report_case none "$(managers_without_release_age_row)" \
-  "harness-init が検出するパッケージマネージャは、どれも release-age.md の表に行がある"
+report_case none "$(tools_without_release_age_row)" \
+  "harness-init が検出するパッケージマネージャとスタックから決まる道具は、どれも release-age.md の表に行がある"
 
 # 観点フォルダ（rules の直下のフォルダ）のうち、`case-law.md` の `paths:` が `rules/<観点>/case-law.md` の 1 本だけでないものを
 # `<観点>=<paths の並び>` で `,` で繋いで書く。すべて揃っていれば `none`、観点フォルダが無ければそう書く。

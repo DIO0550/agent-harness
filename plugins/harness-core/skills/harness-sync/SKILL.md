@@ -166,4 +166,4 @@ exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude
 3. `both-changed` を古い版との差分で見せられたか。見せられなかったならその理由(取り出しの失敗・`base-unverified`)
 4. Step 8 の各コマンドの終了コード
 5. `--ratchet` が上限を下回って落ちたなら、今の上限と下げる値(出力の行数)と、人が `harness/records/always-loaded-cap` を下げてから `bash harness/githooks/pre-push` を走らせ直すこと
-6. Step 8 で道具ごとの判定を控えたなら、[依存の公開からの期間](../harness-init/release-age.md)の「渡す」に書いたもの。設定ファイルは書き換えない
+6. Step 8 で道具ごとの判定を控えたなら、[依存の公開からの期間](../harness-init/release-age.md)の「渡す」に書いたもの
