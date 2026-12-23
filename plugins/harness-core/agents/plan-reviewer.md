@@ -23,7 +23,7 @@ tools: Read, Grep, Glob, Bash
 - `rules/comments/comments.md` — コメント(doc と Why / Why not)
 - `rules/naming/naming.md` — 名前と実体の一致
 - `rules/testing/testing.md` — 振る舞いのテスト・配置と命名
-- `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep・structure とスタック別）も開く
+- `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep・structure・dependencies とスタック別）も開く
 - `rules/process/case-law.md` — 計画で過去に踏んだ実例
 - 開いた規約と同じフォルダの `case-law.md` — その観点で過去に踏んだ実例
 
