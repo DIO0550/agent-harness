@@ -64,7 +64,7 @@ agent-harness 自身の開発セッションでは、`.claude/settings.json` が
 マーケットプレイスとして登録し、`harness-core` を有効にする。取り込む側と同じくプラグインから効く。
 
 ```bash
-bash harness/githooks/set-hooks-path.sh   # push 前検査を配線する（クローン後に 1 度）
+bash harness/githooks/set-hooks-path.sh   # push 前検査を配線する（harness-core のフックが効かない環境で、クローン後に 1 度）
 bash harness/githooks/pre-push            # 検査をその場で走らせる
 echo hook-canary                          # フックが発火する環境かを確かめる（deny されれば発火）
 ```
