@@ -395,7 +395,7 @@ detect_from_repo() {
 # 実ライブラリの common が書き出す規約の、rules/ からの相対パス。
 real_common_rules=(
   coding/case-law.md coding/coding.md comments/case-law.md comments/comments.md naming/case-law.md naming/naming.md
-  process/case-law.md process/process.md process/rule-upkeep.md structure/case-law.md structure/structure.md
+  process/case-law.md process/dependencies.md process/process.md process/rule-upkeep.md structure/case-law.md structure/structure.md
   testing/case-law.md testing/testing.md
 )
 
@@ -771,7 +771,7 @@ new_repo
 run_scaffold apply "$real_library" >/dev/null
 report_case "$(expected_real_library_rules)" \
   "$(imported_rules)" \
-  "実ライブラリの共通の規約だけで apply すると、観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で case-law.md・rule-upkeep.md・structure.md・testing.md を入れない"
+  "実ライブラリの共通の規約だけで apply すると、観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で case-law.md・dependencies.md・rule-upkeep.md・structure.md・testing.md を入れない"
 
 new_repo
 run_scaffold apply "$real_library" >/dev/null

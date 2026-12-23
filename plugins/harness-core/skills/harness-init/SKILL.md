@@ -143,6 +143,7 @@ echo hook-canary
 - `pre-push` の「<コマンド> が無いため飛ばします」は、その検査が走らなかったことを示す。渡すときに書く
 - `echo hook-canary` は、プラグインのフックが発火するセッションなら拒否される。拒否されなければ、
   プラグインがまだ効いていない(Step 8 の「新しいセッション」)
+- [依存の公開からの期間](release-age.md)の手順で、道具ごとの判定を控える
 
 ## Step 8: 渡す
 
@@ -161,3 +162,4 @@ echo hook-canary
    - 新しいセッションを開き、`.claude/settings.json` でプラグインが有効になったかを `echo hook-canary` で確かめる
    - インストールの後処理(npm の `prepare` 等)があれば、そこから `bash harness/githooks/set-hooks-path.sh` を呼ぶ(Claude Code を使わない人のため。プラグインが効くセッションでは開始時に自動で配線される。リポジトリを並べた親ディレクトリで起動したセッションは例外で、配線せずに知らせるだけ)
    - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)。`.claude/rules` も symlink で、無いと paths 付きの規約が読まれず、ratchet が exit 2
+5. [依存の公開からの期間](release-age.md)の「渡す」に書いたもの
