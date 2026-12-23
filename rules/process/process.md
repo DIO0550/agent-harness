@@ -2,7 +2,7 @@
 
 ## 実装の進め方
 
-実装は harness-core プラグインの `implementation-flow` スキルの手順で進める。ゴールの確定 → タスクの分割 → 計画 → **計画の検証(`plan-reviewer`)** → 実装 → **実装の検証(`implementation-reviewer`)** → PR → マージ後の追記、までが1セット。
+実装は harness-core プラグインの `implementation-flow` スキルの手順で進める。ゴールの確定 → タスクの分割 → 計画 → **計画の検証(`plan-reviewer`)** → 実装 → **実装の検証(観点別の `*-reviewer`)** → PR → マージ後の追記、までが1セット。
 
 検証の観点は harness-core プラグインのサブエージェントが持ち、`rules/` には置かない(**検証のときにしか要らないものを常時ロードへ入れない**)。
 

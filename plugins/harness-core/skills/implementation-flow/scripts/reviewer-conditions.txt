@@ -1,0 +1,69 @@
+# 実装の検証で各エージェントを呼ぶ条件の既定。`select-reviewers.sh` が読む。
+#
+# 書式は 1 行に `<エージェント> <glob>`。`#` で始まる行と空行は読まない。
+# - エージェントは code-reviewer / ui-reviewer / test-reviewer(comment-reviewer は常に呼ぶので書けない)
+# - glob は変更したファイルのリポジトリのルートからのパス全体に当てる。`*` は `/` も越える。空白は `?` で書く
+#   先頭の `/`・`./`、末尾の `/`、`{` は書けない(フォルダの中は `src/ui/*`、`{a,b}` は 1 行ずつ)
+# - `!` で始まる glob は、当たったパスを外す
+# - 1 つのパスごとに最後に当たった行が勝ち、どれか 1 つのパスが残ればそのエージェントを呼ぶ
+#
+# 対象リポジトリの `harness/flow/reviewer-conditions.txt` は同じ書式で、この後ろに続けて読む。
+
+# 文書だと分かるものだけを外し、規約・スキル・エージェント・ハーネスの文書は戻す
+code-reviewer *
+code-reviewer !*.md
+code-reviewer !*.rst
+code-reviewer !*.adoc
+code-reviewer harness/*
+code-reviewer */harness/*
+code-reviewer .claude/*
+code-reviewer .github/*
+code-reviewer rules/*
+code-reviewer */rules/*
+code-reviewer hooks/*
+code-reviewer */hooks/*
+code-reviewer skills/*
+code-reviewer */skills/*
+code-reviewer agents/*
+code-reviewer */agents/*
+code-reviewer AGENTS.md
+code-reviewer */AGENTS.md
+code-reviewer CLAUDE.md
+code-reviewer */CLAUDE.md
+
+# UI のフックの名前と、UI の拡張子。どちらでもない .ts / .js は当たらないので、要るなら上書きに足す
+ui-reviewer hooks/*.ts
+ui-reviewer */hooks/*.ts
+ui-reviewer use-*.ts
+ui-reviewer */use-*.ts
+ui-reviewer use[A-Z]*.ts
+ui-reviewer */use[A-Z]*.ts
+ui-reviewer hooks/*.js
+ui-reviewer */hooks/*.js
+ui-reviewer use-*.js
+ui-reviewer */use-*.js
+ui-reviewer use[A-Z]*.js
+ui-reviewer */use[A-Z]*.js
+# 名前が use で始まるだけのユースケースのフォルダは外す。中の UI の拡張子は、後に並ぶ行が戻す
+ui-reviewer !use-cases/*
+ui-reviewer !*/use-cases/*
+ui-reviewer !useCases/*
+ui-reviewer !*/useCases/*
+ui-reviewer *.tsx
+ui-reviewer *.jsx
+ui-reviewer *.mdx
+ui-reviewer *.vue
+ui-reviewer *.svelte
+ui-reviewer *.astro
+ui-reviewer *.html
+ui-reviewer *.htm
+ui-reviewer *.css
+ui-reviewer *.scss
+ui-reviewer *.sass
+ui-reviewer *.less
+
+# 文書だと分かるものだけを外す
+test-reviewer *
+test-reviewer !*.md
+test-reviewer !*.rst
+test-reviewer !*.adoc

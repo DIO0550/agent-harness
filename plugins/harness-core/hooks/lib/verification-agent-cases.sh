@@ -106,45 +106,45 @@ expect() {
   report_case "$1" "$2" "$3" || failed=1
 }
 
-foreground_implementation_reviewer='"subagent_type":"implementation-reviewer","prompt":"x"'
+foreground_test_reviewer='"subagent_type":"test-reviewer","prompt":"x"'
 foreground_plan_reviewer='"subagent_type":"plan-reviewer","prompt":"x"'
-background_implementation_reviewer='"subagent_type":"implementation-reviewer","prompt":"x","run_in_background":true'
+background_test_reviewer='"subagent_type":"test-reviewer","prompt":"x","run_in_background":true'
 background_plan_reviewer='"subagent_type":"plan-reviewer","prompt":"x","run_in_background":true'
 foreground_implementer='"subagent_type":"implementer","prompt":"x"'
 background_implementer='"subagent_type":"implementer","prompt":"x","run_in_background":true'
 
-agent_verdict s1 PreToolUse "$foreground_implementation_reviewer" >/dev/null
-expect deny "$(git_verdict s1)" "前面で起動した implementation-reviewer の実行中は git add が拒否される"
-expect deny "$(git_verdict s1 'git commit -m x')" "前面で起動した implementation-reviewer の実行中は git commit が拒否される"
-expect deny "$(git_verdict s1 'git push')" "前面で起動した implementation-reviewer の実行中は git push が拒否される"
+agent_verdict s1 PreToolUse "$foreground_test_reviewer" >/dev/null
+expect deny "$(git_verdict s1)" "前面で起動した test-reviewer の実行中は git add が拒否される"
+expect deny "$(git_verdict s1 'git commit -m x')" "前面で起動した test-reviewer の実行中は git commit が拒否される"
+expect deny "$(git_verdict s1 'git push')" "前面で起動した test-reviewer の実行中は git push が拒否される"
 expect pass "$(git_verdict s1 'git status --porcelain')" "実行中でも git status は止まらない"
 
 agent_verdict s2 PreToolUse "$foreground_plan_reviewer" >/dev/null
 expect deny "$(git_verdict s2)" "前面で起動した plan-reviewer の実行中は git add が拒否される"
 
-TOOL_NAME=Task agent_verdict s3 PreToolUse "$foreground_implementation_reviewer" >/dev/null
-expect deny "$(git_verdict s3)" "ツール名が Task でも、前面で起動した implementation-reviewer の実行中は git add が拒否される"
+TOOL_NAME=Task agent_verdict s3 PreToolUse "$foreground_test_reviewer" >/dev/null
+expect deny "$(git_verdict s3)" "ツール名が Task でも、前面で起動した test-reviewer の実行中は git add が拒否される"
 
-agent_verdict s4 PreToolUse "$foreground_implementation_reviewer" >/dev/null
-agent_verdict s4 PostToolUse "$foreground_implementation_reviewer" >/dev/null
-expect pass "$(git_verdict s4)" "前面で起動した implementation-reviewer が終わると git add が通る"
+agent_verdict s4 PreToolUse "$foreground_test_reviewer" >/dev/null
+agent_verdict s4 PostToolUse "$foreground_test_reviewer" >/dev/null
+expect pass "$(git_verdict s4)" "前面で起動した test-reviewer が終わると git add が通る"
 
 expect pass "$(git_verdict s0)" "対象のエージェントを起動していないセッションでは git add が通る"
 
-expect deny "$(agent_verdict s5 PreToolUse "$background_implementation_reviewer")" "run_in_background: true を明示した implementation-reviewer は起動が拒否される"
+expect deny "$(agent_verdict s5 PreToolUse "$background_test_reviewer")" "run_in_background: true を明示した test-reviewer は起動が拒否される"
 expect deny "$(agent_verdict s6 PreToolUse "$background_plan_reviewer")" "run_in_background: true を明示した plan-reviewer は起動が拒否される"
-expect deny "$(TOOL_NAME=Task agent_verdict s7 PreToolUse "$background_implementation_reviewer")" "ツール名が Task でも、run_in_background: true を明示した起動は拒否される"
+expect deny "$(TOOL_NAME=Task agent_verdict s7 PreToolUse "$background_test_reviewer")" "ツール名が Task でも、run_in_background: true を明示した起動は拒否される"
 expect deny "$(agent_verdict s8 PreToolUse '"subagent_type":"plan-reviewer","prompt":"x","run_in_background": true')" "キーと値の間に空白があっても、背景起動は拒否される"
 
-agent_verdict s9 PreToolUse "$background_implementation_reviewer" >/dev/null
+agent_verdict s9 PreToolUse "$background_test_reviewer" >/dev/null
 expect pass "$(git_verdict s9)" "背景起動が拒否されたときは印が残らず、git add は止まらない"
 
-agent_verdict s10 PreToolUse "$foreground_implementation_reviewer" >/dev/null
+agent_verdict s10 PreToolUse "$foreground_test_reviewer" >/dev/null
 agent_verdict s10 PreToolUse "$background_plan_reviewer" >/dev/null
 expect deny "$(git_verdict s10)" "前面の実行中に背景の起動が拒否されても、git add は拒否され続ける"
 
-agent_verdict s14 PreToolUse "$foreground_implementation_reviewer" >/dev/null
-expect pass "$(agent_verdict s14 PostToolUse "$background_implementation_reviewer")" "PostToolUse では、背景起動の入力でも拒否を返さない"
+agent_verdict s14 PreToolUse "$foreground_test_reviewer" >/dev/null
+expect pass "$(agent_verdict s14 PostToolUse "$background_test_reviewer")" "PostToolUse では、背景起動の入力でも拒否を返さない"
 expect pass "$(git_verdict s14)" "PostToolUse では、背景起動の入力でも印を消す"
 
 agent_verdict s15 PreToolUse "$foreground_implementer" >/dev/null
@@ -165,45 +165,45 @@ expect deny "$(git_verdict s26 'git add --dry-run -- README.md' "$in_subagent_fi
 # 先に古くしておくのは、種類を問わず最も古い印を消す実装だと implementer の印が消えるようにするため。
 agent_verdict s18 PreToolUse "$foreground_implementer" >/dev/null
 backdate_markers s18 3600
-agent_verdict s18 PreToolUse "$foreground_implementation_reviewer" >/dev/null
-agent_verdict s18 PostToolUse "$foreground_implementation_reviewer" >/dev/null
+agent_verdict s18 PreToolUse "$foreground_test_reviewer" >/dev/null
+agent_verdict s18 PostToolUse "$foreground_test_reviewer" >/dev/null
 backdate_markers s18 3600
-expect deny "$(git_verdict s18)" "implementation-reviewer が終わって消えるのはその印で、先に起動した implementer の印は残る"
+expect deny "$(git_verdict s18)" "test-reviewer が終わって消えるのはその印で、先に起動した implementer の印は残る"
 
 # 逆の起動順。種類を問わず最も新しい印を消す実装だと implementer の印が消え、残った
-# implementation-reviewer の印が 1 時間たって無視されて git add が通る。先に起動した側の印を
+# test-reviewer の印が 1 時間たって無視されて git add が通る。先に起動した側の印を
 # 古くするのは、どちらが新しいかを作成時刻の細かさに頼らないため。
-agent_verdict s22 PreToolUse "$foreground_implementation_reviewer" >/dev/null
+agent_verdict s22 PreToolUse "$foreground_test_reviewer" >/dev/null
 backdate_markers s22 3600
 agent_verdict s22 PreToolUse "$foreground_implementer" >/dev/null
-agent_verdict s22 PostToolUse "$foreground_implementation_reviewer" >/dev/null
+agent_verdict s22 PostToolUse "$foreground_test_reviewer" >/dev/null
 backdate_markers s22 3600
-expect deny "$(git_verdict s22)" "implementation-reviewer が終わって消えるのはその印で、後から起動した implementer の印は残る"
+expect deny "$(git_verdict s22)" "test-reviewer が終わって消えるのはその印で、後から起動した implementer の印は残る"
 
-agent_verdict s23 PreToolUse "$foreground_implementation_reviewer" >/dev/null
-agent_verdict s23 PreToolUse "$foreground_implementation_reviewer" >/dev/null
-agent_verdict s23 PostToolUse "$foreground_implementation_reviewer" >/dev/null
+agent_verdict s23 PreToolUse "$foreground_test_reviewer" >/dev/null
+agent_verdict s23 PreToolUse "$foreground_test_reviewer" >/dev/null
+agent_verdict s23 PostToolUse "$foreground_test_reviewer" >/dev/null
 expect deny "$(git_verdict s23)" "同じ種類を 2 件起動して 1 件だけ終わっても、残る 1 件の実行中は git add が拒否される"
 
 # 同じ種類で最も新しい印を消す実装だと、1 時間前の印が残って無視され、git add が通る。古い印を
 # 名前順の前と後の両方に置くのは、時刻を見ず名前順の最初か最後を消す実装もどちらかで落とすため。
-place_marker s33 active.implementation-reviewer.aaaaaa 3600
-place_marker s33 active.implementation-reviewer.zzzzzz 0
-agent_verdict s33 PostToolUse "$foreground_implementation_reviewer" >/dev/null
+place_marker s33 active.test-reviewer.aaaaaa 3600
+place_marker s33 active.test-reviewer.zzzzzz 0
+agent_verdict s33 PostToolUse "$foreground_test_reviewer" >/dev/null
 expect deny "$(git_verdict s33)" "同じ種類の印が 2 つあり名前順で前が古いとき、終わって消えるのは古いほうで、新しい印の実行中は git add が拒否される"
 
-place_marker s34 active.implementation-reviewer.zzzzzz 3600
-place_marker s34 active.implementation-reviewer.aaaaaa 0
-agent_verdict s34 PostToolUse "$foreground_implementation_reviewer" >/dev/null
+place_marker s34 active.test-reviewer.zzzzzz 3600
+place_marker s34 active.test-reviewer.aaaaaa 0
+agent_verdict s34 PostToolUse "$foreground_test_reviewer" >/dev/null
 expect deny "$(git_verdict s34)" "同じ種類の印が 2 つあり名前順で後が古いとき、終わって消えるのは古いほうで、新しい印の実行中は git add が拒否される"
 
 agent_verdict s19 PreToolUse "$foreground_implementer" >/dev/null
 backdate_markers s19 3600
 expect deny "$(git_verdict s19)" "implementer の印は 1 時間たっても有効で、git add が拒否される"
 
-agent_verdict s20 PreToolUse "$foreground_implementation_reviewer" >/dev/null
+agent_verdict s20 PreToolUse "$foreground_test_reviewer" >/dev/null
 backdate_markers s20 3600
-expect pass "$(git_verdict s20)" "implementation-reviewer の印は 1 時間たつと古い印として無視され、git add が通る"
+expect pass "$(git_verdict s20)" "test-reviewer の印は 1 時間たつと古い印として無視され、git add が通る"
 
 agent_verdict s24 PreToolUse "$foreground_implementer" >/dev/null
 backdate_markers s24 10800
@@ -214,7 +214,7 @@ expect pass "$(git_verdict s24)" "implementer の印は 3 時間たつと古い�
 # この呼び出しだけ差し替え、他のケースの印と同じ場所に置かない。
 quoted_tmpdir="$TMPDIR/q\"x\\y"
 mkdir -p "$quoted_tmpdir"
-TMPDIR="$quoted_tmpdir" agent_verdict s25 PreToolUse "$foreground_implementation_reviewer" >/dev/null
+TMPDIR="$quoted_tmpdir" agent_verdict s25 PreToolUse "$foreground_test_reviewer" >/dev/null
 expect deny "$(TMPDIR="$quoted_tmpdir" judge_payload "$block_hook" "$(git_payload s25)")" "TMPDIR に \" と \\ が入っていても、拒否文は JSON として読める"
 marker_location="$(TMPDIR="$quoted_tmpdir" bash "$block_hook" <<<"$(git_payload s25)" | deny_reason)"
 marker_location_in_reason=missing
@@ -224,8 +224,8 @@ fi
 expect present "$marker_location_in_reason" "拒否文に印の場所が、TMPDIR の綴りのまま載る"
 
 # プラグインのエージェントは `harness-core:<名前>` で起動され、入力の subagent_type にもその綴りのまま載る。
-agent_verdict s27 PreToolUse '"subagent_type":"harness-core:implementation-reviewer","prompt":"x"' >/dev/null
-expect deny "$(git_verdict s27)" "前面で起動した harness-core:implementation-reviewer の実行中は git add が拒否される"
+agent_verdict s27 PreToolUse '"subagent_type":"harness-core:test-reviewer","prompt":"x"' >/dev/null
+expect deny "$(git_verdict s27)" "前面で起動した harness-core:test-reviewer の実行中は git add が拒否される"
 
 expect deny "$(agent_verdict s28 PreToolUse '"subagent_type":"harness-core:implementer","prompt":"x","run_in_background":true')" "run_in_background: true を明示した harness-core:implementer は起動が拒否される"
 
@@ -238,9 +238,19 @@ expect pass "$(agent_verdict s30 PreToolUse '"subagent_type":"harness-core:plann
 agent_verdict s31 PreToolUse '"subagent_type":"other-plugin:implementer","prompt":"x"' >/dev/null
 expect pass "$(git_verdict s31)" "別のプラグインの other-plugin:implementer の実行中は、git add が通る"
 
-agent_verdict s32 PreToolUse '"subagent_type":"harness-core:implementation-reviewer","prompt":"x"' >/dev/null
-agent_verdict s32 PostToolUse '"subagent_type":"harness-core:implementation-reviewer","prompt":"x"' >/dev/null
-expect pass "$(git_verdict s32)" "前面で起動した harness-core:implementation-reviewer が終わると git add が通る"
+agent_verdict s32 PreToolUse '"subagent_type":"harness-core:test-reviewer","prompt":"x"' >/dev/null
+agent_verdict s32 PostToolUse '"subagent_type":"harness-core:test-reviewer","prompt":"x"' >/dev/null
+expect pass "$(git_verdict s32)" "前面で起動した harness-core:test-reviewer が終わると git add が通る"
+
+while read -r session reviewer; do
+  expect pass "$(agent_verdict "$session" PreToolUse "\"subagent_type\":\"$reviewer\",\"prompt\":\"x\",\"run_in_background\":true")" "作業ツリーを書き換えない $reviewer は背景で起動しても拒否されない"
+  agent_verdict "$session" PreToolUse "\"subagent_type\":\"$reviewer\",\"prompt\":\"x\"" >/dev/null
+  expect pass "$(git_verdict "$session")" "作業ツリーを書き換えない $reviewer の実行中は git add が通る"
+done <<'REVIEWERS'
+s35 comment-reviewer
+s36 code-reviewer
+s37 ui-reviewer
+REVIEWERS
 
 expect pass "$(agent_verdict s21 PreToolUse '"subagent_type":"planner","prompt":"x","run_in_background":true')" "planner は背景で起動しても拒否されない"
 expect pass "$(agent_verdict s11 PreToolUse '"subagent_type":"Explore","prompt":"x","run_in_background":true')" "対象外のエージェントは背景で起動しても拒否されない"

@@ -15,7 +15,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `wire-githooks.sh` | `SessionStart` | **push 前検査の配線**。対象リポジトリに `harness/githooks/set-hooks-path.sh` があり、`core.hooksPath` が `harness/githooks` へ向いていなければ、それを走らせて向ける。別のフックの置き場が効いていれば(`core.hooksPath` に別の値(フックを切る空の値を含む)がある・既定の置き場に動くフックがある)上書きせずに知らせる。向けられなかったときと、そういうリポジトリを直下に並べた親ディレクトリで起動したときも知らせる。それ以外は何も出さない |
 | `record-firings.sh` | `SessionStart` / `PostToolUse` (Skill/Task/Agent) | **スキル・サブエージェントの発火ログ**。`harness-record` の「発火」欄の材料。`block-parent-session-edit.sh` も implementation-flow の中かどうかを決めるために読む |
 | `post-merge-review.sh` | `PostToolUse` (Bash / merge) | **マージ後の 3 つ**を提示する(Issue への追記 / 続きの Issue / `harness-record`) |
-| `track-verification-agent-activity.sh` | `PreToolUse` + `PostToolUse` (Task/Agent) | **作業ツリーを書き換えるサブエージェントの実行中フラグ**。`plan-reviewer` / `implementation-reviewer` / `implementer` の開始・終了をセッション別・種類別のマーカーで数える。この 3 つの起動のうち、**`run_in_background: true` を明示したものは拒否する**(背景で起動すると印が起動の直後に消えるため。フックの冒頭) |
+| `track-verification-agent-activity.sh` | `PreToolUse` + `PostToolUse` (Task/Agent) | **作業ツリーを書き換えるサブエージェントの実行中フラグ**。`plan-reviewer` / `test-reviewer` / `implementer` の開始・終了をセッション別・種類別のマーカーで数える。この 3 つの起動のうち、**`run_in_background: true` を明示したものは拒否する**(背景で起動すると印が起動の直後に消えるため。フックの冒頭) |
 | `block-git-during-verification-agent.sh` | `PreToolUse` (Bash) | 上のマーカーがある間、`git add` / `commit` / `push` を拒否する。古いマーカーは無視する(種類ごとに有効期間が違う。値と理由はフックの本文)。拒否文に印のディレクトリを出す |
 | `block-parent-session-edit.sh` | `PreToolUse` (Edit/Write) | **implementation-flow の中の親セッションの編集を拒否**(`implementation-flow`「役割の分担」)。入力に `agent_id` の無い(親の)Edit / Write で、リポジトリの中のファイルを指し、発火ログの最後の区切りが flow の中なら deny する。区切りになる起動と通す入力はフックの冒頭 |
 | `block-run-without-install.sh` | `PreToolUse` (Bash) | **インストールせずに取ってきて実行するコマンドの禁止**。`npx` / `bunx` / `uvx` / `pnpm dlx` / `yarn dlx` / `pipx run` / `npm exec` / `npm create` / `pnpm create` / `yarn create`、および引数がリモートのときの `go run` / `deno run` を拒否する |
@@ -47,7 +47,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 
 | ファイル | 使う側 | 内容 |
 | --- | --- | --- |
-| `lib/case-table.sh` | 下の `*-cases.sh` が表の走行部を使う（`hooks-wiring-cases.sh`・`wire-githooks-cases.sh`・`issue-flow-kind-real-gh-cases.sh`・`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh` は除く）。前の 3 つと `scaffold/lib/` の `*-cases.sh`・`.github/scripts/check-plugin-version-bump-cases.sh` は `report_case` / `report_cases_ran` だけを使い、`unrunnable-cases.sh` と `stdio-encoding-report-cases.sh` は `report_case` / `report_cases_ran` / `report_stdio_encoding_cases` を使う(後者は `report_unrunnable` も) | 判定表の走行部。フックへ JSON を流し、`permissionDecision` が `deny` か・JSON として妥当か・フックが 0 で終わるかまで見る。**判定表は共有してよいが、フック本体は共有しない**（表は `source` の失敗がその場で落ちて分かるのに対し、フックは PreToolUse のフェイルオープンに吸われて黙って素通りするため）。`report_stdio_encoding_cases` は EUC-JP のロケールを使えなければ（python3 がそのロケールで EUC-JP として書けなければ）EUC-JP の行を飛ばす（`CI` が空でなければ NG。`report_unrunnable`） |
+| `lib/case-table.sh` | 下の `*-cases.sh` が表の走行部を使う（`hooks-wiring-cases.sh`・`wire-githooks-cases.sh`・`issue-flow-kind-real-gh-cases.sh`・`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh` は除く）。前の 3 つと `scaffold/lib/` の `*-cases.sh`・`.github/scripts/check-plugin-version-bump-cases.sh`・`../skills/implementation-flow/scripts/select-reviewers-cases.sh` は `report_case` / `report_cases_ran` だけを使い、`unrunnable-cases.sh` と `stdio-encoding-report-cases.sh` は `report_case` / `report_cases_ran` / `report_stdio_encoding_cases` を使う(後者は `report_unrunnable` も) | 判定表の走行部。フックへ JSON を流し、`permissionDecision` が `deny` か・JSON として妥当か・フックが 0 で終わるかまで見る。**判定表は共有してよいが、フック本体は共有しない**（表は `source` の失敗がその場で落ちて分かるのに対し、フックは PreToolUse のフェイルオープンに吸われて黙って素通りするため）。`report_stdio_encoding_cases` は EUC-JP のロケールを使えなければ（python3 がそのロケールで EUC-JP として書けなければ）EUC-JP の行を飛ばす（`CI` が空でなければ NG。`report_unrunnable`） |
 | `lib/canary-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `hook-canary.sh` へ判定表を流す |
 | `lib/run-without-install-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `block-run-without-install.sh` へ判定表を流す。あわせて jq の無い経路（PATH を絞って狙って踏む）も検算する |
 | `lib/hooks-wiring-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `hooks.json` の配線の判定表。期待する (イベント; matcher; スクリプト) の組を表に持ち、`hooks.json` から取り出した組と過不足なく照合する。直下のスクリプトがすべて配線されていること・command の指すスクリプトの実在・command の形も見る（他の判定表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは全件通る） |
@@ -337,7 +337,7 @@ deny のメッセージは、`jq` / `python3` が欠けていればその名前�
   - 検知対象は `mcp__github__merge_pull_request` と `gh pr merge` のみ。素の `git merge` は見ない(ベースブランチの取り込みで日常的に走るため、拾うと誤発火のほうが多くなる)
 - `block-git-during-verification-agent.sh` は、種類ごとの有効期間(フックの本文)より古いマーカーを無視する。実行が異常終了してマーカーを消し損ねたときに、恒久的にブロックし続けないため(フェイルオープン側へ倒す)
   - 拒否されたのに該当するサブエージェントが動いていないなら、中断で PostToolUse が来ずに残った印。拒否文に出るディレクトリの `active.<種類>.*` がそれで、有効期間を過ぎれば無視される。**待たずに消すかは利用者に確認してから**、そのファイルを `rm` で消す。本当に実行中の印を消すと、そのサブエージェントが終わる前に git 操作が通る
-- `track-verification-agent-activity.sh` が見るのは `plan-reviewer` / `implementation-reviewer` / `implementer` だけ。`planner` など道具か定義で作業ツリーを書き換えないサブエージェントは、対象にすると背景で起動できなくなるうえ、定義に反した書き換えは返った後の `git status` で見つかる。**誤検知で止まるフックは、エスケープハッチを足す運用を招いて全体が信用されなくなる**
+- `track-verification-agent-activity.sh` が見るのは `plan-reviewer` / `test-reviewer` / `implementer` だけ。`planner` など道具か定義で作業ツリーを書き換えないサブエージェントは、対象にすると背景で起動できなくなるうえ、定義に反した書き換えは返った後の `git status` で見つかる。**誤検知で止まるフックは、エスケープハッチを足す運用を招いて全体が信用されなくなる**
 
 ## 動作確認
 

@@ -1,6 +1,6 @@
 ---
 name: implementation-flow
-description: "このリポジトリの実装を ゴールの確定 → タスクの分割 → 計画 → サブエージェント(plan-reviewer)による計画検証 → 実装 → サブエージェント(implementation-reviewer)による実装検証 → PR → マージ後の追記 の順で進める。計画は planner、実装は implementer のサブエージェントが担い、親セッションは振り分けと採否と記録を行う指示役になる。計画と却下案は Issue に追記する。作業の種類は Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)で決まり、種類のファイルがフェーズに手順を足す・置き換える。機能追加・バグ修正・性能改善・リファクタリングなど、このリポジトリのソースへ手を入れる依頼を受けたら最初に使用する。ソースを変えずに調べて Issue に答えを書く調査の依頼(`flow:investigation`)でも使用する。「実装して」「直して」「対応して」「調べて」「Issue #N をやって」「計画を立てて」といった依頼では積極的に使用すること。"
+description: "このリポジトリの実装を ゴールの確定 → タスクの分割 → 計画 → サブエージェント(plan-reviewer)による計画検証 → 実装 → 観点別のサブエージェント(*-reviewer)による実装検証 → PR → マージ後の追記 の順で進める。計画は planner、実装は implementer のサブエージェントが担い、親セッションは振り分けと採否と記録を行う指示役になる。計画と却下案は Issue に追記する。作業の種類は Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)で決まり、種類のファイルがフェーズに手順を足す・置き換える。機能追加・バグ修正・性能改善・リファクタリングなど、このリポジトリのソースへ手を入れる依頼を受けたら最初に使用する。ソースを変えずに調べて Issue に答えを書く調査の依頼(`flow:investigation`)でも使用する。「実装して」「直して」「対応して」「調べて」「Issue #N をやって」「計画を立てて」といった依頼では積極的に使用すること。"
 ---
 
 # 実装フロー
@@ -18,14 +18,14 @@ description: "このリポジトリの実装を ゴールの確定 → タスク
 | 3 | 計画 | Issue に書かれた計画と却下案 | `planner`。返ってきた計画を親が Issue へ書く |
 | 4 | 計画の検証 | `plan-reviewer` の指摘と、それへの対応 | 親が `plan-reviewer` へ渡し、採否を決める。直しは `planner` へ戻す |
 | 5 | 実装 | コードとテスト | `implementer` |
-| 6 | 実装の検証 | `implementation-reviewer` の指摘と、それへの対応 | 親が `implementation-reviewer` へ渡し、採否を決める。直しは `implementer` へ戻す |
+| 6 | 実装の検証 | 観点別の `*-reviewer` の指摘と、それへの対応 | 親が差分に合う `*-reviewer` を選んで渡し、採否を決める。直しは `implementer` へ戻す |
 | 7 | PR | 差分と判断を説明する PR | 親(push 前検査・commit・push・PR) |
 | 8 | マージ後の追記 | 閉じた Issue へのコメントと、続きの Issue | 親(Issue への追記) |
 
 Issue に経過を書き込むときは、[経過コメントの書式](issue-comment-format.md)に従う。Issue 作成本体・PR 本文・PR コメントには適用しない。
 
-**検証の観点はこのファイルに書かない。** `${CLAUDE_PLUGIN_ROOT}/agents/plan-reviewer.md` と
-`${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md` が持つ。観点を親のコンテキストへ通さないための分割。
+**検証の観点はこのファイルに書かない。** 計画は `${CLAUDE_PLUGIN_ROOT}/agents/plan-reviewer.md`、
+実装は `${CLAUDE_PLUGIN_ROOT}/agents/` の `comment-reviewer.md` / `code-reviewer.md` / `ui-reviewer.md` / `test-reviewer.md` が持つ。観点を親のコンテキストへ通さないための分割。
 
 ## 作業の種類
 
@@ -344,28 +344,62 @@ Issue: #<番号>
 `flow:bugfix` / `flow:feature` で第 1 工程を省くなら、計画に理由と代わりの確かめ方を書く。第 2 工程の前と後で
 同じ条件・同じ観測点で確かめ、親が両方の結果を Issue に書く。
 
-## フェーズ 6: 実装の検証(`implementation-reviewer`)
+## フェーズ 6: 実装の検証(観点別の `*-reviewer`)
 
-実装が一通り終わったら差分を `implementation-reviewer` サブエージェントへ渡す。**単独で、前面で
-起動する**(同じメッセージに他のツール呼び出しを並べない)。実装を壊して確かめるので、背景に
-なると git 操作の抑止が効かない(背景へ移る条件は「サブエージェントの使い方」)。
+実装が一通り終わって commit したら、差分に関係のある観点のエージェントだけを呼ぶ。
+
+| 段 | エージェント | 見るもの | 起動 |
+| --- | --- | --- | --- |
+| 第 1 段 | `harness-core:comment-reviewer` | コメント・doc・仕様書の記述と、事実の主張の裏取り | 常に呼ぶ。1 つのメッセージで並べる(最大 3 体) |
+| 第 1 段 | `harness-core:code-reviewer` | 過剰な防御・重複・公開 API・命名・ハーネスの手順とコードなど | 条件に当たれば、同じメッセージに並べる |
+| 第 1 段 | `harness-core:ui-reviewer` | 状態管理・対話要素の入れ子・UI 案との対応 | 条件に当たれば、同じメッセージに並べる |
+| 第 2 段 | `harness-core:test-reviewer` | テストが判断を守っているか(壊して実測する) | 第 1 段の全員が終わってから、単独で前面で |
+
+呼ぶ条件は [`scripts/reviewer-conditions.txt`](scripts/reviewer-conditions.txt) が持ち、対象リポジトリは
+`harness/flow/reviewer-conditions.txt` で足す・外す(書式は前者の冒頭)。
+
+1. 呼ぶエージェントを選ぶ。基準は PR のマージ先(`origin/main` など)。出力を Issue の採否のコメントの「選んだ結果」に写す
+
+   ```bash
+   bash "${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/scripts/select-reviewers.sh" <比較の基準>
+   ```
+
+   0 以外で終わったら、標準エラーの理由を直して走らせ直す。直せなければ 4 体すべてを同じ順で呼び、理由を
+   Issue に書く。「差分が無い」だけは基準の誤りか未実装なので、呼ばずに確かめる
+2. `第 1 段:` の行のエージェントを並べて起動する。背景へ移された者も含め、全員の結果を受け取るまで先へ進まない
+   (先に `test-reviewer` を始めると、壊した途中のソースを第 1 段が読む)。受け取ったら `git status --porcelain` が空なのを確かめる
+3. `第 2 段: test-reviewer` の行があるか、`comment-reviewer` が「壊して確かめる主張」を返していれば、その主張を添えて
+   `test-reviewer` を起動する(同じメッセージに他のツール呼び出しを並べない)。行が無く主張だけで起動するときは、
+   範囲を「渡した主張だけ」にする。どちらも無ければ起動しない。実装を壊して確かめるので、背景に
+   なると git 操作の抑止が効かない(背景へ移る条件は「サブエージェントの使い方」)
+4. ここまでを 1 周とし、採否をまとめて決める。`test-reviewer` が確かめ終えるまで、渡した主張は未確定とする
 
 ```text
 ゴール: <ゴール>
 差分: <git diff の出力、または変更したファイルのパス一覧>
+壊して確かめる主張: <`test-reviewer` だけ。`comment-reviewer` が返した一覧。無ければ「無し」>
+範囲: <差分全体 / 渡した主張だけ(`test-reviewer` だけ) / 再検証(前周で採用した指摘と観点を添え、差分は修正差分にする)>
 ```
 
 この位置に置くのは、過剰な防御が PR に出た後だと差分の意図と絡んで剥がしにくくなるため。
 
-初回は PR 全体の差分を、すべての観点(ミューテーションによる実測を含む)で検証させる。採否と次の行き先は
+初回は PR 全体の差分を、呼んだエージェントのすべての観点(`test-reviewer` ならミューテーションによる実測を含む)で検証させる。採否と次の行き先は
 [検証の周回](verification-loop.md)に従う。次の周へ進むと決めたら、採用した指摘を種類(と工程)と一緒に
-`implementer` に渡して直させ、種類のファイルのフェーズ 6 の確認を行う。2 周目以降は、修正直前と修正を含む
-コミットの間の差分(`git diff <修正直前のコミット> <修正後のコミット>`)を、前周で採用した指摘と観点を添えて
-`implementation-reviewer` に渡す。採らないものは理由を Issue に書く。
+`implementer` に渡して直させ、種類のファイルのフェーズ 6 の確認を行う。採らないものは理由を Issue に書く。
 
 - [前提の再確認](premise-recheck.md)に移る場合はそちらを先に行う。指摘が方式の置き換えを求めるなら、
   局所的な修正と分けてフェーズ 3 へ戻る。ゴールや種類を変えるならフェーズ 1 へ戻る
 - 人の判断が論点になったときは、[止める条件](#止める条件)に当たるかを確かめ、そこで定めた手順に従う
+
+2 周目以降に呼ぶのは次だけ。段の順は初回と同じで、差分は修正直前と修正を含むコミットの間
+(`git diff <修正直前のコミット> <修正後のコミット>`)を渡す。
+
+- **前周で採用した指摘を出したエージェント** — 範囲は「再検証」
+- **修正差分で新しく当たったエージェント** — 直しを commit したら `select-reviewers.sh <修正直前のコミット>` を走らせ、
+  まだ一度も呼んでいないエージェントが出たら、範囲「差分全体」で呼ぶ。0 以外で終わり、理由を直せなければ、
+  まだ呼んでいないエージェントをすべて呼ぶ
+- **`test-reviewer`** — `comment-reviewer` が「壊して確かめる主張」を返したら、上のどちらにも当たらなくても、
+  範囲「渡した主張だけ」で呼ぶ
 
 ## フェーズ 7: PR
 
@@ -461,7 +495,7 @@ PR を出したら [PR の仕上げ](pr-babysit.md)に従い、親がレビュ�
   作るフックの matcher は `Task|Agent` で、`SendMessage` には当たらない(`${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json`)
 - **作業ツリーを書き換えるサブエージェントは単独で前面で起動し、完了の結果を受け取るまで
   git add / commit / push を挟まない**(同じメッセージに他のツール呼び出しを並べない)。
-  ミューテーション実測や実装の途中でコミットすると、その瞬間の書き換えが載る。
+  書き換えないフェーズ 6 の第 1 段は並べてよい。ミューテーション実測や実装の途中でコミットすると、その瞬間の書き換えが載る。
   `block-git-during-verification-agent.sh` が実行中の印がある間の git 操作を機械的に止めるが
   (対象は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`)、印が残るのは前面にある間だけ。
   `run_in_background: true` を明示した起動は `track-verification-agent-activity.sh` が拒否するが、
