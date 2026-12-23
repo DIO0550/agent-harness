@@ -14,13 +14,13 @@
 - [ ] ✨ 新機能 (New feature)
 - [ ] ♻️ リファクタリング (Refactoring)
 - [ ] 🎨 UI/UX 改善 (UI/UX improvement)
-- [ ] 🐎 パフォーマンス改善 (Performance improvement)
-- [ ] 🚨 テスト追加/修正 (Tests)
-- [ ] 📖 ドキュメント更新 (Documentation)
+- [ ] 🚀 パフォーマンス改善 (Performance improvement)
+- [ ] 🧪 テスト追加/修正 (Tests)
+- [ ] 📝 ドキュメント更新 (Documentation)
 - [ ] 🔧 設定変更 (Configuration)
-- [ ] 🗑️ 削除 (Removal)
+- [ ] 🔥 削除 (Removal)
 
-### 📝 詳細な変更内容
+### 🗂️ 詳細な変更内容
 
 <!-- 以下の形式で変更内容を記載してください -->
 

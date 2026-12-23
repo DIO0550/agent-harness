@@ -123,6 +123,11 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 **表の「対応する規約」が `rules/architecture.md` / `rules/hooks.md` / `rules/components.md` /
 `rules/ui-verification.md` を指す行は、このリポジトリにまだ無い規範を指している**(移植元の
 フォルダ構成・React・Storybook を前提にしていて持ってきていない)。
+`rules/coding/coding.md` の「コンパニオンオブジェクトパターン」「エラーと不在の表現(Result / Option)」「不正な状態を
+型で表現できなくする(型による境界)」を指す行も、共通の `coding.md` には無い節を指している。スタック別の規約
+(TypeScript の `rules/typescript.md`「コンパニオンオブジェクト」「エラーと不在」「状態の表し方」、Rust の
+`rules/rust.md`「置き場所と公開」「エラーと不在」「検証込みの入口」と「語彙と状態の表し方」)が入っていれば、
+3 節の順にそちらを指す。
 その形が実際に起きたら、記録では分類だけを使い、規範を立てるかどうかは `harness-growth` が
 判断する。語彙を残してあるのは、分類を後から作り直すと過去の記録と数が繋がらなくなるため。
 
@@ -139,7 +144,7 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `immutability` | rules/coding/coding.md「イミュータブル」 |
 | `result-option` | rules/coding/coding.md「エラーと不在の表現(Result / Option)」 |
 | `signature` | rules/coding/coding.md「関数のシグネチャ」 |
-| `duplication-test` | rules/testing/testing.md「テスト用ヘルパーの置き場所」(`__tests__/` のヘルパー・定数・フィクスチャの重複。本体比較で機械判定できる形) |
+| `duplication-test` | rules/testing/testing.md「テスト用ヘルパーの置き場所」(`__tests__/` のヘルパー・定数・フィクスチャの重複。本体比較で見つけられる形) |
 | `duplication-derivation` | rules/coding/coding.md「同じ処理が2箇所に現れたら共通化する」(同じ事実を別々のドメインオブジェクト・別々の道筋から独立に導いており、食い違う組み合わせが型で作れてしまう形) |
 | `duplication-branch-shape` | 同上(`switch` や対応表の分岐が、由来ごとに同じ構造 — 器・見出し・件数・行の組み立て — を繰り返している形) |
 | `duplication-traversal` | 同上(同じ走査・同じ判定を書き足しており、同じ層の既存モジュールと同じことをしている形。`find` と `findIndex` のように戻り値だけが違う形を含む) |

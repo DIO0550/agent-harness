@@ -136,7 +136,8 @@ assignee、第三者・bot の引用や要約だけでは承認とみなさな�
     「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。フェーズ 2 で分けた Issue のうち、
     このセッションで続けて進めるものも同じ
 - 仕様の拠り所は設計ドキュメント。このリポジトリにはまだ `docs/` が無いので、拠り所は
-  `rules/`、過去の実例は規範と同じフォルダの `case-law.md`
+  `rules/`、過去の実例は規範と同じフォルダの `case-law.md`(計画・進め方の実例は `rules/process/case-law.md`。
+  フェーズ 3 / 4 / 6 / 7 で開く)
 - 6 つのフォーム(`.github/ISSUE_TEMPLATE/` の `feature.yml` / `bugfix.yml` / `perf.yml` / `refactor.yml` /
   `investigation.yml` / `epic.yml`)の共通必須欄は **ゴール・完了の確かめ方・拠り所・決めてよい範囲**。
   AI が Issue を作るときも同じ欄を埋める。各欄の書き方は `feature.yml` の欄の説明を参照する
@@ -474,30 +475,3 @@ PR を出したら [PR の仕上げ](pr-babysit.md)に従い、親がレビュ�
   定義ファイルを読ませて代行させ、定義の `tools` に無いツールを使わないことを prompt に書く。
   代行中は印も作られないので、作業ツリーを書き換えるサブエージェントは前面で単独で起動し、
   完了を受け取るまで git add / commit / push を挟まない
-
-## 参照ファイル
-
-| ファイル | 内容 | 読むタイミング |
-| --- | --- | --- |
-| [`issue-comment-format.md`](issue-comment-format.md) | Issue の経過コメントの書式と投稿前の検査の範囲 | Issue にコメントするとき |
-| [`session-pickup.md`](session-pickup.md) | 別セッションの経過と成果物の照合、再開地点の決め方 | フェーズ 1 で別セッションの途中作業を引き継ぐとき |
-| `${CLAUDE_PLUGIN_ROOT}/agents/planner.md` | 計画を立てるエージェントの受け取るもの・返すもの | フェーズ 3 |
-| `${CLAUDE_PLUGIN_ROOT}/agents/plan-reviewer.md` | 計画の検証観点(エージェントが読む) | フェーズ 4 |
-| `${CLAUDE_PLUGIN_ROOT}/agents/implementer.md` | 実装するエージェントの受け取るもの・返すもの | フェーズ 5 / 6 / 7 |
-| `${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md` | 実装の検証観点(エージェントが読む) | フェーズ 6 |
-| [`verification-loop.md`](verification-loop.md) | 計画・実装の再検証、周回の記録、終了条件 | フェーズ 4 / 6 |
-| [`premise-recheck.md`](premise-recheck.md) | 前提を確かめ直す合図、記録、戻り先 | フェーズ 4 / 6 / 7 の失敗時 |
-| [`pr-babysit.md`](pr-babysit.md) | PR を出した後のレビュー・CI・コンフリクトの追い方と引き渡し | フェーズ 7 で PR を出した後 |
-| [`feature.md`](feature.md) | `flow:feature` で足す手順 | `flow:feature` で、「作業の種類」の表のフェーズ |
-| [`bugfix.md`](bugfix.md) | `flow:bugfix` で足す手順 | `flow:bugfix` で、「作業の種類」の表のフェーズ |
-| [`perf.md`](perf.md) | `flow:perf` で足す手順 | `flow:perf` で、「作業の種類」の表のフェーズ |
-| [`refactor.md`](refactor.md) | `flow:refactor` で足す手順 | `flow:refactor` で、「作業の種類」の表のフェーズ |
-| [`investigation.md`](investigation.md) | `flow:investigation` で足す・置き換える手順 | `flow:investigation` で、「作業の種類」の表のフェーズ |
-| `${CLAUDE_PLUGIN_ROOT}/agents/investigator.md` | 調査するエージェントの受け取るもの・返すもの(調査結果の項目)・信頼の境界(走らせてよいコマンドの形) | `flow:investigation` の調査 |
-| `${CLAUDE_PLUGIN_ROOT}/agents/investigation-reviewer.md` | 調査結果の検証観点(エージェントが読む) | `flow:investigation` の調査の検証 |
-| `${CLAUDE_PLUGIN_ROOT}/skills/grill/SKILL.md` | 新しい Issue・Epic を起票する前に、仕様と判断を人と詰める手順 | フェーズ 1 / 2 / 8 で対話して起票するとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/claim-verification/SKILL.md` | コメント・doc・PR/Issue 本文の事実主張を書く前に確かめる手順 | フェーズ 3 / 5 |
-| `${CLAUDE_PLUGIN_ROOT}/skills/commit/SKILL.md` | コミットの件名・本文の書き方 | フェーズ 5 / 6 / 7 で commit するとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/pull-request/SKILL.md` | PR のタイトル・本文と意思決定の書き方 | フェーズ 7 で PR を出すとき |
-| `${CLAUDE_PLUGIN_ROOT}/skills/harness-record/SKILL.md` | マージした PR の振り返りを記録する手順 | フェーズ 8 |
-| `rules/process/case-law.md` | 計画・進め方で過去に踏んだ実例 | フェーズ 3 / 4 / 6 / 7 |
