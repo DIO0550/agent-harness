@@ -24,7 +24,8 @@
 # 出力の列:
 #   再発      最後の介入より後の記録に出た件数。2a / 2b / 2c の判断はこれで行う
 #   すり抜け  再発のうち出どころが人・bot だった件数。plan-reviewer も
-#             観点別の *-reviewer も捕まえられなかった＝ハーネスが効かなかった証拠。
+#             観点別の *-reviewer も捕まえられなかった＝ハーネスが効かなかった証拠
+#             （その観点の *-reviewer を呼んでいなかったなら、呼ぶ条件の漏れ）。
 #             サブエージェントが捕まえた分は逆に効いた証拠なので、混ぜて数えない
 #   通算      全記録での件数。語彙が飽和していないかを目視するときの参考
 #   以降      最後の介入より後の記録の本数（「介入後 N 本再発ゼロ」の N）
@@ -340,6 +341,7 @@ if [ "${1:-}" = "--shrink" ]; then
   # 出さず記録が残らないので、ここに出続ける(発火 0 を退役の根拠にしない)。
   # `harness-init` と `harness-sync` も、`disable-model-invocation` で人の `/harness-init`・`/harness-sync` からしか
   # 起動せず Skill ツールを通らない(発火ログに行が書かれない)ので、同じく出続ける。
+  # `ui-reviewer` は差分が UI の条件に当たったときだけ起動するので、UI を持たないリポジトリでは出続ける。
   printf '%s\n' "   計測した記録で発火 0 の harness-core の装置 — 退役候補:"
   for device in "$HARNESS_CORE_ROOT"/skills/*/ "$HARNESS_CORE_ROOT"/agents/*.md; do
     name="$(basename "$device" .md)"

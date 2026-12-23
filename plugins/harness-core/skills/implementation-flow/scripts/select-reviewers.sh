@@ -7,6 +7,7 @@
 # 使い方: bash select-reviewers.sh <比較の基準>   # 対象リポジトリの中で。基準は PR のマージ先(origin/main など)
 #
 # 比べるのは、基準と HEAD の共通の祖先から HEAD まで。移動したファイルは移す前と後の両方のパスを見る。
+# サブモジュールの更新は、`.gitmodules` や利用者の設定が無視させていても数える。
 #
 # 標準出力(1 行に 1 つ。4 体は必ずどれかの行に出る):
 #   第 1 段: <名前>      並べて起動する(comment-reviewer は必ず出る)
@@ -43,7 +44,10 @@ load_conditions() {
       code-reviewer | ui-reviewer | test-reviewer) ;;
       *) stop "$file:$line_number: 条件を書けないエージェント($agent)" ;;
     esac
-    [ -n "${glob#!}" ] || stop "$file:$line_number: glob が無い"
+    case "${glob#!}" in
+      '') stop "$file:$line_number: glob が無い" ;;
+      /* | ./* | */ | *'{'*) stop "$file:$line_number: 使えない形の glob($glob)。先頭の / と ./・末尾の /・{ は書けない" ;;
+    esac
     [ -z "$extra" ] || stop "$file:$line_number: 列が多い(空白を含むパスは空白を ? で書く)"
     rule_agents+=("$agent")
     rule_globs+=("$glob")
@@ -96,7 +100,7 @@ merge_base="$(git merge-base "$base" HEAD 2>/dev/null)" ||
 
 changed_list="$(mktemp)" || stop "一時ファイルを作れない"
 trap 'rm -f -- "$changed_list"' EXIT
-git diff --no-renames --name-only -z "$merge_base" HEAD >"$changed_list" || stop "git diff が失敗した"
+git diff --ignore-submodules=none --no-renames --name-only -z "$merge_base" HEAD -- >"$changed_list" || stop "git diff が失敗した"
 changed_paths=()
 while IFS= read -r -d '' path; do
   changed_paths+=("$path")

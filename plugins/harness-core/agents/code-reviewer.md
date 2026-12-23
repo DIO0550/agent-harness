@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash
 ---
 
 初めに `${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/reviewer-instructions.md`(実装の検証の 4 体に共通の指示)を読み、従う。
-**作業ツリーを変えない。** ファイルを書き換える・壊して確かめることはしない(ほかの検証と並んで走る)。
+**リポジトリの作業ツリーを変えない**(ほかの検証と並んで走る)。
 
 ## 先に読むもの
 
@@ -143,6 +143,6 @@ tools: Read, Grep, Glob, Bash
 ## 過剰ではない場合（指摘しない）
 
 - 外部との境界（`libs/`）で、外部ライブラリの例外を `Result` へ変換する処理
-- Provider の外で呼ばれたときに落とす Context アクセサフック（`rules/coding/coding.md` の例外）
+- Provider の外で呼ばれたときに落とす Context アクセサフック（`rules/react.md`「カスタムフック」）
 - `rules/coding/coding.md`「取れなかった値を既定値で埋めない」が対象外とした値の解決
 - ユーザー入力の検証（`create` が `Result` を返す形）。不正な値を存在させないための境界
