@@ -83,3 +83,6 @@ bash harness/githooks/lint-shell-scripts-cases.sh
 
 echo "pre-push: 実装の検証で呼ぶエージェントを選ぶ判定表"
 bash plugins/harness-core/skills/implementation-flow/scripts/select-reviewers-cases.sh
+
+echo "pre-push: 実装方式の試作を検査するスクリプトの判定表"
+bash plugins/harness-core/skills/arena/scripts/check-candidates-cases.sh
