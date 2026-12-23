@@ -5,6 +5,10 @@
 #
 # 使う側は `work`(作業ディレクトリ)を決めてから source し、`place_files` を呼ぶ。
 
+# 最初のコマンドより前に置いた指示なので、ファイル全体に効く。`own_origin` のように source した側だけが読む
+# 変数は、このファイルの中では未使用と出る。
+# shellcheck disable=SC2034
+
 own_origin="https://github.com/acme/widgets"
 proposal_line='種類の提案: flow:feature（根拠）'
 sections_body='## ゴール
@@ -46,7 +50,7 @@ expand_section_tokens() {
 # 本文のファイルを `$work` に置く。`big.md` は提案の行を持つが 1 MiB を超え、`sub/rel.md` は `cd sub` の後の
 # 相対パスで読まれるはずのもの(作業ディレクトリ直下に `rel.md` は置かない)。
 place_files() {
-  mkdir -p "$work/sub" "$work/elsewhere"
+  mkdir -p "${work:?}/sub" "$work/elsewhere"
   printf '前置き\n%s\n\n%s\n' "$proposal_line" "$sections_body" >"$work/prop.md"
   printf '本文だけ\n' >"$work/plain.md"
   { printf '%s\n' "$proposal_line"; head -c 1100000 /dev/zero | tr '\0' 'a'; } >"$work/big.md"

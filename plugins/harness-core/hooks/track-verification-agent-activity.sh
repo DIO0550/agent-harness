@@ -10,9 +10,9 @@
 #
 # 呼び出し単位では相関を取らない。Task/Agent の PreToolUse と PostToolUse には同じ `tool_use_id` が
 # 載る(実測)が、「現在何件実行中か」はマーカーファイルの数だけで答えられるので使っていない
-# (FIFO: 開始で1つ作り、終了で同じ種類の最も古い1つを消す。どれを消すかを問わなくても
-# 種類ごとの総数は合う)。ファイル名に種類を入れるのは、印の有効期間を種類で変えるため
-# (block-git-during-verification-agent.sh)。
+# (FIFO: 開始で1つ作り、終了で同じ種類の最も古い1つを消す)。古いほうを消すのは、印が種類ごとの
+# 有効期間で無視されるため。新しいほうを消すと期限切れの古い印が残り、実行中のエージェントを守れない。
+# ファイル名に種類を入れるのは、印の有効期間を種類で変えるため(block-git-during-verification-agent.sh)。
 #
 # 「終了」は Task/Agent の PostToolUse で、エージェントの完了ではない。前面で起動すると完了時に来る
 # (背景へ移された場合は、移された時点で来ると読める)が、背景で起動すると起動の直後に来るので、
@@ -76,7 +76,13 @@ case "$event_name" in
     mktemp "$lock_dir/active.$subagent_type.XXXXXX" >/dev/null 2>&1 || true
     ;;
   PostToolUse)
-    oldest="$(ls -1t "$lock_dir"/active."$subagent_type".* 2>/dev/null | tail -1)"
+    oldest=""
+    for marker in "$lock_dir"/active."$subagent_type".*; do
+      [ -e "$marker" ] || continue
+      is_oldest_so_far=false
+      { [ -z "$oldest" ] || [ "$marker" -ot "$oldest" ]; } && is_oldest_so_far=true
+      [ "$is_oldest_so_far" = true ] && oldest="$marker"
+    done
     [ -n "$oldest" ] && rm -f "$oldest" 2>/dev/null
     ;;
 esac

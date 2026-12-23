@@ -12,6 +12,9 @@
 #
 # 覆うのは「履歴の形 → 終了コードと出力の文」。CI の配線(`fetch-depth`・PR では `HEAD^1` が
 # マージコミットの 1 つ目の親であること・main の push の `github.event.before`)は覆えないので、CI のログで確かめる。
+
+# ケース名の中のバッククォートは Markdown の字句として書いている（展開させない）。
+# shellcheck disable=SC2016
 set -uo pipefail
 
 scripts_dir="$(cd "$(dirname "$0")" && pwd)"
