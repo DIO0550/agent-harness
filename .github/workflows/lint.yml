@@ -1,5 +1,4 @@
-# git が追跡するシェルスクリプトの構文と shellcheck を CI でも走らせる。手元の pre-push は shellcheck が無いと飛ばすので、
-# ここでは飛ばさない。shellcheck が無ければ「道具の版」で落ち、lint-shell-scripts.sh も引数無しで呼ぶので 127 で落ちる（何が走るかは
+# git が追跡するシェルスクリプトの構文と shellcheck を CI でも、飛ばさずに走らせる（手元の pre-push との違いとロケールは
 # harness/githooks/README.md「何が走るか」）。
 #
 # - harness.yml には足さない。harness.yml は scaffold/templates の写しと同一であることを drift-cases.sh が照合し、
@@ -27,7 +26,7 @@ jobs:
     name: shellcheck
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # POSIX ロケールの shellcheck は、非 ASCII を含む行の指摘を書き出せずに commitBuffer の誤りで終わり、指摘の中身が出ない。
+    # POSIX ロケールでは日本語を含む行の指摘の中身が出ない。
     env:
       LC_ALL: C.UTF-8
     steps:

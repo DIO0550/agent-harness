@@ -5,7 +5,10 @@
 #
 # 使う側は `work`(作業ディレクトリ)を決めてから source し、`place_files` を呼ぶ。
 
+# 最初のコマンドより前に置いた指示なので、ファイル全体に効く。`own_origin` のように source した側だけが読む
+# 変数は、このファイルの中では未使用と出る。
 # shellcheck disable=SC2034
+
 own_origin="https://github.com/acme/widgets"
 proposal_line='種類の提案: flow:feature（根拠）'
 sections_body='## ゴール

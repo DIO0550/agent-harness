@@ -66,16 +66,35 @@ git_verdict() {
   judge_payload "$block_hook" "$(git_payload "$@")"
 }
 
+# 指定した秒数だけ前の時刻を `touch -t` の綴りで返す。`date -d @` は GNU、`date -r` は BSD の綴り。
+#
+# @param $1 戻す秒数
+# @returns `[[CC]YY]MMDDhhmm[.SS]` の時刻
+stamp_seconds_ago() {
+  local backdated
+  backdated=$(( $(date +%s) - $1 ))
+  date -d "@$backdated" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$backdated" +%Y%m%d%H%M.%S
+}
+
 # セッションの印をすべて指定した秒数だけ前の時刻へ戻す。印の有効期間(種類ごとに違う)を
-# 確かめるため。`date -d @` は GNU、`date -r` は BSD の綴り。
+# 確かめるため。
 #
 # @param $1 セッション
 # @param $2 戻す秒数
 backdate_markers() {
-  local backdated stamp
-  backdated=$(( $(date +%s) - $2 ))
-  stamp="$(date -d "@$backdated" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$backdated" +%Y%m%d%H%M.%S)"
-  touch -t "$stamp" "$TMPDIR/agent-harness-verification-agents-$1"/active.*
+  touch -t "$(stamp_seconds_ago "$2")" "$TMPDIR/agent-harness-verification-agents-$1"/active.*
+}
+
+# 名前を決めた印を、指定した秒数だけ前の時刻で作る。track の付ける名前は乱数で並びが決まらないので、
+# 名前順と時刻順の食い違いを確かめるときだけこれで置く。
+#
+# @param $1 セッション
+# @param $2 印の名前(`active.<subagent_type>.<接尾辞>`)
+# @param $3 戻す秒数
+place_marker() {
+  local lock_dir="$TMPDIR/agent-harness-verification-agents-$1"
+  mkdir -p "$lock_dir"
+  touch -t "$(stamp_seconds_ago "$3")" "$lock_dir/$2"
 }
 
 # 1 件の結果を報告し、食い違いがあれば表全体を落とす。
@@ -166,12 +185,17 @@ agent_verdict s23 PreToolUse "$foreground_implementation_reviewer" >/dev/null
 agent_verdict s23 PostToolUse "$foreground_implementation_reviewer" >/dev/null
 expect deny "$(git_verdict s23)" "同じ種類を 2 件起動して 1 件だけ終わっても、残る 1 件の実行中は git add が拒否される"
 
-# 同じ種類で最も新しい印を消す実装だと、1 時間前の印が残って無視され、git add が通る。
-agent_verdict s33 PreToolUse "$foreground_implementation_reviewer" >/dev/null
-backdate_markers s33 3600
-agent_verdict s33 PreToolUse "$foreground_implementation_reviewer" >/dev/null
+# 同じ種類で最も新しい印を消す実装だと、1 時間前の印が残って無視され、git add が通る。古い印を
+# 名前順の前と後の両方に置くのは、時刻を見ず名前順の最初か最後を消す実装もどちらかで落とすため。
+place_marker s33 active.implementation-reviewer.aaaaaa 3600
+place_marker s33 active.implementation-reviewer.zzzzzz 0
 agent_verdict s33 PostToolUse "$foreground_implementation_reviewer" >/dev/null
-expect deny "$(git_verdict s33)" "同じ種類の印が 2 つあるとき、終わって消えるのは古いほうで、新しい印の実行中は git add が拒否される"
+expect deny "$(git_verdict s33)" "同じ種類の印が 2 つあり名前順で前が古いとき、終わって消えるのは古いほうで、新しい印の実行中は git add が拒否される"
+
+place_marker s34 active.implementation-reviewer.zzzzzz 3600
+place_marker s34 active.implementation-reviewer.aaaaaa 0
+agent_verdict s34 PostToolUse "$foreground_implementation_reviewer" >/dev/null
+expect deny "$(git_verdict s34)" "同じ種類の印が 2 つあり名前順で後が古いとき、終わって消えるのは古いほうで、新しい印の実行中は git add が拒否される"
 
 agent_verdict s19 PreToolUse "$foreground_implementer" >/dev/null
 backdate_markers s19 3600
