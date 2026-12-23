@@ -46,6 +46,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import ssl
 import subprocess
 import sys
@@ -153,7 +154,7 @@ for name in ("GITHUB_TOKEN", "GH_TOKEN"):
 
 def expand(text):
     text = text.replace("@SJ", json_sections).replace("@S", literal_sections)
-    return text.replace("⏎", "\n").replace("⇥", "\t").replace("¦", "|").replace("@W", work)
+    return text.replace("⏎", "\n").replace("⇥", "\t").replace("¦", "|").replace("@W", shlex.quote(work))
 
 
 def detector_passes(command):

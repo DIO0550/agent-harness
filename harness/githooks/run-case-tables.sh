@@ -35,6 +35,9 @@ trap 'rm -rf -- "$spaced_tmp_parent"' EXIT
 mkdir "$spaced_tmp_parent/with space"
 TMPDIR="$spaced_tmp_parent/with space" bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
 
+echo "pre-push: Issue の作業の種類の判定表（空白を含む TMPDIR）"
+TMPDIR="$spaced_tmp_parent/with space" bash plugins/harness-core/hooks/lib/issue-flow-kind-cases.sh
+
 echo "pre-push: git add -A の拒否の判定表"
 bash plugins/harness-core/hooks/lib/git-add-all-cases.sh
 

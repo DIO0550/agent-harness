@@ -14,7 +14,7 @@
 # - 検出器の表は `期待|分類|形|ケース名|入力`。分類は deny のときの種別の末尾(`missing` など)で、他は `-`。
 #   形は `bash`(入力 `cwd` に作業ディレクトリを載せ、別のディレクトリから走らせる)・`bash-nocwd`(`cwd` を
 #   載せず、作業ディレクトリから走らせる)・`mcp`(入力は `mcp__github__issue_write` の `tool_input` の JSON)。
-#   入力の `⏎` は改行、`⇥` はタブ、`¦` は `|`、`@W` は作業ディレクトリ、`@S` / `@SJ` は Bash / JSON 用の共通節に置き換える
+#   入力の `⏎` は改行、`⇥` はタブ、`¦` は `|`、`@W` はシェルの 1 語としてクォートした作業ディレクトリ、`@S` / `@SJ` は Bash / JSON 用の共通節に置き換える
 # - origin の表は `期待|origin の URL|ケース名|入力`。自リポジトリの決め方を見る
 # - フックの表は `期待|検出器|python3|jq|ケース名|入力`。フックを一時ディレクトリへ写して走らせる
 #   (検出器を落とす・python3 や jq を起動できなくする差し替え口を、本番のフックに残さないため)。
@@ -187,6 +187,7 @@ detector_runner="$(cat <<'PY'
 import importlib.util
 import json
 import os
+import shlex
 import sys
 import traceback
 
@@ -206,7 +207,7 @@ def hook_input(form, text):
 
 def verdict(form, origin, category, text):
     os.chdir(work if form == "bash-nocwd" else os.path.join(work, "elsewhere"))
-    expanded = text.replace("⏎", "\n").replace("⇥", "\t").replace("¦", "|").replace("@W", work)
+    expanded = text.replace("⏎", "\n").replace("⇥", "\t").replace("¦", "|").replace("@W", shlex.quote(work))
     try:
         data = hook_input(form, expanded)
         findings = detector.findings_for(data, detector.context_for(data, origin))
