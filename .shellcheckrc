@@ -1,0 +1,4 @@
+# `source "$lib_dir/case-table.sh"` のような source を、読む側のスクリプトの置き場から辿る。
+source-path=SCRIPTDIR
+# 辿った先のファイルも読む（読まないと、そこで定義した変数を使う行が未定義として出る）。
+external-sources=true

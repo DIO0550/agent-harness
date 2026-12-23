@@ -29,6 +29,9 @@
 #   通算      全記録での件数。語彙が飽和していないかを目視するときの参考
 #   以降      最後の介入より後の記録の本数（「介入後 N 本再発ゼロ」の N）
 #   最終介入  最後に置いた層と、その回の PR 番号。無ければ「未介入」
+
+# grep / sed の式の中のバッククォートは記録の Markdown の字句で、展開させない。
+# shellcheck disable=SC2016
 set -euo pipefail
 
 arguments_are_accepted=false
@@ -167,6 +170,16 @@ if [ "${#existing_records[@]}" -eq 0 ]; then
   exit 0
 fi
 
+# 値が上限を超えていれば、行末に添える印を書く。超えていなければ何も書かない。
+#
+# @param $1 値
+# @param $2 上限
+over_limit_mark() {
+  if [ "$1" -gt "$2" ]; then
+    printf ' ← 超過'
+  fi
+}
+
 # 語彙表にあるのに記録へ 1 件も出ていない分類を 1 行 1 件で返す。
 # 「効いているから 0」と「読まれていないから 0」は記録では区別できないので、
 # 強制の有無での切り分けは harness-growth の Step 3 が行う。
@@ -296,14 +309,14 @@ if [ "${1:-}" = "--shrink" ]; then
   loaded="$(loaded_lines)"
   if cap="$(cap_value 2>/dev/null)"; then
     printf '     %-34s %4s / %s 行%s\n' "AGENTS.md + paths の無い rules/" "$loaded" "$cap" \
-      "$([ "$loaded" -gt "$cap" ] && printf ' ← 超過' || true)"
+      "$(over_limit_mark "$loaded" "$cap")"
   else
     printf '     %-34s %4s 行（always-loaded-cap を読めない。--ratchet が理由を出す）\n' "AGENTS.md + paths の無い rules/" "$loaded"
   fi
   printf '     %-34s %4s 行\n' "paths 付きの rules/" "$(loaded_lines scoped)"
   growth="$(wc -l < "$HARNESS_CORE_ROOT/skills/harness-growth/SKILL.md")"
   printf '     %-34s %4s / %s 行%s\n\n' "harness-growth/SKILL.md" "$growth" 200 \
-    "$([ "$growth" -gt 200 ] && printf ' ← 超過' || true)"
+    "$(over_limit_mark "$growth" 200)"
 
   # 装置(スキル・エージェント)の間引き候補。記録の「## 発火」の行から数える。
   # フックはここでは数えない(予防装置は発火 0 が「効いている」でありうるため。

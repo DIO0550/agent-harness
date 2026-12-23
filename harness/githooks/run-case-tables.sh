@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# プラグインと .github/scripts/ の判定表を走らせる。除くものと呼ぶ側は harness/githooks/README.md「何が走るか」の表。
+# プラグイン・.github/scripts/・harness/githooks/ の判定表を走らせる。除くものと呼ぶ側は harness/githooks/README.md「何が走るか」の表。
 # python3 と jq が要る（無い環境で飛ばすか落とすかは呼ぶ側が決める）。
 set -e
 
@@ -74,3 +74,6 @@ bash plugins/harness-core/hooks/lib/unrunnable-cases.sh
 
 echo "pre-push: 標準入出力の文字コードを変えた表の補助の判定表"
 bash plugins/harness-core/hooks/lib/stdio-encoding-report-cases.sh
+
+echo "pre-push: シェルスクリプトの構文と shellcheck の終了コードの判定表"
+bash harness/githooks/lint-shell-scripts-cases.sh

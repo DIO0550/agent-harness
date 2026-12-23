@@ -40,6 +40,9 @@
 # フックへ流す `run_case_table` を通らない)。
 #
 # 検出器と JSON の組み立てに python3 を使う(jq は使わない)。python3 が無いと表が 1 件も走らず NG になる。
+
+# sed の式の中のバッククォートは Markdown の字句で、展開させない。
+# shellcheck disable=SC2016
 set -uo pipefail
 
 # 外側のリポジトリを指す git の環境変数を落とす(立ったまま、フックの写しで `git init` すると本物の

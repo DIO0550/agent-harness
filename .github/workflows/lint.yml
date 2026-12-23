@@ -1,0 +1,45 @@
+# git が追跡するシェルスクリプトの構文と shellcheck を CI でも、飛ばさずに走らせる（手元の pre-push との違いとロケールは
+# harness/githooks/README.md「何が走るか」）。
+#
+# - harness.yml には足さない。harness.yml は scaffold/templates の写しと同一であることを drift-cases.sh が照合し、
+#   書き出し先の取り込み側には lint-shell-scripts.sh が無い
+# - case-tables.yml には足さない。あちらのワークフローとジョブの名前は判定表を指す
+# - ジョブは shellcheck だけを持つ。別の検査はこのジョブに足さず、別のジョブかワークフローに置く
+# - 必須チェックへの登録はリポジトリ設定で、ここからは変えられない。登録したらジョブ名を変えない
+#
+# `edited` は入れない（`pr-closing-issue.yml` 冒頭の方針）。
+name: lint
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # POSIX ロケールでは日本語を含む行の指摘の中身が出ない。
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      # パイプを置くと pipefail が無く、道具が無くても通る。
+      - name: 道具の版
+        run: |
+          locale
+          shellcheck --version
+
+      - name: シェルスクリプトの構文と shellcheck
+        run: bash harness/githooks/lint-shell-scripts.sh

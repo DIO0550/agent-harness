@@ -10,6 +10,9 @@
 # 報告の形（`ok   <期待> <ケース名>` / `NG   expected=<期待> got=<実際>  <ケース名>`）は harness-core
 # プラグインの判定表と揃えてあるが、走行部はここに自前で持つ。この表は対象リポジトリへも写され、
 # そこにはプラグインの `hooks/lib/` が無い（CI もプラグインを読まない）ため。
+
+# fixture の記録へ書くバッククォートは Markdown の字句で、展開させない。
+# shellcheck disable=SC2016
 set -uo pipefail
 
 records_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -324,6 +327,14 @@ report 0 "$(exit_code_of run_count_with_root ../plugin --unused)" "HARNESS_CORE_
 
 build_tree agents=2 rules=3 cap=5 records=1
 report present "$(presence_of '/ 5 行' "$(run_count_with_root "$plugin" --shrink 2>&1)")" "--shrink は cap を分母に出す"
+
+build_tree agents=2 rules=3 cap=1 records=1
+report present "$(presence_of 'rules/ .* / 1 行 ← 超過' "$(run_count_with_root "$plugin" --shrink 2>&1)")" \
+  "--shrink は常時ロードの行数が cap を超えていれば、その行に超過の印を添える"
+
+build_tree agents=2 rules=3 cap=5 records=1
+report absent "$(presence_of 'rules/ .* 行 ← 超過' "$(run_count_with_root "$plugin" --shrink 2>&1)")" \
+  "--shrink は常時ロードの行数が cap ちょうどなら、超過の印を添えない"
 
 build_tree agents=2 rules=3 extra=list link=yes cap=5 records=1
 shrink_section="$(run_count_with_root "$plugin" --shrink 2>&1 | sed -n '/^3\. /,/^4\. /p')"

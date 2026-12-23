@@ -15,6 +15,9 @@
 # Python の表だけを走らせず `report_unrunnable` で報告する。TS / JS の構文解析器の `typescript` は、対象リポジトリの代わりに
 # `npm root -g` から読ませる(NODE_PATH)。node か typescript が無い環境では、TS / JS の表だけを走らせず `report_unrunnable` で報告する。
 # 処理系が無い・検出器が異常終了する経路は、PATH を組み替えて踏む。入力を組むのに jq を使う。
+
+# 書き出す偽の python3 の `$@` は、書き出した先のシェルで展開させる。
+# shellcheck disable=SC2016
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"

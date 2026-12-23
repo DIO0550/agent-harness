@@ -50,6 +50,7 @@ jobs:
           gh --version
           openssl version
           localedef --version
+          shellcheck --version
 
       - name: 判定表
         run: bash harness/githooks/run-case-tables.sh
