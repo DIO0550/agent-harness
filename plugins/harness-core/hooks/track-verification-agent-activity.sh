@@ -76,7 +76,13 @@ case "$event_name" in
     mktemp "$lock_dir/active.$subagent_type.XXXXXX" >/dev/null 2>&1 || true
     ;;
   PostToolUse)
-    oldest="$(ls -1t "$lock_dir"/active."$subagent_type".* 2>/dev/null | tail -1)"
+    oldest=""
+    for marker in "$lock_dir"/active."$subagent_type".*; do
+      [ -e "$marker" ] || continue
+      older_than_oldest=false
+      { [ -z "$oldest" ] || [ "$marker" -ot "$oldest" ]; } && older_than_oldest=true
+      [ "$older_than_oldest" = true ] && oldest="$marker"
+    done
     [ -n "$oldest" ] && rm -f "$oldest" 2>/dev/null
     ;;
 esac

@@ -24,6 +24,9 @@
 #
 # 報告は `hooks/lib/case-table.sh` の `report_case`。stack.json と frontmatter の読み取りと、節への名指しの照合に
 # python3 を使う。
+
+# grep の式の中のバッククォートは Markdown の字句で、展開させない。
+# shellcheck disable=SC2016
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -186,7 +189,7 @@ report_case 0 "$(library_case_law_extra_headings)" \
 # 名指す行の数。2 本を除くのは、置き場が無いことを確かめる側として綴りを持つため。
 plugin_lines_naming_case_law_tree() {
   grep -rnIE 'harness/case-law|common/case-law' "$plugin_root" |
-    grep -v -e "^$lib_dir/drift-cases.sh:" -e "^$lib_dir/scaffold-cases.sh:" | wc -l | tr -d ' '
+    grep -c -v -e "^$lib_dir/drift-cases.sh:" -e "^$lib_dir/scaffold-cases.sh:"
 }
 
 report_case 0 "$(plugin_lines_naming_case_law_tree)" \

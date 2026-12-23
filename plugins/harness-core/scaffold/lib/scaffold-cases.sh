@@ -15,6 +15,9 @@
 # 引く installed_plugins.json を、走らせる人の `~/.claude` から切り離すため。
 #
 # 報告は `hooks/lib/case-table.sh` の `report_case`。JSON の読み書きに python3 を使う。
+
+# `${{ }}` は fixture に書く Actions の式の字句で、展開させない。
+# shellcheck disable=SC2016
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -903,7 +906,7 @@ apply_with_checks() {
 # @param $2 detect の JSON（既定は `base_detect`）
 plan_stderr_with_answers() {
   write_plan_inputs "$1" "${2:-$base_detect}"
-  run_scaffold_keeping_stderr plan 2>&1 >/dev/null
+  { run_scaffold_keeping_stderr plan >/dev/null; } 2>&1
 }
 
 # answers に stacks と check_commands を書く（plan で見るケース用）。

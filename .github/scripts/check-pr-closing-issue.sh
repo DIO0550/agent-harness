@@ -24,6 +24,9 @@
 # **クエリ本体は CI でしか動かせない。** 判定表(`check-pr-closing-issue-cases.sh`)は
 # 「問い合わせ結果 → 終了コード」と「5xx のときの再試行」を `gh` の差し替えで覆うが、
 # クエリのフィールド名・`permissions` の過不足が分かるのは CI で実際に叩いたときだけ。
+
+# GraphQL の問い合わせの `$` は gh が渡す変数の字句で、シェルに展開させない。
+# shellcheck disable=SC2016
 set -euo pipefail
 
 # PR が閉じる Issue と、変更したファイルを 1 度の問い合わせで取る。

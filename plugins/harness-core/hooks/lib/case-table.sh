@@ -44,6 +44,7 @@
 # `Argument list too long` でフックまで届かないため(実測)。
 
 # 食い違ったケースがあれば 1 になる。
+# shellcheck disable=SC2034
 cases_failed=0
 
 # `report_case` を呼んだ回数。

@@ -5,6 +5,9 @@
 #
 # 使い方: bash plugins/harness-core/hooks/lib/unrunnable-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら扱いが変わっている。
+
+# bash -c へ渡す本文の `$1` などは、その先のシェルで展開させる。
+# shellcheck disable=SC2016
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"

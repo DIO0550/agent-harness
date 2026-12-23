@@ -72,9 +72,9 @@ git_verdict() {
 # @param $1 セッション
 # @param $2 戻す秒数
 backdate_markers() {
-  local then stamp
-  then=$(( $(date +%s) - $2 ))
-  stamp="$(date -d "@$then" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$then" +%Y%m%d%H%M.%S)"
+  local backdated stamp
+  backdated=$(( $(date +%s) - $2 ))
+  stamp="$(date -d "@$backdated" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$backdated" +%Y%m%d%H%M.%S)"
   touch -t "$stamp" "$TMPDIR/agent-harness-verification-agents-$1"/active.*
 }
 
@@ -165,6 +165,13 @@ agent_verdict s23 PreToolUse "$foreground_implementation_reviewer" >/dev/null
 agent_verdict s23 PreToolUse "$foreground_implementation_reviewer" >/dev/null
 agent_verdict s23 PostToolUse "$foreground_implementation_reviewer" >/dev/null
 expect deny "$(git_verdict s23)" "同じ種類を 2 件起動して 1 件だけ終わっても、残る 1 件の実行中は git add が拒否される"
+
+# 同じ種類で最も新しい印を消す実装だと、1 時間前の印が残って無視され、git add が通る。
+agent_verdict s33 PreToolUse "$foreground_implementation_reviewer" >/dev/null
+backdate_markers s33 3600
+agent_verdict s33 PreToolUse "$foreground_implementation_reviewer" >/dev/null
+agent_verdict s33 PostToolUse "$foreground_implementation_reviewer" >/dev/null
+expect deny "$(git_verdict s33)" "同じ種類の印が 2 つあるとき、終わって消えるのは古いほうで、新しい印の実行中は git add が拒否される"
 
 agent_verdict s19 PreToolUse "$foreground_implementer" >/dev/null
 backdate_markers s19 3600

@@ -68,8 +68,9 @@ runtime_flags() {
 # @param $1 処理系 / $2 検出器のパス
 # @returns 0 で終わった・報告の行を出して 1 で終わったなら 0、構文解析器が見つからない(exit 3)なら 3、それ以外は 1
 detector_report() {
-  local runtime="$1" detector="$2" output status=0
-  output="$("$runtime" $(runtime_flags "$runtime") "$detector")" || status=$?
+  local runtime="$1" detector="$2" flag output status=0
+  flag="$(runtime_flags "$runtime")"
+  output="$("$runtime" ${flag:+"$flag"} "$detector")" || status=$?
   [ "$status" -eq 3 ] && return 3
   [ "$status" -eq 0 ] && return 0
   [ "$status" -eq 1 ] || return 1
