@@ -8,9 +8,11 @@
 #
 # 表の 1 行は `見るもの|期待|リポジトリの形|起動する場所|環境|ケース名`。
 #   見るもの: `path`(走らせた後の `repo` の値。無ければ `unset`、空なら `empty`)・`other-path`(環境変数が指す
-#             別のリポジトリの値)・`notice`(通知の種類。`notice_kind`)
+#             別のリポジトリの値)・`notice`(通知の種類。`notice_kind`)・`script`(配線のスクリプトが走ったか。
+#             `script_run_state`。`marking-script` の形でだけ使う)
 #   リポジトリの形: `prepare_repo`。配線のスクリプトは `scaffold/templates/` の写しを使う
-#   起動する場所: 一時ディレクトリからの相対パス。`.` は `repo` を直下に持つ、リポジトリでない親ディレクトリ
+#   起動する場所: 一時ディレクトリからの相対パス。`.` は `repo` を直下に持つ、リポジトリでない親ディレクトリ。
+#             `@@` は改行に置き換わる
 #   環境: `run_hook`
 set -uo pipefail
 
@@ -19,21 +21,28 @@ source "$lib_dir/case-table.sh"
 
 hook="$lib_dir/../wire-githooks.sh"
 wiring_script="$lib_dir/../../scaffold/templates/harness/githooks/set-hooks-path.sh"
+
+# 呼び出し元の git の環境と、この環境の global / system の設定を外す(pre-push から走ると GIT_DIR が渡る)。
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_TEMPLATE_DIR
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
-# 呼び出し元の git の環境と、この環境の global / system の設定を外す(pre-push から走ると GIT_DIR が渡る)。
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$work/global" GIT_CEILING_DIRECTORIES="$work"
+# 一時ディレクトリがリポジトリの中にあると、リポジトリでない形のケースが外側の `core.hooksPath` を読み書きする。
+if git -C "$work" rev-parse --git-dir >/dev/null 2>&1; then
+  printf 'NG   一時ディレクトリ(%s)が git リポジトリの中にある。TMPDIR をリポジトリの外へ向けて走らせ直す\n' "$work"
+  exit 1
+fi
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$work/global"
 
 # git だけが無い PATH。
 no_git_bin="$work/no-git-bin"
 mkdir "$no_git_bin"
 for tool in bash cat; do ln -s "$(command -v "$tool")" "$no_git_bin/$tool"; done
 
+# @param $1 配線のスクリプトを置くリポジトリのパス
 place_wiring_script() {
-  mkdir -p "$work/repo/harness/githooks" "$work/repo/sub"
-  cp "$wiring_script" "$work/repo/harness/githooks/set-hooks-path.sh"
+  mkdir -p "$1/harness/githooks" "$1/sub"
+  cp "$wiring_script" "$1/harness/githooks/set-hooks-path.sh"
 }
 
 # @param $1 置くファイルのパス
@@ -61,14 +70,14 @@ prepare_repo() {
   mkdir "$repo"
   git init -q "$work/other"
   if [ "$1" = not-repo ]; then
-    place_wiring_script
+    place_wiring_script "$repo"
     return 0
   fi
   git init -q "$repo"
   rm -rf "$repo/.git/hooks"
   mkdir "$repo/.git/hooks"
   [ "$1" = no-script ] && { mkdir "$repo/sub"; return 0; }
-  place_wiring_script
+  place_wiring_script "$repo"
   case "$1" in
     fresh) ;;
     sample-only) place_executable "$repo/.git/hooks/pre-push.sample" ;;
@@ -82,6 +91,9 @@ prepare_repo() {
     global:*) git config --global core.hooksPath "${1#global:}" ;;
     no-op-script) printf 'exit 0\n' >"$repo/harness/githooks/set-hooks-path.sh" ;;
     failing-script) printf 'echo "a\\"b"\nexit 3\n' >"$repo/harness/githooks/set-hooks-path.sh" ;;
+    marking-script) printf ': >script-ran\n' >"$repo/harness/githooks/set-hooks-path.sh" ;;
+    broken-child) place_wiring_script "$repo/child" && mkdir "$repo/child/.git" ;;
+    newline-child) git init -q "$repo/child"$'\n' && place_wiring_script "$repo/child"$'\n' ;;
     linked) place_linked_worktree ;;
     linked-default-hook) place_linked_worktree && place_executable "$repo/.git/hooks/post-checkout" ;;
     *) return 1 ;;
@@ -91,7 +103,9 @@ prepare_repo() {
 # 環境を変えてフックを走らせ、フックの標準出力を書く。
 #
 # @param $1 環境。`plain`(そのまま)・`no-git`(PATH に git が無い)・`foreign-git`(GIT_DIR・GIT_WORK_TREE・
-#           GIT_COMMON_DIR が `other` を指す)
+#           GIT_COMMON_DIR が `other` を指す)・`foreign-work-tree`(GIT_WORK_TREE だけが `other` を指す)・
+#           `foreign-config`(GIT_CONFIG が `other` の設定ファイルを指す)・`env-hooks-path`(環境変数で渡した
+#           `core.hooksPath` が別の置き場を指す)・`other-owner`(git が所有者違いとみなして拒む)
 # @param $2 `CLAUDE_PROJECT_DIR` に渡すパス
 # @returns フックの終了コード。知らない環境ならフックを走らせずに 64
 run_hook() {
@@ -102,6 +116,12 @@ run_hook() {
     foreign-git)
       assignments+=("GIT_DIR=$work/other/.git" "GIT_WORK_TREE=$work/other" "GIT_COMMON_DIR=$work/other/.git")
       ;;
+    foreign-work-tree) assignments+=("GIT_WORK_TREE=$work/other") ;;
+    foreign-config) assignments+=("GIT_CONFIG=$work/other/.git/config") ;;
+    env-hooks-path)
+      assignments+=("GIT_CONFIG_COUNT=1" "GIT_CONFIG_KEY_0=core.hooksPath" "GIT_CONFIG_VALUE_0=/opt/hooks")
+      ;;
+    other-owner) assignments+=("GIT_TEST_ASSUME_DIFFERENT_OWNER=1") ;;
     *) return 64 ;;
   esac
   printf '{"hook_event_name":"SessionStart"}' | (cd "$work" && env "${assignments[@]}" bash "$hook" 2>/dev/null)
@@ -118,10 +138,20 @@ effective_hooks_path() {
   printf '%s' "${value:-empty}"
 }
 
+# 配線のスクリプトが走ったかを、`marking-script` の形のスクリプトが残す印で見て書く。
+#
+# @param $1 リポジトリのパス / $2 フックの終了コード
+# @returns `ran` か `not-ran`。フックが 0 で終わっていなければ `error(...)`
+script_run_state() {
+  [ "$2" -eq 0 ] || { printf 'error(exit=%s)' "$2"; return 0; }
+  [ -e "$1/script-ran" ] && { printf 'ran'; return 0; }
+  printf 'not-ran'
+}
+
 # 通知の種類を書く。
 #
 # @param $1 フックの標準出力 / $2 フックの終了コード
-# @returns `silent`(何も出さない)・`other-hooks`(別の置き場が効いている)・`unwired`(向けられなかった)・
+# @returns `silent`(何も出さない)・`other-hooks`(別の置き場か、フックを切る指定が効いている)・`unwired`(向けられなかった)・
 #          `sibling-repos`(リポジトリを並べた親ディレクトリの起動)、どれか 1 つに決まらなければ `error(...)`
 notice_kind() {
   [ "$2" -eq 0 ] || { printf 'error(exit=%s)' "$2"; return 0; }
@@ -134,7 +164,7 @@ try:
 except Exception as error:
     raise SystemExit(print("error(json: %s)" % type(error).__name__))
 kinds = {
-    "別の git フックの置き場が効いている": "other-hooks",
+    "別の git フックの置き場": "other-hooks",
     "向けられなかった": "unwired",
     "リポジトリを並べた親ディレクトリ": "sibling-repos",
 }
@@ -147,11 +177,12 @@ print(matched[0] if is_known_notice else "error(event=%s kinds=%s)" % (event, le
 cases_before=$cases_reported
 while IFS='|' read -r aspect expected shape start environment label; do
   prepare_repo "$shape" || { report_case "$expected" "error(形を作れない: $shape)" "$label"; continue; }
-  output="$(run_hook "$environment" "$work/$start")"
+  output="$(run_hook "$environment" "$work/${start//@@/$'\n'}")"
   status=$?
   case "$aspect" in
     path) got="$(effective_hooks_path "$work/repo" "$status")" ;;
     other-path) got="$(effective_hooks_path "$work/other" "$status")" ;;
+    script) got="$(script_run_state "$work/repo" "$status")" ;;
     notice) got="$(notice_kind "$output" "$status")" ;;
     *) got="error(aspect=$aspect)" ;;
   esac
@@ -188,6 +219,14 @@ notice|other-hooks|linked-default-hook|linked|plain|共有の既定の置き場�
 path|harness/githooks|folder-only|repo|plain|既定の置き場にフォルダしか無ければ向ける
 notice|sibling-repos|fresh|.|plain|push 前検査を持つリポジトリを並べた親ディレクトリで起動すると、配線していないと知らせる
 path|unset|fresh|.|plain|同じ起動で、並んだリポジトリの設定は変えない
+script|ran|marking-script|repo|plain|向いていないリポジトリでは、配線のスクリプトを走らせる
+script|not-ran|marking-script|repo|other-owner|git が所有者違いで拒むリポジトリでは、配線のスクリプトを走らせない
+notice|unwired|global:/opt/hooks|repo|other-owner|git が所有者違いで拒むリポジトリでは、別の値が global にあっても、向けられなかったほうを知らせる
+path|unset|broken-child|repo/child|plain|壊れた .git を持つフォルダで起動しても、外側のリポジトリの設定は変えない
+notice|other-hooks|fresh|repo|env-hooks-path|別の値が環境変数で渡されていれば知らせる
+path|harness/githooks|fresh|repo|foreign-work-tree|別のリポジトリを指す GIT_WORK_TREE だけが渡されても、開いたリポジトリを向ける
+path|harness/githooks|fresh|repo|foreign-config|別の設定ファイルを指す GIT_CONFIG があっても、開いたリポジトリを向ける
+path|unset|newline-child|repo/child@@|plain|名前の末尾が改行のリポジトリで起動しても、外側のリポジトリの設定は変えない
 CASES
 report_cases_ran CASES "$cases_before"
 
