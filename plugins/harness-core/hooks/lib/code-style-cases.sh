@@ -420,6 +420,12 @@ deny|閉じ括弧が欠けた入れ子も止める(構文エラーも回復し�
 overdeny|テストの枠組み以外から読んだ同じ名前の関数の入れ子も止める(名前だけで見るため)|a.test.ts|import { describe } from './dsl';@@describe('a', () => {@@  describe('b', () => {});@@});
 miss|外の関数に置いた describe を describe の中から呼ぶ形は止めない(呼び出し先を辿らない)|a.test.ts|function cases() {@@  describe('b', () => {});@@}@@describe('a', () => {@@  cases();@@});
 miss|mocha の既定の置き場(test/ の下で .test. を持たない)のファイルは見ない(テストのファイルとみなす綴りの外)|test/a.js|describe('a', () => {@@  describe('b', () => {});@@});
+pass|条件に関数を渡した skipIf の 1 段は通す|a.test.ts|describe.skipIf(() => ci)('b', () => {});
+miss|本体を名前で渡す入れ子は見ない(本体の関数を引数に持つ呼び出しだけをグルーピングと数える)|a.test.ts|describe('a', () => {@@  describe('b', body);@@});
+deny|オプションを名前と本体の間に置いた入れ子も止める|a.spec.ts|test.describe('a', () => {@@  test.describe('b', { tag: '@slow' }, () => {});@@});
+deny|本体の後に引数を置いた入れ子も止める|a.test.ts|describe('a', () => {@@  describe('b', () => {}, 1000);@@});
+pass|1 段の describe の中に並べた it は通す|a.test.ts|describe('a', () => {@@  it('b', () => {});@@});
+pass|名前でない式から始まる呼び出しは数えない|a.test.ts|describe('a', () => {@@  this.describe('b', () => {});@@});
 CASES
 report_cases_ran "Write の表" "$cases_before"
 
@@ -493,6 +499,9 @@ pass|書き換え前から閉じ括弧が欠けた入れ子を持つファイル
 deny|既存の describe を新しい describe で包むのを止める|a.test.ts|describe('b', () => {@@  test('x', () => {});@@});|describe('b', () => {@@  test('x', () => {});@@});|describe('a', () => {@@  describe('b', () => {@@    test('x', () => {});@@  });@@});
 pass|既存の入れ子の内側のオプションを書き換える編集は通す(見出しに名前の引数だけを含める)|a.test.ts|describe('a', () => {@@  describe('b', { timeout: 1000 }, () => {});@@});|1000|2000
 pass|既存の入れ子の内側の Playwright のタグを書き換える編集は通す(見出しに名前の引数だけを含める)|a.spec.ts|test.describe('a', () => {@@  test.describe('b', { tag: '@slow' }, () => {});@@});|'@slow'|'@fast'
+pass|既存の入れ子の skipIf の条件の関数を書き換える編集は通す|a.test.ts|describe('a', () => {@@  describe.skipIf(() => ci)('b', () => {});@@});|() => ci|() => !ci
+pass|既存の入れ子の skipIf の条件を関数に書き換える編集は通す(条件に関数を渡した skipIf の入れ子を 1 件と数える)|a.test.ts|describe('a', () => {@@  describe.skipIf(ci)('b', () => {});@@});|skipIf(ci)|skipIf(() => ci)
+pass|既存の入れ子の内側の名前の引数の中の空白だけを変える編集は通す(見出しの空白を詰める)|a.test.ts|describe('a', () => {@@  describe('b' + 'c', () => {});@@});|'b' + 'c'|'b'  +  'c'
 CASES
 report_cases_ran "Edit の表" "$cases_before"
 
@@ -514,6 +523,7 @@ deny の理由に、無名のアロー関数の引数の並びを載せる|a.ts|
 deny の理由に、コンストラクタの引数の並びを constructor の名前で載せる|a.ts|const x = 1;@@class C { constructor(a, b, c, d) {} }|parameter-count|:2: constructor(a, b, c, d) — 引数は 3 つまで
 deny の理由に、名前の無い関数式の引数の並びを function の形で載せる|a.ts|const x = 1;@@run(function (a, b, c, d) {});|parameter-count|:2: function (a, b, c, d) — 引数は 3 つまで
 deny の理由に、タグ・行・内側のグルーピングの見出しを載せる|a.test.ts|describe('a', () => {@@  describe.each([[1]])('n=%i', n => {});@@});|test-nesting|:2: describe.each('n=%i') — グルーピングの中にグルーピングを置かない
+deny の理由に、条件に関数を渡した skipIf の入れ子を名前を渡す呼び出しの見出しで載せる(件数は Edit の表の「条件を関数に書き換える」行が見る)|a.test.ts|describe('a', () => {@@  describe.skipIf(() => ci)('b', () => {});@@});|test-nesting|:2: describe.skipIf('b') — グルーピングの中にグルーピングを置かない
 CASES
 report_cases_ran "deny の理由の表" "$cases_before"
 
