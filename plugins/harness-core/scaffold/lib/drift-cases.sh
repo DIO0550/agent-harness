@@ -4,7 +4,7 @@
 # あわせて、対象リポジトリへ書き出す範囲（各スタックの rules を含む）に agent-harness・移植元の固有の綴りが
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
 # （`moved_section_reference_count.py`）を見る。プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
-# agent-harness に実在するかも数える。
+# agent-harness に実在するかも数える。`harness-init` が検出するパッケージマネージャに、`release-age.md` の表の行があるかも見る。
 #
 # 規約は観点ごとのフォルダ `rules/<観点>/` に、規範の `.md` と判例の `case-law.md` を並べて置く。library の `case-law.md` は
 # 対象リポジトリへ書き出す空の枠で、判例を持たない。各観点の `case-law.md` が自分だけを `paths:` に持つこと・library の枠が
@@ -22,8 +22,8 @@
 # `.claude/settings.json`（agent-harness はディレクトリをソースにする）、`case-law.md`（agent-harness は自分の判例を
 # 育て、library は空の枠のまま）、`always-loaded-cap`（リポジトリごとの値）、`AGENTS.md`。
 #
-# 報告は `hooks/lib/case-table.sh` の `report_case`。stack.json と frontmatter の読み取りと、節への名指しの照合に
-# python3 を使う。
+# 報告は `hooks/lib/case-table.sh` の `report_case`。stack.json と frontmatter の読み取りと、節への名指し・
+# `release-age.md` の照合に python3 を使う。
 
 # grep の式の中のバッククォートは Markdown の字句で、展開させない。
 # shellcheck disable=SC2016
@@ -134,6 +134,33 @@ report_case 'rules/**,harness/records/**,AGENTS.md,CLAUDE.md' "$(paths_of "$repo
 report_case '**/src/**,**/Sources/**,**/lib/**,**/libs/**,**/domain*/**,**/feature*/**,**/service*/**,**/adapter*/**,**/infra*/**' \
   "$(paths_of "$repo_root/rules/structure/structure.md")" \
   "rules/structure/structure.md の paths の並びが、言語に依らない「ソース・層・機能のフォルダらしい名前」の 9 本と一致する"
+report_case '**/package.json,**/pnpm-workspace.yaml,**/.npmrc,**/.yarnrc.yml,**/bunfig.toml,**/Cargo.toml,**/.cargo/config.toml,**/.cargo/config,**/rust-toolchain.toml,**/rust-toolchain,**/pom.xml,**/*.gradle,**/*.gradle.kts,**/libs.versions.toml,**/Package.swift,**/.github/dependabot.yml' \
+  "$(paths_of "$repo_root/rules/process/dependencies.md")" \
+  "rules/process/dependencies.md の paths の並びが、依存の宣言と取り込みの設定の 16 本と一致する"
+
+# `detect.py` の `Lockfiles` が返すパッケージマネージャのうち、`release-age.md` の表の 1 列目に無いものを `,` で繋いで書く。
+# すべてあれば `none`。
+managers_without_release_age_row() {
+  python3 -c '
+import re
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from detect import Lockfiles
+
+try:
+    text = open(sys.argv[2], encoding="utf-8").read()
+except OSError:
+    text = ""
+rows = [line for line in text.split("\n") if line.startswith("| `")]
+listed = {name for row in rows for name in re.findall(r"`([^`]+)`", row.split("|")[1])}
+print(",".join(sorted(set(Lockfiles.values()) - listed)) or "none")
+' "$plugin_root/scaffold" "$plugin_root/skills/harness-init/release-age.md" 2>&1
+}
+
+report_case none "$(managers_without_release_age_row)" \
+  "harness-init が検出するパッケージマネージャは、どれも release-age.md の表に行がある"
 
 # 観点フォルダ（rules の直下のフォルダ）のうち、`case-law.md` の `paths:` が `rules/<観点>/case-law.md` の 1 本だけでないものを
 # `<観点>=<paths の並び>` で `,` で繋いで書く。すべて揃っていれば `none`、観点フォルダが無ければそう書く。
