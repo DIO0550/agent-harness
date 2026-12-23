@@ -147,12 +147,12 @@ bash harness/records/count-cases.sh
 command -v jq >/dev/null && bash .github/scripts/check-pr-closing-issue-cases.sh
 ```
 
-`--ratchet` が落ちたら、出力の `<行数> / <上限> 行` の大小で分ける。どちらでも `always-loaded-cap` は sync が書き換えない。
+`--ratchet` が exit 1 で落ちたら、出力の `<行数> / <上限> 行` の大小で分ける。どちらでも `always-loaded-cap` は sync が書き換えない。
+exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude/rules` から読めない、など行数と上限が出ない)なら、標準エラーの理由をそのまま人に渡す。
 
 - 行数が上限より大きい(取り込んだ規約で常時ロードの行が増えた): `always-loaded-cap` を上げない(上げない決まり)。
   同じ行数を削るか、その取り込みをやめるか(`git checkout` で戻して Step 2 からやり直し、`keep` を選ぶ)を人に渡す
-- 行数が上限より小さい(取り込んだ規約で常時ロードの行が減った): 下げる値(出力の行数)を Step 9 で人に渡す。
-  人が `harness/records/always-loaded-cap` をその値へ下げてから `bash harness/githooks/pre-push` を走らせ直す
+- 行数が上限より小さい(取り込んだ規約で常時ロードの行が減った): 下げる値(出力の行数)を控え、Step 9 の 5 で渡す
 
 ## Step 9: 渡す
 
