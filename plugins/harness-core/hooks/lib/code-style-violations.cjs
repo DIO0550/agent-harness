@@ -11,13 +11,15 @@
  * | `[one-function-per-file]` | トップレベルの関数が 2 つ以上ある、または関数名がファイル名と違う | rules/naming/naming.md「ファイル名」 |
  * | `[nesting-depth]` | ブロックのネストが 4 段目に入る文を置いた(4 段目以上の文をそれぞれ 1 件) | rules/coding/coding.md「ルール」 |
  * | `[parameter-count]` | 本体を持つ関数(関数宣言・関数式・アロー・メソッド・getter / setter・コンストラクタ)の引数が 4 つ以上。`this` 引数は数えず、残余引数・分割代入・引数プロパティは 1 つと数える | rules/coding/coding.md「関数のシグネチャ」 |
+ * | `[test-nesting]` | テストのファイル(`TestFilePatterns`)で、グルーピングの呼び出し(`GroupingCallees` / `GroupingChainMembers`)の本体の中にグルーピングを置いた。内側を 1 件ずつ | rules/testing/testing.md「テストの書き方: ネスト禁止」 |
  *
  * 終了コード: 0 = 増えた違反が無い・対象外のファイル / 1 = 違反を報告した / 3 = 構文解析器(`typescript` の
  * コンパイラ API)が見つからない。それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
  *
  * 書き換え前から在った違反は数えない。既存の違反を抱えたファイルが、無関係な編集で止まらないようにするため。
- * 違反は規則と報告の本文(式・関数名・文の見出しを空白を詰めて書いたもの、関数名と数えた引数の名前の並び。行番号・深さ・型・既定値は
- * 入れない)で突き合わせるので、同じ綴りの違反を書き換え前と同じ数だけ持つ編集は通る。
+ * 違反は規則と報告の本文(式・関数名・文の見出しを空白を詰めて書いたもの、関数名と数えた引数の名前の並び、
+ * グルーピングの名前の並びと名前の引数。行番号・深さ・型・既定値は入れない)で突き合わせるので、同じ綴りの違反を
+ * 書き換え前と同じ数だけ持つ編集は通る。
  *
  * ネストの段に数える文は `NestingStatementKinds`(`else if` は前の `if` と同じ段)、数え直す境界は `restartsNesting` が持つ。
  * ESLint の `max-depth` との違いは hooks/README.md「ネストの数え方」、`max-params` との違いは「引数の数え方」。
@@ -44,11 +46,17 @@ function codeStyleViolations(hookInput, env) {
     '.js': 'JSX', '.mjs': 'JSX', '.cjs': 'JSX', '.jsx': 'JSX',
   };
   // 1 ファイル 1 関数は、関数を束ねるのが役目のファイル(公開 API の index・テスト・型宣言・ストーリー・設定)を除く。
-  const OneFunctionExemptions = [
-    /(^|\/)index\.[^/]+$/, /\.d\.[cm]?ts$/, /\.(test|spec|stories|config)\.[^/]+$/, /(^|\/)__tests__\//,
-  ];
+  const TestFilePatterns = [/\.(test|spec)\.[^/]+$/, /(^|\/)__tests__\//];
+  const OneFunctionExemptions = [/(^|\/)index\.[^/]+$/, /\.d\.[cm]?ts$/, /\.(stories|config)\.[^/]+$/, ...TestFilePatterns];
+  // グルーピングとみなす呼び出しは、名前の並びが GroupingCallees のどれかで始まり、残りが GroupingChainMembers だけで、本体の関数を引数に持つもの。
+  const GroupingCallees = [['describe'], ['fdescribe'], ['xdescribe'], ['context'], ['xcontext'], ['suite'], ['test', 'describe']];
+  // 連なりの名前を一覧で閉じるのは、Playwright の `context.route(…)` のように同じ名前で始まる別の呼び出しを数えないため。
+  const GroupingChainMembers = new Set([
+    'each', 'for', 'only', 'skip', 'concurrent', 'sequential', 'shuffle', 'skipIf', 'runIf', 'fixme', 'serial', 'parallel',
+  ]);
   const toolInput = hookInput.tool_input ?? {};
   const filePath = path.resolve(hookInput.cwd ?? process.cwd(), String(toolInput.file_path ?? ''));
+  const posixPath = filePath.split(path.sep).join('/');
   const scriptKindName = ScriptKindByExtension[path.extname(filePath)];
   if (scriptKindName === undefined) return NoViolation;
 
@@ -145,7 +153,7 @@ function codeStyleViolations(hookInput, env) {
     const ternaryViolations = nodes.filter(ts.isConditionalExpression).filter(isInsideTernary).map(combinedTernaryViolation);
     const chainViolations = nodes.filter(ts.isIfStatement).filter(startsElseIfChain).map(elseIfChainViolation);
     return [...conditionViolations, ...ternaryViolations, ...chainViolations, ...functionPerFileViolations(source),
-      ...nestingDepthViolations(nodes), ...parameterCountViolations(nodes)];
+      ...nestingDepthViolations(nodes), ...parameterCountViolations(nodes), ...testNestingViolations(nodes)];
   }
 
   /**
@@ -298,6 +306,85 @@ function codeStyleViolations(hookInput, env) {
     return name.getText();
   }
 
+  /**
+   * @param nodes 構文木の節(行きがけ順)
+   * @returns テストのファイルで、グルーピングの本体の中に置いたグルーピング(テストのファイルでなければ空)
+   */
+  function testNestingViolations(nodes) {
+    if (!matchesAnyPattern(TestFilePatterns)) return [];
+    return nodes.map(node => ({ node, names: groupingNamesOf(node) })).filter(({ names }) => names !== undefined)
+      .filter(({ node }) => isInsideGrouping(node))
+      .map(({ node, names }) =>
+        violationAt(node, 'test-nesting', `${groupingHeadingOf(node, names)} — グルーピングの中にグルーピングを置かない`));
+  }
+
+  /**
+   * @returns `node` が、本体の関数を引数に持つグルーピングの呼び出しなら、その名前の並び。グルーピングの呼び出しでなければ undefined
+   *
+   * 呼び出しの連なりのいちばん外側だけを数える。`describe.skipIf(() => ci)('b', …)` の条件を渡す側まで数えると、入れ子 1 つを 2 件と報告する。
+   */
+  function groupingNamesOf(node) {
+    if (!ts.isCallExpression(node)) return undefined;
+    if (isCalledFurther(node)) return undefined;
+    if (!node.arguments.some(ts.isFunctionLike)) return undefined;
+    const names = calleeNamesOf(node.expression);
+    const leadingNames = GroupingCallees.find(candidate => candidate.every((name, index) => names[index] === name));
+    if (leadingNames === undefined) return undefined;
+    return names.slice(leadingNames.length).every(name => GroupingChainMembers.has(name)) ? names : undefined;
+  }
+
+  /** @returns `node` が、呼び出し・タグ付きテンプレートの呼び出される式(タグ)の位置にあるか */
+  function isCalledFurther(node) {
+    const owner = node.parent;
+    if (ts.isCallExpression(owner)) return owner.expression === node;
+    return ts.isTaggedTemplateExpression(owner) && owner.tag === node;
+  }
+
+  /**
+   * @returns `node` が、グルーピングの呼び出しの引数に渡した関数(本体)の内側にあるか(呼び出される式の側は、連なりの内側の呼び出しで
+   *          グルーピングと数えないので数えない)
+   *
+   * いちばん近い関数で区切ると、forEach などを挟んだ入れ子を取りこぼすので、関数をまたいで祖先を見る。
+   */
+  function isInsideGrouping(node) {
+    return ancestorsOf(node).some(isGroupingBody);
+  }
+
+  /**
+   * @returns `node` が、グルーピングの呼び出しの引数に渡した関数か
+   *
+   * 引数の中にあるかは見ない。呼び出しの子の関数のうち引数でないもの(呼び出される式の位置の関数・型引数の関数型)を持つ呼び出しは、
+   * 名前を読めないか、中に呼び出しを置けないので、グルーピングの入れ子の判定に効かない。
+   */
+  function isGroupingBody(node) {
+    return ts.isFunctionLike(node) && groupingNamesOf(node.parent) !== undefined;
+  }
+
+  /**
+   * @param callee 呼び出される式
+   * @returns 呼び出しとタグ付きテンプレートを外して読んだ名前の並び(`describe.each(t)` は `['describe', 'each']`)。
+   *          名前でない式(`a[0]` など)を含むなら、その位置に空文字を置く
+   */
+  function calleeNamesOf(callee) {
+    if (ts.isIdentifier(callee)) return [callee.text];
+    if (ts.isPropertyAccessExpression(callee)) return [...calleeNamesOf(callee.expression), callee.name.text];
+    if (ts.isCallExpression(callee)) return calleeNamesOf(callee.expression);
+    if (ts.isTaggedTemplateExpression(callee)) return calleeNamesOf(callee.tag);
+    return [''];
+  }
+
+  /**
+   * @param call グルーピングの呼び出し
+   * @param names `call` の名前の並び
+   * @returns 名前の並びと名前の引数(第 1 引数)の綴り(`describe.each('n=%i')`)。表・条件・オプションの引数は含めない。
+   *          第 1 引数が本体の関数なら括弧の中は空
+   */
+  function groupingHeadingOf(call, names) {
+    const [nameArgument] = call.arguments;
+    const name = ts.isFunctionLike(nameArgument) ? '' : flattened(nameArgument.getText());
+    return `${names.join('.')}(${name})`;
+  }
+
   function ancestorsOf(node) {
     return node.parent === undefined ? [] : [node.parent, ...ancestorsOf(node.parent)];
   }
@@ -322,8 +409,7 @@ function codeStyleViolations(hookInput, env) {
    * @returns トップレベルの関数のうち、名前がファイル名と違うもの(例外のファイルは空)
    */
   function functionPerFileViolations(source) {
-    const isExempt = OneFunctionExemptions.some(pattern => pattern.test(filePath.split(path.sep).join('/')));
-    if (isExempt) return [];
+    if (matchesAnyPattern(OneFunctionExemptions)) return [];
     const fileName = comparableName(path.basename(filePath, path.extname(filePath)));
     const mismatched = source.statements.flatMap(topLevelFunctions).filter(({ name }) => name !== undefined)
       .filter(({ name }) => comparableName(name) !== fileName);
@@ -355,6 +441,11 @@ function codeStyleViolations(hookInput, env) {
   /** @returns 大文字・小文字と区切り(`-` / `_` / `.`)を無視して比べられる綴り(`use-foo` と `useFoo` を同じにする) */
   function comparableName(name) {
     return name.toLowerCase().replace(/[-_.]/g, '');
+  }
+
+  /** @returns 編集先のパス(`/` 区切り)が `patterns` のどれかに当たるか */
+  function matchesAnyPattern(patterns) {
+    return patterns.some(pattern => pattern.test(posixPath));
   }
 
   function flattened(text) {
