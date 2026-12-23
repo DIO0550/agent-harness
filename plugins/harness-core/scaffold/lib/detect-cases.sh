@@ -374,6 +374,32 @@ put package.json '{"dependencies":{"react":"18.0.0","react-query":"3.39.0"},"dev
 check '["react","typescript"]' stacks "改名前の react-query（v3 まで）は tanstack-query に数えない"
 
 new_fixture
+put package.json '{"devDependencies":{"@cucumber/cucumber":"13.3.0","typescript":"5.0.0"}}'
+check '["cucumber","typescript"]' stacks_if_unambiguous "@cucumber/cucumber の依存で cucumber が typescript に重なる（ambiguous は空）"
+
+new_fixture
+put package.json '{"devDependencies":{"@cucumber/cucumber":"13.3.0"}}'
+check '["cucumber","javascript"]' stacks "typescript が無くても @cucumber/cucumber があれば cucumber"
+
+new_fixture
+put package.json '{"name":"root","devDependencies":{"typescript":"5.0.0"}}'
+put pnpm-workspace.yaml $'packages:\n  - \'e2e\''
+put e2e/package.json '{"devDependencies":{"@cucumber/cucumber":"13.3.0"}}'
+check '["cucumber","typescript"]' stacks "workspace のパッケージの @cucumber/cucumber でも cucumber"
+
+new_fixture
+put package.json '{"devDependencies":{"@cucumber/gherkin":"32.0.0","@cucumber/cucumber-expressions":"18.0.0","typescript":"5.0.0"}}'
+check '["typescript"]' stacks "@cucumber/cucumber の無い部品（@cucumber/gherkin・@cucumber/cucumber-expressions）は cucumber に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"playwright-bdd":"8.0.0","@badeball/cypress-cucumber-preprocessor":"22.0.0","cypress-cucumber-preprocessor":"4.3.1","typescript":"5.0.0"}}'
+check '["typescript"]' stacks "別のランナー（playwright-bdd・@badeball/cypress-cucumber-preprocessor・cypress-cucumber-preprocessor）は cucumber に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"cucumber":"6.0.7","typescript":"5.0.0"}}'
+check '["typescript"]' stacks "改名前の cucumber は cucumber に数えない"
+
+new_fixture
 put pom.xml '<project><groupId>com.example</groupId><artifactId>app</artifactId></project>'
 put src/main/java/com/example/App.java 'package com.example; class App {}'
 check '["java"]' stacks_if_unambiguous "ルートの pom.xml と *.java で java（ambiguous は空）"
