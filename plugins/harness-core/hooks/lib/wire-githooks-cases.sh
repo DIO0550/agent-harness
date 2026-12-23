@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+#
+# `wire-githooks.sh` の判定表。一時ディレクトリにリポジトリの形を作り、SessionStart の入力をフックへ流して、
+# 効いている `core.hooksPath` か通知のどちらかを 1 ケースにつき 1 つ見る。
+#
+# 使い方: bash plugins/harness-core/hooks/lib/wire-githooks-cases.sh(agent-harness のリポジトリルートから)
+# 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
+#
+# 表の 1 行は `見るもの|期待|リポジトリの形|起動する場所|環境|ケース名`。
+#   見るもの: `path`(走らせた後の `repo` の値。無ければ `unset`、空なら `empty`)・`other-path`(環境変数が指す
+#             別のリポジトリの値)・`notice`(通知の種類。`notice_kind`)
+#   リポジトリの形: `prepare_repo`。配線のスクリプトは `scaffold/templates/` の写しを使う
+#   起動する場所: 一時ディレクトリからの相対パス。`.` は `repo` を直下に持つ、リポジトリでない親ディレクトリ
+#   環境: `run_hook`
+set -uo pipefail
+
+lib_dir="$(cd "$(dirname "$0")" && pwd)"
+source "$lib_dir/case-table.sh"
+
+hook="$lib_dir/../wire-githooks.sh"
+wiring_script="$lib_dir/../../scaffold/templates/harness/githooks/set-hooks-path.sh"
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "${work:?}"' EXIT
+
+# 呼び出し元の git の環境と、この環境の global / system の設定を外す(pre-push から走ると GIT_DIR が渡る)。
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$work/global" GIT_CEILING_DIRECTORIES="$work"
+
+# git だけが無い PATH。
+no_git_bin="$work/no-git-bin"
+mkdir "$no_git_bin"
+for tool in bash cat; do ln -s "$(command -v "$tool")" "$no_git_bin/$tool"; done
+
+place_wiring_script() {
+  mkdir -p "$work/repo/harness/githooks" "$work/repo/sub"
+  cp "$wiring_script" "$work/repo/harness/githooks/set-hooks-path.sh"
+}
+
+# @param $1 置くファイルのパス
+place_executable() {
+  mkdir -p "$(dirname "$1")"
+  printf '#!/bin/sh\nexit 0\n' >"$1"
+  chmod +x "$1"
+}
+
+# `repo` のコミットを 1 つ作り、リンクした worktree を `linked` に置く。
+place_linked_worktree() {
+  git -C "$work/repo" add harness
+  git -C "$work/repo" -c user.name=cases -c user.email=cases@example.invalid -c commit.gpgsign=false commit -q -m a
+  git -C "$work/repo" worktree add -q "$work/linked"
+}
+
+# `repo` を指定の形に、`other` を何も設定していない別のリポジトリに作り直す。
+#
+# @param $1 リポジトリの形
+# @returns 知らない形・作れなかった形なら 0 以外
+prepare_repo() {
+  local repo="$work/repo"
+  rm -rf "$repo" "$work/linked" "$work/other"
+  : >"$GIT_CONFIG_GLOBAL"
+  mkdir "$repo"
+  git init -q "$work/other"
+  if [ "$1" = not-repo ]; then
+    place_wiring_script
+    return 0
+  fi
+  git init -q "$repo"
+  rm -rf "$repo/.git/hooks"
+  mkdir "$repo/.git/hooks"
+  [ "$1" = no-script ] && { mkdir "$repo/sub"; return 0; }
+  place_wiring_script
+  case "$1" in
+    fresh) ;;
+    sample-only) place_executable "$repo/.git/hooks/pre-push.sample" ;;
+    backup-only) place_executable "$repo/.git/hooks/pre-push.bak" ;;
+    folder-only) mkdir "$repo/.git/hooks/scripts" ;;
+    non-executable) printf 'x\n' >"$repo/.git/hooks/pre-push" ;;
+    default-hook) place_executable "$repo/.git/hooks/post-checkout" ;;
+    local:*) git -C "$repo" config core.hooksPath "${1#local:}" ;;
+    absolute) git -C "$repo" config core.hooksPath "$repo/harness/githooks" ;;
+    symlink) ln -s harness/githooks "$repo/hooks-link" && git -C "$repo" config core.hooksPath hooks-link ;;
+    global:*) git config --global core.hooksPath "${1#global:}" ;;
+    no-op-script) printf 'exit 0\n' >"$repo/harness/githooks/set-hooks-path.sh" ;;
+    failing-script) printf 'echo "a\\"b"\nexit 3\n' >"$repo/harness/githooks/set-hooks-path.sh" ;;
+    linked) place_linked_worktree ;;
+    linked-default-hook) place_linked_worktree && place_executable "$repo/.git/hooks/post-checkout" ;;
+    *) return 1 ;;
+  esac
+}
+
+# 環境を変えてフックを走らせ、フックの標準出力を書く。
+#
+# @param $1 環境。`plain`(そのまま)・`no-git`(PATH に git が無い)・`foreign-git`(GIT_DIR・GIT_WORK_TREE・
+#           GIT_COMMON_DIR が `other` を指す)
+# @param $2 `CLAUDE_PROJECT_DIR` に渡すパス
+# @returns フックの終了コード。知らない環境ならフックを走らせずに 64
+run_hook() {
+  local assignments=("CLAUDE_PROJECT_DIR=$2")
+  case "$1" in
+    plain) ;;
+    no-git) assignments+=("PATH=$no_git_bin") ;;
+    foreign-git)
+      assignments+=("GIT_DIR=$work/other/.git" "GIT_WORK_TREE=$work/other" "GIT_COMMON_DIR=$work/other/.git")
+      ;;
+    *) return 64 ;;
+  esac
+  printf '{"hook_event_name":"SessionStart"}' | (cd "$work" && env "${assignments[@]}" bash "$hook" 2>/dev/null)
+}
+
+# 走らせた後に効いている `core.hooksPath` を書く。
+#
+# @param $1 リポジトリのパス / $2 フックの終了コード
+# @returns 値。無ければ `unset`、空なら `empty`、フックが 0 で終わっていなければ `error(...)`
+effective_hooks_path() {
+  local value
+  [ "$2" -eq 0 ] || { printf 'error(exit=%s)' "$2"; return 0; }
+  value="$(git -C "$1" config --get core.hooksPath)" || { printf 'unset'; return 0; }
+  printf '%s' "${value:-empty}"
+}
+
+# 通知の種類を書く。
+#
+# @param $1 フックの標準出力 / $2 フックの終了コード
+# @returns `silent`(何も出さない)・`other-hooks`(別の置き場が効いている)・`unwired`(向けられなかった)・
+#          `sibling-repos`(リポジトリを並べた親ディレクトリの起動)、どれか 1 つに決まらなければ `error(...)`
+notice_kind() {
+  [ "$2" -eq 0 ] || { printf 'error(exit=%s)' "$2"; return 0; }
+  [ -n "$1" ] || { printf 'silent'; return 0; }
+  printf '%s' "$1" | python3 -I -c '
+import json, sys
+try:
+    output = json.loads(sys.stdin.buffer.read().decode("utf-8"))["hookSpecificOutput"]
+    event, text = output["hookEventName"], output["additionalContext"]
+except Exception as error:
+    raise SystemExit(print("error(json: %s)" % type(error).__name__))
+kinds = {
+    "別の git フックの置き場が効いている": "other-hooks",
+    "向けられなかった": "unwired",
+    "リポジトリを並べた親ディレクトリ": "sibling-repos",
+}
+matched = [kind for phrase, kind in kinds.items() if phrase in text]
+is_known_notice = event == "SessionStart" and len(matched) == 1
+print(matched[0] if is_known_notice else "error(event=%s kinds=%s)" % (event, len(matched)))
+' 2>&1
+}
+
+cases_before=$cases_reported
+while IFS='|' read -r aspect expected shape start environment label; do
+  prepare_repo "$shape" || { report_case "$expected" "error(形を作れない: $shape)" "$label"; continue; }
+  output="$(run_hook "$environment" "$work/$start")"
+  status=$?
+  case "$aspect" in
+    path) got="$(effective_hooks_path "$work/repo" "$status")" ;;
+    other-path) got="$(effective_hooks_path "$work/other" "$status")" ;;
+    notice) got="$(notice_kind "$output" "$status")" ;;
+    *) got="error(aspect=$aspect)" ;;
+  esac
+  report_case "$expected" "$got" "$label"
+done <<'CASES'
+path|harness/githooks|fresh|repo|plain|クローンし直したリポジトリ(core.hooksPath が無い)では harness/githooks へ向ける
+path|harness/githooks|sample-only|repo|plain|既定の置き場に .sample しか無ければ向ける
+path|harness/githooks|non-executable|repo|plain|既定の置き場のフックが実行できなければ(git も走らせない)向ける
+path|harness/githooks|fresh|repo/sub|plain|サブディレクトリから起動しても向ける
+path|harness/githooks|linked|linked|plain|リンクした worktree から起動しても、共有の設定に相対パスで向ける
+notice|unwired|no-op-script|repo|plain|スクリプトが 0 で終わっても向いていなければ、向けられなかったと知らせる
+notice|unwired|failing-script|repo|plain|スクリプトが引用符を含む出力を出して落ちても、壊れない JSON で知らせる
+notice|unwired|fresh|repo|no-git|git の無い環境では、向けられなかったと知らせる
+notice|other-hooks|local:.husky/_|repo|plain|別の値(husky)が local にあれば知らせる
+notice|other-hooks|global:/opt/hooks|repo|plain|別の値が global にあれば知らせる
+notice|other-hooks|local:|repo|plain|空の値(フックを切る指定)があれば知らせる
+notice|other-hooks|default-hook|repo|plain|既定の置き場に動くフックがあれば知らせる
+path|.husky/_|local:.husky/_|repo|plain|別の値(husky)が local にあれば上書きしない
+path|/opt/hooks|global:/opt/hooks|repo|plain|別の値が global にあれば local に書いて隠さない
+path|empty|local:|repo|plain|空の値(フックを切る指定)は上書きしない
+path|unset|default-hook|repo|plain|既定の置き場に動くフックがあれば向けない
+path|unset|no-script|repo|plain|配線のスクリプトが無いリポジトリでは向けない
+notice|silent|no-script|repo|plain|配線のスクリプトが無いリポジトリでは何も知らせない
+notice|silent|not-repo|repo|plain|git のリポジトリでない場所では何も知らせない
+notice|silent|fresh|repo|plain|向けられたときは何も知らせない
+notice|silent|local:harness/githooks|repo|plain|既に向いていれば何も知らせない
+notice|silent|absolute|repo|plain|絶対パスで向いていても、向いているとみなす
+notice|silent|symlink|repo|plain|symlink 越しに向いていても、向いているとみなす
+path|harness/githooks|fresh|repo|foreign-git|別のリポジトリを指す GIT_DIR があっても、開いたリポジトリを向ける
+other-path|unset|fresh|repo|foreign-git|別のリポジトリを指す GIT_DIR があっても、その別のリポジトリの設定は変えない
+notice|unwired|fresh|repo/sub|no-git|git の無い環境では、サブディレクトリから起動しても知らせる
+path|harness/githooks|backup-only|repo|plain|控え(pre-push.bak)しか無ければ向ける
+notice|other-hooks|linked-default-hook|linked|plain|共有の既定の置き場に動くフックがあれば、リンクした worktree から起動しても知らせる
+path|harness/githooks|folder-only|repo|plain|既定の置き場にフォルダしか無ければ向ける
+notice|sibling-repos|fresh|.|plain|push 前検査を持つリポジトリを並べた親ディレクトリで起動すると、配線していないと知らせる
+path|unset|fresh|.|plain|同じ起動で、並んだリポジトリの設定は変えない
+CASES
+report_cases_ran CASES "$cases_before"
+
+exit "$cases_failed"

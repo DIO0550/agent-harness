@@ -51,6 +51,9 @@ bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
 echo "pre-push: コード規約(条件の組み合わせ・三項演算子・else if / elif の連鎖・1 ファイル 1 関数・ネストの深さ・引数の数・テストの入れ子)の判定表"
 bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
+echo "pre-push: push 前検査の自動の配線の判定表"
+bash plugins/harness-core/hooks/lib/wire-githooks-cases.sh
+
 echo "pre-push: プラグインのフックの配線の判定表"
 bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
 
