@@ -3,7 +3,8 @@
 # `scaffold/templates/` と `library/common/` の写しが、agent-harness の原本と食い違っていないかの判定表。
 # あわせて、対象リポジトリへ書き出す範囲（各スタックの rules を含む）に agent-harness・移植元の固有の綴りが
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
-# （`moved_section_reference_count.py`）を見る。
+# （`moved_section_reference_count.py`）を見る。プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
+# agent-harness に実在するかも数える。
 #
 # 規約は観点ごとのフォルダ `rules/<観点>/` に、規範の `.md` と判例の `case-law.md` を並べて置く。library の `case-law.md` は
 # 対象リポジトリへ書き出す空の枠で、判例を持たない。各観点の `case-law.md` が自分だけを `paths:` に持つこと・library の枠が
@@ -320,6 +321,32 @@ report_case 1 "$(moved_reference_count_in_fixture AGENTS.md 'rules/a.md「乙」
   "文書を指す symlink のファイルは数えず、名指しは 1 件"
 report_case 0 "$(python3 "$moved_section_reference_count" "$repo_root/rules" "$repo_root" 2>&1)" \
   "agent-harness で、規約の節への名指しのうち移った節を指すものは 0 件"
+
+# プラグインのスキル・エージェントの文中のインラインコード（バッククォート 1 つ）に、パス区切りの無い名前で書いたスクリプト名
+# （`.sh` / `.py` / `.cjs`）を重複を除いて 1 行に 1 つ書く。
+#
+# 見ない形: パス付きの名前（`${CLAUDE_PLUGIN_ROOT}/…`・`harness/records/count.sh` など `/` を含むもの）、
+# コードブロック（``` か ~~~ の囲み）の中、改行をまたぐインラインコード。
+plugin_inline_script_names() {
+  find "$plugin_root/skills" "$plugin_root/agents" -type f -name '*.md' -exec awk '
+    FNR == 1 { fenced = 0 }
+    /^[ \t]*(```|~~~)/ { fenced = !fenced; next }
+    !fenced
+  ' {} + | grep -oE '`[A-Za-z0-9_.-]+\.(sh|py|cjs)`' | tr -d '`' | sort -u
+}
+
+# `plugin_inline_script_names` が書く名前のうち、同じ名前のファイルが agent-harness（`.git` を除く）のどこにも無いものの数。
+plugin_inline_script_names_missing_count() {
+  local name
+  local missing=0
+  while IFS= read -r name; do
+    [ -n "$(find "$repo_root" -path "$repo_root/.git" -prune -o -name "$name" -print -quit)" ] || missing=$((missing + 1))
+  done < <(plugin_inline_script_names)
+  printf '%s' "$missing"
+}
+
+report_case 0 "$(plugin_inline_script_names_missing_count)" \
+  "プラグインのスキル・エージェントがインラインコードで名指すスクリプト名は agent-harness に実在する"
 
 # 対象リポジトリへ書き出す範囲で、綴りを含む行の数
 #
