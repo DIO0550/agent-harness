@@ -1,6 +1,6 @@
 ---
 name: claim-verification
-description: "コメント・doc・Issue/PR 本文に「◯◯だからこうしている」「この参照先は◯◯だ」「この件数は◯◯だ」のような事実の主張を書いたら、implementation-flow のフェーズ3(計画)とフェーズ5(実装)の中で、書き終えるたびに呼んで実物と照合する。読んで確認する主張(comment-structure-claim)と動かして確認する主張(comment-behavior-claim)、加えて条件・仕組み・置き場所などの構造を変更したら、その構造を前提にしている既存の Why / Why not が差分の他の箇所で崩れていないかも確認する(comment-premise-drift)。implementation-reviewer / plan-reviewer の観点(層=観点)に留めたまま pr-294 以降 26 件・10 件、pr-352 以降 7 件(plan-scope-premise-verification)、pr-305 以降 13 件(comment-premise-drift)が再発し、レビューはすべて捕まえていた(すり抜け0)が差分・計画を出し直す手戻りが続いたため、書く時点で確かめる層へ上げた(harness-growth の 2b)。"
+description: "コメント・doc・Issue/PR 本文に「◯◯だからこうしている」「この参照先は◯◯だ」「この件数は◯◯だ」のような事実の主張を書いたら、implementation-flow のフェーズ3(計画)とフェーズ5(実装)の中で、書き終えるたびに呼んで実物と照合する。読んで確認する主張(comment-structure-claim)と動かして確認する主張(comment-behavior-claim)、加えて条件・仕組み・置き場所などの構造を変更したら、その構造を前提にしている既存の Why / Why not が差分の他の箇所で崩れていないかも確認する(comment-premise-drift)。"
 ---
 
 # 主張を書く前に確かめる

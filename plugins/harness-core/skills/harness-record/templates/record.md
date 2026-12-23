@@ -123,6 +123,10 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 **表の「対応する規約」が `rules/architecture.md` / `rules/hooks.md` / `rules/components.md` /
 `rules/ui-verification.md` を指す行は、このリポジトリにまだ無い規範を指している**(移植元の
 フォルダ構成・React・Storybook を前提にしていて持ってきていない)。
+`rules/coding/coding.md` の「コンパニオンオブジェクトパターン」「エラーと不在の表現(Result / Option)」「不正な状態を
+型で表現できなくする(型による境界)」を指す行も、共通の `coding.md` には無い節を指している。スタック別の規約
+(TypeScript の `rules/typescript.md`「コンパニオンオブジェクト」「エラーと不在」「状態の表し方」、Rust の
+`rules/rust.md`「エラーと不在」)が入っていれば、そちらを指す。
 その形が実際に起きたら、記録では分類だけを使い、規範を立てるかどうかは `harness-growth` が
 判断する。語彙を残してあるのは、分類を後から作り直すと過去の記録と数が繋がらなくなるため。
 

@@ -147,9 +147,12 @@ bash harness/records/count-cases.sh
 command -v jq >/dev/null && bash .github/scripts/check-pr-closing-issue-cases.sh
 ```
 
-`--ratchet` が落ちたら(取り込んだ規約で常時ロードの行が上限を超えた)、`always-loaded-cap` を上げない
-(上げない決まり。sync も書き換えない)。同じ行数を削るか、その取り込みをやめるか(`git checkout` で戻して
-Step 2 からやり直し、`keep` を選ぶ)を人に渡す。
+`--ratchet` が落ちたら、出力の `<行数> / <上限> 行` の大小で分ける。どちらでも `always-loaded-cap` は sync が書き換えない。
+
+- 行数が上限より大きい(取り込んだ規約で常時ロードの行が増えた): `always-loaded-cap` を上げない(上げない決まり)。
+  同じ行数を削るか、その取り込みをやめるか(`git checkout` で戻して Step 2 からやり直し、`keep` を選ぶ)を人に渡す
+- 行数が上限より小さい(取り込んだ規約で常時ロードの行が減った): 下げる値(出力の行数)を Step 9 で人に渡す。
+  人が `harness/records/always-loaded-cap` をその値へ下げてから `bash harness/githooks/pre-push` を走らせ直す
 
 ## Step 9: 渡す
 
@@ -159,3 +162,4 @@ Step 2 からやり直し、`keep` を選ぶ)を人に渡す。
 2. `keep` を選んだパス(その版の変更は、ライブラリがまた変わるまで出ない)
 3. `both-changed` を古い版との差分で見せられたか。見せられなかったならその理由(取り出しの失敗・`base-unverified`)
 4. Step 8 の各コマンドの終了コード
+5. `--ratchet` が上限を下回って落ちたなら、今の上限と下げる値(出力の行数)と、人が `harness/records/always-loaded-cap` を下げてから `bash harness/githooks/pre-push` を走らせ直すこと
