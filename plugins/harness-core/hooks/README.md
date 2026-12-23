@@ -12,7 +12,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | --- | --- | --- |
 | `hook-canary.sh` | `PreToolUse` (Bash) | **カナリア**。`echo hook-canary` を必ず deny する。フックが発火する環境かを確かめるためだけのもの |
 | `session-url-notice.sh` | `SessionStart` | **セッション URL の提示**。Issue へ残すよう促し、assignee は付けさせない(rules/process/process.md「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。ブランチ名から読める Issue 番号を出し、着手前に既存のコメント・assignees・同じ Issue を閉じる open の PR を確かめさせる(重複着手の防止) |
-| `wire-githooks.sh` | `SessionStart` | **push 前検査の配線**。対象リポジトリに `harness/githooks/set-hooks-path.sh` があり、`core.hooksPath` が `harness/githooks` へ向いていなければ、それを走らせて向ける。別のフックの置き場が効いていれば(`core.hooksPath` に別の値がある・既定の置き場に動くフックがある)上書きせずに知らせる。向けられなかったときと、そういうリポジトリを直下に並べた親ディレクトリで起動したときも知らせる。それ以外は何も出さない |
+| `wire-githooks.sh` | `SessionStart` | **push 前検査の配線**。対象リポジトリに `harness/githooks/set-hooks-path.sh` があり、`core.hooksPath` が `harness/githooks` へ向いていなければ、それを走らせて向ける。別のフックの置き場が効いていれば(`core.hooksPath` に別の値(フックを切る空の値を含む)がある・既定の置き場に動くフックがある)上書きせずに知らせる。向けられなかったときと、そういうリポジトリを直下に並べた親ディレクトリで起動したときも知らせる。それ以外は何も出さない |
 | `record-firings.sh` | `SessionStart` / `PostToolUse` (Skill/Task/Agent) | **スキル・サブエージェントの発火ログ**。`harness-record` の「発火」欄の材料。`block-parent-session-edit.sh` も implementation-flow の中かどうかを決めるために読む |
 | `post-merge-review.sh` | `PostToolUse` (Bash / merge) | **マージ後の 3 つ**を提示する(Issue への追記 / 続きの Issue / `harness-record`) |
 | `track-verification-agent-activity.sh` | `PreToolUse` + `PostToolUse` (Task/Agent) | **作業ツリーを書き換えるサブエージェントの実行中フラグ**。`plan-reviewer` / `implementation-reviewer` / `implementer` の開始・終了をセッション別・種類別のマーカーで数える。この 3 つの起動のうち、**`run_in_background: true` を明示したものは拒否する**(背景で起動すると印が起動の直後に消えるため。フックの冒頭) |
@@ -51,7 +51,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/canary-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `hook-canary.sh` へ判定表を流す |
 | `lib/run-without-install-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `block-run-without-install.sh` へ判定表を流す。あわせて jq の無い経路（PATH を絞って狙って踏む）も検算する |
 | `lib/hooks-wiring-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `hooks.json` の配線の判定表。期待する (イベント; matcher; スクリプト) の組を表に持ち、`hooks.json` から取り出した組と過不足なく照合する。直下のスクリプトがすべて配線されていること・command の指すスクリプトの実在・command の形も見る（他の判定表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは全件通る） |
-| `lib/wire-githooks-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `wire-githooks.sh` の判定表。一時リポジトリの形(既存の `core.hooksPath`・既定の置き場のフック・worktree など)・起動する場所・環境(git が無い・`GIT_DIR` が別のリポジトリを指す)を変えて走らせ、走らせた後の `core.hooksPath` か通知の種類を見る |
+| `lib/wire-githooks-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `wire-githooks.sh` の判定表。一時リポジトリの形(既存の `core.hooksPath`・既定の置き場のフック・worktree など)・起動する場所・環境(git が無い・git が所有者違いで拒む・`GIT_DIR` などが別のリポジトリを指す)を変えて走らせ、走らせた後の `core.hooksPath` か、通知の種類か、配線のスクリプトが走ったかを見る。一時ディレクトリが git リポジトリの中にあれば、何も書かずに NG で止まる |
 | `lib/verification-agent-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ Task/Agent と git の呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する。確かめる項目は判定表の冒頭コメントと各ケースの名前が持つ |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write の呼び出しを流し、親の編集の拒否と素通りが期待どおりかを報告する。2 本は発火ログのパスを各自で組み立てるので、その綴りが揃っていることもここで守る。確かめる項目は各ケースの名前が持つ |
 | `lib/issue-flow-kind-violations.py` | `block-issue-without-flow-kind.sh` | Issue を作る呼び出しが作業の種類を決めているかを見る検出器。Bash は bash と同じ規則で字句に分けてから読む。種別の一覧と意味、行の書式は検出器の docstring と定数が持つ |
@@ -115,11 +115,12 @@ git のイベントに対応物が無い。
 
 | 残る穴 | 内容 |
 | --- | --- |
-| 信頼していないリポジトリ | 開いたリポジトリの `set-hooks-path.sh` が走り、向けた後は `harness/githooks/` に置かれたどの git フックも走る(`pre-push` だけではない。`post-checkout` があれば `git checkout` で走る)。利用者がプラグインをユーザー全体で有効にしていれば、どのリポジトリを開いても当てはまる。**信頼していないリポジトリを開くセッションでは harness-core を有効にしない** |
+| 信頼していないリポジトリ | 開いたリポジトリの `set-hooks-path.sh` が走り、向けた後は `harness/githooks/` に置かれたどの git フックも走る(`pre-push` だけではない。`post-checkout` があれば `git checkout` で走る)。利用者がプラグインをユーザー全体で有効にしていれば、git が所有者違い(dubious ownership)で拒むものを除き、どのリポジトリを開いても当てはまる。**信頼していないリポジトリを開くセッションでは harness-core を有効にしない** |
 | 配線が残る | 向けた `core.hooksPath` は、プラグインを無効にしても残る。外すなら、無効にしてから `git config --unset core.hooksPath`(有効なままだと次のセッションでまた向ける)。有効なまま切るなら、空の値(`git config core.hooksPath ""`)を入れる(上書きせず、セッションのたびに知らせる) |
+| `set-hooks-path.sh` では変わらない値 | 書くのはリポジトリの設定(local)なので、worktree の設定(`extensions.worktreeConfig`)か環境変数で渡された `core.hooksPath` があると、走らせてもそちらが勝つ。向け直すなら、`git config --show-origin --get core.hooksPath` が示す出どころのほうを直す |
 | `pre-push` の有無と実行権 | 見ない。向いていても、`harness/githooks/pre-push` が無ければ push は何も言わずに通る。実行権が無ければ git は hint を出すだけで通す |
 | 別の置き場からの呼び出し | 別の置き場のフックが `harness/githooks/pre-push` を呼んでいるかは見分けないので、呼んでいても知らせる |
-| リポジトリを並べた親ディレクトリでの起動 | 配線せずに知らせるだけ(開くつもりのない隣のリポジトリのスクリプトを走らせないため)。見るのは直下だけで、2 段以上下のリポジトリは知らせもしない |
+| リポジトリを並べた親ディレクトリでの起動 | 配線せずに知らせるだけ(開くつもりのない隣のリポジトリのスクリプトを走らせないため)。見るのは直下だけで、2 段以上下のリポジトリと、直下でも名前が `.` で始まるフォルダは知らせもしない |
 
 `block-parent-session-edit.sh` が発火する環境でも残る穴は 5 つ。
 
@@ -190,7 +191,7 @@ git のイベントに対応物が無い。
 | --- | --- |
 | `block-git-during-verification-agent.sh` | 作業ツリーを書き換えるサブエージェントの実行中に作られたコミットの diff を、そのエージェントが返したはずの内容とだけ照合する(意図しない変更が紛れていないか) |
 | `block-parent-session-edit.sh` | このセッションの親の Edit / Write の履歴を見直し、implementation-flow の中でリポジトリの中のファイルを編集していないか確認する |
-| `wire-githooks.sh` | push するリポジトリのルートで `git config --get core.hooksPath` を見る。何も出ず、`.git/hooks` に動くフックも無ければ `bash harness/githooks/set-hooks-path.sh` を走らせる。別の値か動くフックがあれば、push の前に `bash harness/githooks/pre-push` を手で走らせる |
+| `wire-githooks.sh` | push するリポジトリのルートで `git config --show-origin --get core.hooksPath` と `git rev-parse --git-path hooks` を見る。前者が何も出さず、後者の示す置き場に動くフックも無ければ `bash harness/githooks/set-hooks-path.sh` を走らせる。別の値(空の値を含む)か動くフックがあれば、push の前に `bash harness/githooks/pre-push` を手で走らせる |
 | `block-run-without-install.sh` | **セッションの Bash 実行履歴を遡る。** 実行した跡はリポジトリに残らないので、見られるのは履歴だけ。`npx` 等を実行していたら、それが持ち込んだファイルが作業ツリーに無いかを `git status` で確かめる |
 | `block-issue-without-flow-kind.sh` | このセッションで作った Issue に、`flow:*` ラベル 1 つか、本文の提案の行・通さない行があるか確かめる。無ければ `implementation-flow` フェーズ 1「種類の確定」の 4 で決めて付ける |
 | `block-issue-assign.sh` | このセッションで触った Issue の assignees に、自分で付けたものが無いか確かめる。あれば外す |

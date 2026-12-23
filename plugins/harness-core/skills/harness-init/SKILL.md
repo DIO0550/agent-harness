@@ -159,5 +159,5 @@ echo hook-canary
      (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。
      `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く
    - 新しいセッションを開き、`.claude/settings.json` でプラグインが有効になったかを `echo hook-canary` で確かめる
-   - インストールの後処理(npm の `prepare` 等)があれば、そこから `bash harness/githooks/set-hooks-path.sh` を呼ぶ(Claude Code を使わない人のため。プラグインが効くセッションでは開始時に自動で配線される)
+   - インストールの後処理(npm の `prepare` 等)があれば、そこから `bash harness/githooks/set-hooks-path.sh` を呼ぶ(Claude Code を使わない人のため。プラグインが効くセッションでは開始時に自動で配線される。リポジトリを並べた親ディレクトリで起動したセッションは例外で、配線せずに知らせるだけ)
    - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)。`.claude/rules` も symlink で、無いと paths 付きの規約が読まれず、ratchet が exit 2
