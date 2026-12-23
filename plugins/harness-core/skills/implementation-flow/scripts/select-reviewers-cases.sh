@@ -7,7 +7,8 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # 期待は、選べたら `<段>:<名前から -reviewer を除いた語>` を `,` で並べた 1 語、止まったら `stop:ok`(標準出力が空で、
-# 理由に決めた語がある)。それ以外は `stop:理由が違う` / `error(…)`。
+# 理由に決めた語がある)。止まるはずが選べたら空、それ以外は `stop:理由が違う` / `error(…)`。「出力の全体と残りの行」の
+# 3 件だけは、出力の行をそのまま並べたものか、行の有無を期待にする。
 # 報告は `hooks/lib/case-table.sh` の `report_case` / `report_cases_ran` だけを使う。
 
 # ケース名の中のバッククォートは Markdown の字句として書いている（展開させない）。
@@ -19,6 +20,8 @@ script="$scripts_dir/select-reviewers.sh"
 # shellcheck source=../../../hooks/lib/case-table.sh
 source "$scripts_dir/../../../hooks/lib/case-table.sh"
 
+# 呼び出し元(pre-push)から渡った GIT_DIR などが、一時リポジトリへの git の操作に効かないよう外す。
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 # 走らせる人の global 設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
@@ -90,7 +93,8 @@ selection() {
 # @param $1 理由に含むはずの語
 # @param $2 走らせるスクリプト
 # @param $@ 3 つ目からはスクリプトへ渡す引数
-# @returns 止まり、標準出力が空で、理由に語があれば `stop:ok`
+# @returns 止まり、標準出力が空で、理由に語があれば `stop:ok`。語が無ければ `stop:理由が違う`、標準出力があれば
+#          `error(止まったのに標準出力がある)`、0 で終われば空、それ以外の終了は `error(exit=<終了コード>)`
 stop_verdict() {
   local reason_word="$1" target="$2" output status
   shift 2
@@ -123,17 +127,30 @@ done <<'CASES'
 1:comment,1:code,2:test|src/a.unknown|知らない拡張子のファイルを変えたとき、コードとテストの検証も呼ぶ
 1:comment,1:code,2:test|notes.txt|`.txt` を変えたとき、文書とみなさずコードとテストの検証も呼ぶ
 1:comment,1:code|skills/x/SKILL.md|スキルの `.md` を変えたとき、コードの検証は呼びテストの検証は呼ばない
+1:comment,1:code|p/skills/x/SKILL.md|入れ子のスキルの `.md` でも、コードの検証を呼ぶ
 1:comment,1:code|plugins/p/agents/a.md|入れ子のエージェントの `.md` でも、コードの検証を呼ぶ
 1:comment,1:code|harness/flow/x.md|`harness/` の `.md` でも、コードの検証を呼ぶ
+1:comment,1:code|p/harness/x.md|入れ子の `harness/` の `.md` でも、コードの検証を呼ぶ
 1:comment,1:code|.claude/x.md|`.claude/` の `.md` でも、コードの検証を呼ぶ
 1:comment,1:code|AGENTS.md|`AGENTS.md` でも、コードの検証を呼ぶ
+1:comment,1:code|CLAUDE.md|`CLAUDE.md` でも、コードの検証を呼ぶ
 1:comment,1:code|sub/CLAUDE.md|入れ子の `CLAUDE.md` でも、コードの検証を呼ぶ
 1:comment,1:code|rules/x/y.md|`rules/` の `.md` でも、コードの検証を呼ぶ
 1:comment,1:code|p/rules/x.md|入れ子の `rules/` の `.md` でも、コードの検証を呼ぶ
 1:comment,1:code|p/hooks/README.md|入れ子の `hooks/` の `.md` でも、コードの検証を呼ぶ
 1:comment,1:code|.github/x.md|`.github/` の `.md` でも、コードの検証を呼ぶ
 1:comment,1:code,1:ui,2:test|src/a/b/c/View.tsx|深いフォルダの `.tsx` を変えたとき、4 体とも呼ぶ
-1:comment,1:code,1:ui,2:test|src/hooks/use-x/index.ts|UI のフックを変えたとき、4 体とも呼ぶ
+1:comment,1:code,1:ui,2:test|web/index.html|`.html` を変えたとき、4 体とも呼ぶ
+1:comment,1:code,1:ui,2:test|web/style.css|`.css` を変えたとき、4 体とも呼ぶ
+1:comment,1:code,1:ui,2:test|src/hooks/a.ts|`hooks/` の `.ts` を変えたとき、4 体とも呼ぶ
+1:comment,1:code,1:ui,2:test|src/use-a.ts|`use-` で始まる `.ts` を変えたとき、4 体とも呼ぶ
+1:comment,1:code,1:ui,2:test|src/useA.ts|`use` と大文字で始まる `.ts` を変えたとき、4 体とも呼ぶ
+1:comment,1:code,2:test|src/user.ts|`use` に小文字が続く `.ts` を変えたとき、UI の検証は呼ばない
+1:comment,1:code,2:test|use-cases/a.ts|`use-cases/` の `.ts` を変えたとき、UI の検証は呼ばない
+1:comment,1:code,2:test|src/use-cases/a.ts|入れ子の `use-cases/` の `.ts` を変えたとき、UI の検証は呼ばない
+1:comment,1:code,2:test|useCases/a.ts|`useCases/` の `.ts` を変えたとき、UI の検証は呼ばない
+1:comment,1:code,2:test|src/useCases/a.ts|入れ子の `useCases/` の `.ts` を変えたとき、UI の検証は呼ばない
+1:comment,1:code,1:ui,2:test|src/use-cases/View.tsx|`use-cases/` の中でも、`.tsx` を変えたときは 4 体とも呼ぶ
 1:comment,1:code,2:test|hooks/x.sh|シェルのフックを変えたとき、UI の検証は呼ばない
 1:comment|dir a/日本語 b.md|空白と日本語を含むパスの文書でも、記述の検証だけを呼ぶ
 CASES
@@ -169,9 +186,23 @@ report_case 1:comment "$(selection)" "基準の側が先へ進んでいても、
 init_repo
 change_files src/view.tsx docs/a.md
 git config diff.relative true
-git config diff.external false
 cd docs || exit 1
-report_case 1:comment,1:code,1:ui,2:test "$(selection)" "利用者の設定(\`diff.relative\` / \`diff.external\`)とサブフォルダからの起動で答えが変わらない"
+report_case 1:comment,1:code,1:ui,2:test "$(selection)" "利用者の設定(\`diff.relative\`)とサブフォルダからの起動で答えが変わらない"
+
+init_repo
+git checkout -q main
+write_file .gitmodules $'[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n'
+git add .gitmodules
+git update-index --add --cacheinfo "160000,$(printf '1%.0s' {1..40}),sub"
+git commit -qm "サブモジュール"
+git checkout -qB br
+git update-index --cacheinfo "160000,$(printf '2%.0s' {1..40}),sub"
+git commit -qm "サブモジュールの更新"
+report_case 1:comment,1:code,2:test "$(selection)" "\`.gitmodules\` が \`ignore = all\` のサブモジュールの更新も、差分に数える"
+
+init_repo
+change_files HEAD
+report_case 1:comment,1:code,2:test "$(selection)" "\`HEAD\` という名前のファイルがあっても、差分を取れる"
 
 # --- 上書き ---
 
@@ -202,6 +233,11 @@ comment-reviewer !*|`comment-reviewer` の行
 ui-reviewer|glob の無い行
 ui-reviewer !|`!` だけの行
 ui-reviewer path *|列が 3 つある行
+ui-reviewer /src/*|先頭が `/` の glob の行
+ui-reviewer ./src/*|先頭が `./` の glob の行
+ui-reviewer src/ui/|末尾が `/` の glob の行
+ui-reviewer *.{ts,js}|`{` を含む glob の行
+ui-reviewer !src/ui/|`!` を外すと末尾が `/` の glob の行
 CASES
 report_cases_ran "上書きの壊れた行の表" "$before"
 
@@ -250,15 +286,31 @@ init_repo
 change_files docs/a.md
 report_case stop:ok "$(stop_verdict no-such-base "$script" no-such-base)" "基準が無ければ止まる"
 report_case stop:ok "$(stop_verdict 使い方 "$script")" "引数が無ければ止まる"
+report_case stop:ok "$(stop_verdict 使い方 "$script" main br)" "引数が 2 つあれば止まる"
 
 git checkout -q --orphan unrelated
 commit_all unrelated
 report_case stop:ok "$(stop_verdict "main との共通の祖先" "$script" main)" "基準と共通の祖先が無ければ止まる"
 
+init_repo
+change_files docs/a.md
+git config diff.orderFile no-such-order
+report_case stop:ok "$(stop_verdict "git diff が失敗した" "$script" main)" "git diff が失敗したら止まる(\`diff.orderFile\` の先が無い)"
+
+init_repo
+change_files docs/a.md
+printf broken >.git/index
+report_case stop:ok "$(stop_verdict "git status が失敗した" "$script" main)" "git status が失敗したら止まる(index が壊れている)"
+
 cd "$work" || exit 1
 report_case stop:ok "$(stop_verdict "git リポジトリ" "$script" main)" "git リポジトリの外なら止まる"
 
-# --- 出力の残りの行 ---
+# --- 出力の全体と残りの行 ---
+
+init_repo
+change_files src/a.rs
+report_case "第 1 段: comment-reviewer|第 1 段: code-reviewer|第 2 段: test-reviewer|呼ばない: ui-reviewer" \
+  "$(bash "$script" main 2>/dev/null | paste -sd'|' -)" "出力は、4 体を 1 回ずつ並べた 4 行だけ"
 
 init_repo
 change_files docs/a.md
