@@ -295,6 +295,7 @@ init_repo
 report_case stop:ok "$(stop_verdict '2 つか 3 つ' --allow value "$work/a.patch" "${check[@]}")" "1 案なら止まる"
 report_case stop:ok "$(stop_verdict '2 つか 3 つ' --allow value "$work/"{a,b,c,a}.patch "${check[@]}")" "4 案なら止まる"
 report_case stop:ok "$(stop_verdict 'コマンドが無い' --allow value "$work/"{a,b}.patch)" "検査のコマンドが無ければ止まる"
+report_case stop:ok "$(stop_verdict '--bad\udcff' $'--bad\xff' --allow value "$work/"{a,b}.patch "${check[@]}")" "知らないオプションは、UTF-8 でないバイトを含んでいても、理由を書いて止まる"
 report_case stop:ok "$(stop_verdict 'missing.patch' --allow value "$work/"{a,missing}.patch "${check[@]}")" "差分のファイルが無ければ止まる"
 trial_python=(python3 -I -X utf8=0)
 trial_env+=(LC_ALL=C)

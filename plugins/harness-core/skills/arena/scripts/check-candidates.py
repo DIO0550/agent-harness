@@ -12,7 +12,8 @@
 
 終了コード: 0 = 全案が検査に通った / 1 = 退けた案か、検査に落ちた案がある / 2 = 比べられない(引数の誤り・コミットしていない
 変更・clone の作成や後始末の失敗・検査が親の作業ツリー・HEAD・ブランチを変えた)。2 のときは標準出力に何も出さず、理由を
-標準エラーへ書く。SIGTERM・SIGHUP・SIGINT を受けたら、片付けてから 128 + 番号で終わる。
+標準エラーへ書く。SIGTERM・SIGHUP・SIGINT を受けたら、片付けてから 128 + 番号で終わる
+(試作の木を用意する git の実行中に受けた分は、git が終わってから効く)。
 """
 import argparse
 import contextlib
@@ -86,10 +87,8 @@ def interruptions(how):
 def run_check(command, tree):
     """コマンドを走らせ、残したプロセスを止めてから結果を返す。"""
     # 出力をパイプで受けると、背景のプロセスが握っている間は読み終わらない。
-    # 中断は `wait` の間だけ受ける。起動してから `try` に入るまでに抜けると、検査のプロセスが残る。
-    with (tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr,
-          interruptions(signal.SIG_BLOCK)):
-        # 保留は子にも引き継がれるので、検査のプロセスの中で外す。
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        # 呼び出し元が中断を保留している。保留は子にも引き継がれるので、検査のプロセスの中で外す。
         check = subprocess.Popen(command, cwd=tree, env={**os.environ, "PWD": str(tree)}, stdin=subprocess.DEVNULL,
                                  stdout=stdout, stderr=stderr, start_new_session=True,
                                  preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, INTERRUPTIONS))
@@ -108,9 +107,9 @@ def run_check(command, tree):
 
 def check_candidate(patch, base, options):
     """使い捨ての clone に 1 案を当て、検査した結果を返す。"""
-    # 一時ディレクトリを作る間と消す間は中断を保留する。途中で抜けると残る。
-    with (interruptions(signal.SIG_BLOCK), tempfile.TemporaryDirectory(prefix="arena-") as directory,
-          interruptions(signal.SIG_UNBLOCK)):
+    # 一時ディレクトリを作ってから消すまで中断を保留し、検査を待つ間だけ受ける。ほかで抜けると、一時ディレクトリか検査の
+    # プロセスが残りうる。
+    with interruptions(signal.SIG_BLOCK), tempfile.TemporaryDirectory(prefix="arena-") as directory:
         tree = Path(directory) / "trial"
         clone_parent(tree, base)
         try:
@@ -155,8 +154,8 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     # SIGTERM と SIGHUP は既定では `finally` を通らず、検査のプロセスと一時ディレクトリが残る。SIGINT は終了コードを
     # 揃えるために受ける。
     for interruption in INTERRUPTIONS:
