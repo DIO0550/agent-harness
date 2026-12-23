@@ -11,8 +11,8 @@
 空・`--allow` の外を変えた)なら `reason` を持つ。
 
 終了コード: 0 = 全案が検査に通った / 1 = 退けた案か、検査に落ちた案がある / 2 = 比べられない(引数の誤り・コミットしていない
-変更・clone の作成や後始末の失敗・検査が親の作業ツリーか HEAD を変えた)。2 のときは標準出力に何も出さず、理由を標準エラーへ書く。
-SIGTERM・SIGHUP・SIGINT を受けたら、片付けてから 128 + 番号で終わる。
+変更・clone の作成や後始末の失敗・検査が親の作業ツリー・HEAD・ブランチを変えた)。2 のときは標準出力に何も出さず、理由を
+標準エラーへ書く。SIGTERM・SIGHUP・SIGINT を受けたら、片付けてから 128 + 番号で終わる。
 """
 import argparse
 import contextlib
@@ -23,6 +23,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+INTERRUPTIONS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
 
 def read_options(argv):
@@ -53,26 +55,47 @@ def git(root, *args, sent=None):
 
 
 def parent_state():
-    """親の作業ツリーの変更と HEAD を返す。"""
-    return git(".", "status", "--porcelain", "--untracked-files=normal"), git(".", "rev-parse", "HEAD")
+    """親の作業ツリーの変更・HEAD のコミット・取り出しているブランチを返す。"""
+    return (git(".", "status", "--porcelain", "--untracked-files=normal"), git(".", "rev-parse", "HEAD"),
+            git(".", "rev-parse", "--symbolic-full-name", "HEAD"))
 
 
 def clone_parent(tree, base):
     """親と設定・参照・フックを共有しない clone を `tree` に作り、`base` を取り出す。"""
+    # 利用者の設定 `clone.defaultRemoteName` で名前が変わると、次の行で消せない。
     git(".", "clone", "--quiet", "--shared", "--no-checkout", "--origin=origin", ".", str(tree))
     # 残すと、検査の中の push が親の参照を書き換える。
     git(tree, "remote", "remove", "origin")
     git(tree, "checkout", "--quiet", "--detach", base)
 
 
+@contextlib.contextmanager
+def interruptions(how):
+    """中断の信号の受け方を、抜けるまで変える。
+
+    @param how `signal.SIG_BLOCK` なら保留し、`signal.SIG_UNBLOCK` なら受ける
+    """
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, ())
+    try:
+        signal.pthread_sigmask(how, INTERRUPTIONS)
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
 def run_check(command, tree):
     """コマンドを走らせ、残したプロセスを止めてから結果を返す。"""
     # 出力をパイプで受けると、背景のプロセスが握っている間は読み終わらない。
-    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-        check = subprocess.Popen(command, cwd=tree, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
-                                 start_new_session=True)
+    # 中断は `wait` の間だけ受ける。起動してから `try` に入るまでに抜けると、検査のプロセスが残る。
+    with (tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr,
+          interruptions(signal.SIG_BLOCK)):
+        # 保留は子にも引き継がれるので、検査のプロセスの中で外す。
+        check = subprocess.Popen(command, cwd=tree, env={**os.environ, "PWD": str(tree)}, stdin=subprocess.DEVNULL,
+                                 stdout=stdout, stderr=stderr, start_new_session=True,
+                                 preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, INTERRUPTIONS))
         try:
-            returncode = check.wait()
+            with interruptions(signal.SIG_UNBLOCK):
+                returncode = check.wait()
         finally:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(check.pid, signal.SIGKILL)
@@ -85,7 +108,9 @@ def run_check(command, tree):
 
 def check_candidate(patch, base, options):
     """使い捨ての clone に 1 案を当て、検査した結果を返す。"""
-    with tempfile.TemporaryDirectory(prefix="arena-") as directory:
+    # 一時ディレクトリを作る間と消す間は中断を保留する。途中で抜けると残る。
+    with (interruptions(signal.SIG_BLOCK), tempfile.TemporaryDirectory(prefix="arena-") as directory,
+          interruptions(signal.SIG_UNBLOCK)):
         tree = Path(directory) / "trial"
         clone_parent(tree, base)
         try:
@@ -118,22 +143,23 @@ def main(argv):
     for name in git(".", "rev-parse", "--local-env-vars").decode().split():
         os.environ.pop(name, None)
     before = parent_state()
-    changes, head = before
+    changes, head, _ = before
     if changes:
         stop("コミットしていない変更か未追跡ファイルがある")
     patches = [Path(path).read_bytes() for path in options.patches]
     results = [check_candidate(patch, head.decode().strip(), options) for patch in patches]
     if parent_state() != before:
-        stop("検査の間に、親の作業ツリーか HEAD が変わった")
+        stop("検査の間に、親の作業ツリー・HEAD・ブランチのどれかが変わった")
     print(json.dumps(results, ensure_ascii=False))
     return 0 if all(result.get("returncode") == 0 for result in results) else 1
 
 
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
-    # 既定の動作で終わると、検査のプロセスと一時ディレクトリが残る。
-    for interruption in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        stream.reconfigure(encoding="utf-8")
+    # SIGTERM と SIGHUP は既定では `finally` を通らず、検査のプロセスと一時ディレクトリが残る。SIGINT は終了コードを
+    # 揃えるために受ける。
+    for interruption in INTERRUPTIONS:
         signal.signal(interruption, lambda number, _: sys.exit(128 + number))
     try:
         raise SystemExit(main(sys.argv[1:]))
