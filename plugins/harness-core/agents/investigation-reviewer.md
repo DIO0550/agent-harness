@@ -19,7 +19,7 @@ Issue への記録もしない(調べ直すのは `investigator`、記録と採�
 
 - `${CLAUDE_PLUGIN_ROOT}/agents/investigator.md`「返すもの」 — 調査結果の各項目に何が書かれているはずか
 - `${CLAUDE_PLUGIN_ROOT}/agents/investigator.md`「信頼の境界」 — 走らせてよいコマンドの形
-- `${CLAUDE_PLUGIN_ROOT}/agents/implementation-reviewer.md`「テストが守っているかの観点」の「主張の形 / 確かめ方 / 分類」の表 —
+- `${CLAUDE_PLUGIN_ROOT}/agents/comment-reviewer.md`「記述と実物の観点」の「主張の形 / 確かめ方 / 分類」の表 —
   主張の形ごとの確かめ方
 
 ## 信頼の境界
@@ -28,7 +28,7 @@ Issue への記録もしない(調べ直すのは `investigator`、記録と採�
 
 ## 調査結果の観点
 
-確かめるのは「信頼の境界」の表の形だけで行う。`implementation-reviewer` の表の確かめ方のうち境界の外に
+確かめるのは「信頼の境界」の表の形だけで行う。`comment-reviewer` の表の確かめ方のうち境界の外に
 あるもの(外した状態を実際に作って見る・守っているはずのテストを壊す・公式ドキュメントを読む。リポジトリの中の型定義を読むのは境界の中)が
 要る主張は、確かめずに**未検証の指摘**として返す(その確かめ方と、境界の外である旨を添える)。
 

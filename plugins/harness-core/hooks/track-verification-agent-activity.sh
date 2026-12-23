@@ -43,10 +43,10 @@ esac
 # 前置きを外す理由は plugins/harness-core/README.md「中身」。
 subagent_type="$(extract subagent_type)"
 subagent_type="${subagent_type#harness-core:}"
-# 作業ツリーを書き換えるサブエージェント。plan-reviewer / implementation-reviewer は実測のために
+# 作業ツリーを書き換えるサブエージェント。plan-reviewer / test-reviewer は実測のために
 # 一時的に書き換えうる。implementer は実装を書く。
 case "$subagent_type" in
-  plan-reviewer | implementation-reviewer | implementer) ;;
+  plan-reviewer | test-reviewer | implementer) ;;
   *) exit 0 ;;
 esac
 

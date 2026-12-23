@@ -202,7 +202,7 @@ expect pass "$(edit_verdict s26 "$parent_edit" "$edit_in_repo")" "harness-core:i
 write_firings_log s27 other-plugin:implementation-flow agent:other-plugin:planner
 expect pass "$(edit_verdict s27 "$parent_edit" "$edit_in_repo")" "別のプラグインの other-plugin:implementation-flow / other-plugin:planner は区切りにならず、親の Edit は通る"
 
-write_firings_log s18 agent:plan-reviewer agent:implementation-reviewer agent:Explore
+write_firings_log s18 agent:plan-reviewer agent:test-reviewer agent:Explore
 expect pass "$(edit_verdict s18 "$parent_edit" "$edit_in_repo")" "planner / implementer 以外のエージェントを起動しただけでは、親の Edit は通る"
 
 # session_id の無い入力のログは、書く側では `unknown` のパスに落ちる。そこに区切りがあっても読まない。
