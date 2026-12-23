@@ -77,3 +77,11 @@ bash plugins/harness-core/hooks/lib/stdio-encoding-report-cases.sh
 
 echo "pre-push: シェルスクリプトの構文と shellcheck の終了コードの判定表"
 bash harness/githooks/lint-shell-scripts-cases.sh
+
+# python3 のパスに空白・`"`・`$` が入っても、PATH の先頭に置く python3 のラッパが本物を指すことを見る。
+# node と typescript も要る。無ければ TS / JS の表だけを飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
+echo "pre-push: コード規約の判定表（空白・\"・\$ を含むパスの python3）"
+spaced_python_dir="$spaced_tmp_parent/with space/\"quoted\" \$dollar"
+mkdir "$spaced_python_dir"
+ln -s "$(command -v python3)" "$spaced_python_dir/python3"
+PATH="$spaced_python_dir:$PATH" bash plugins/harness-core/hooks/lib/code-style-cases.sh
