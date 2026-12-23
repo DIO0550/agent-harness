@@ -27,7 +27,7 @@ AI エージェントに実装させるためのハーネスと、それを配�
 
 ```bash
 # 検査コマンドは無い（harness-init で検出・指定されなかった）
-bash harness/githooks/set-hooks-path.sh   # クローン後に 1 度（core.hooksPath を harness/githooks へ）
+bash harness/githooks/set-hooks-path.sh   # core.hooksPath を harness/githooks へ（harness-core のフックが効かない環境で、クローン後に 1 度）
 bash harness/githooks/pre-push            # push 前の検査をすべて
 bash harness/records/count.sh             # 分類ごとの再発の集計
 bash harness/records/count.sh --ratchet   # 常時ロードの行数と上限の突き合わせ

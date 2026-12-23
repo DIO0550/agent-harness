@@ -24,7 +24,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 
 - `AGENTS.md`（`CLAUDE.md` はその symlink）・`rules/<観点>/`（`process/process.md` ほか。判例は規範と同じフォルダの `case-law.md`） — 入口・規範と判例
 - `harness/records/` と `harness/records/count.sh`・`harness/records/always-loaded-cap` — マージ後の記録と、その集計・常時ロードの上限
-- `harness/githooks/pre-push` — push 前検査
+- `harness/githooks/pre-push`・`harness/githooks/set-hooks-path.sh` — push 前検査と、その配線。後者はセッションの開始時に `wire-githooks.sh` が走らせる（無ければ配線しない）
 - `.claude/.commit-template.yml` / `.claude/.pr-template.yml` — `commit` / `pull-request` が読むテンプレート。無ければスキルの既定
 - `.github/workflows/pr-closing-issue.yml` / `.github/workflows/harness.yml` — 閉じる Issue を持たない PR を落とす検査と、常時ロードの上限・記録の集計の判定表
 - `harness/scaffold.json` — `harness-init` が書き出したときの答え・検査コマンド・書き出した版の commit と、ファイルの sha256（conflict を残したパスはそのとき生成した中身。`harness-sync` が取り込んだ後は、最後に人が見た生成物）。`harness-sync` が読む
@@ -34,7 +34,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 このほか、検査コマンドに library の CI の準備手順があれば `.github/workflows/stack-checks.yml` も書き出す（スキル・エージェント・フックはどれも読まない）。
 
 リポジトリのルート・origin・ブランチを要るフック（`block-parent-session-edit.sh` / `block-issue-without-flow-kind.sh` /
-`session-url-notice.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
+`session-url-notice.sh` / `wire-githooks.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
 フォルダかクローン先にあり、置き場所から辿っても対象リポジトリにならない）。
 
 ## リポジトリ固有の手順（`harness/flow/`）
