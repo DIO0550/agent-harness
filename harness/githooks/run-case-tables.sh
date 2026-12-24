@@ -86,3 +86,11 @@ bash plugins/harness-core/skills/implementation-flow/scripts/select-reviewers-ca
 
 echo "pre-push: 実装方式の試作を検査するスクリプトの判定表"
 bash plugins/harness-core/skills/arena/scripts/check-candidates-cases.sh
+
+# python3 のパスに空白・`"`・`$` が入っても、PATH の先頭に置く python3 のラッパが本物を指すことを見る。
+# node と typescript も要る。無ければ TS / JS の表だけを飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
+echo "pre-push: コード規約の判定表（空白・\"・\$ を含むパスの python3）"
+spaced_python_dir="$spaced_tmp_parent/with space/\"quoted\" \$dollar"
+mkdir "$spaced_python_dir"
+ln -s "$(command -v python3)" "$spaced_python_dir/python3"
+PATH="$spaced_python_dir:$PATH" bash plugins/harness-core/hooks/lib/code-style-cases.sh
