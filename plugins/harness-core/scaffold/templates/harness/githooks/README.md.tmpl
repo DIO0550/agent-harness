@@ -26,7 +26,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 
 | フック | 検査 |
 | --- | --- |
-| `pre-push` | シェルスクリプトの構文（`bash -n`）/ 常時ロードの行数の上限（`harness/records/count.sh --ratchet`）/ 記録の集計の判定表（`harness/records/count-cases.sh`）/ 閉じる Issue の検査の判定表（`.github/scripts/check-pr-closing-issue-cases.sh`。jq が要る）/ このリポジトリのスタックの検査（下） |
+| `pre-push` | シェルスクリプトの構文（`bash -n`）/ 常時ロードの行数の上限（`harness/records/count.sh --ratchet`）/ 記録の集計の判定表（`harness/records/count-cases.sh`）/ 閉じる Issue の検査の判定表（`.github/scripts/check-pr-closing-issue-cases.sh`。jq が要る）/ 同じ Issue を閉じる PR の知らせの判定表（`.github/scripts/comment-duplicate-issue-pr-cases.sh`。jq が要る）/ このリポジトリのスタックの検査（下） |
 
 スタックの検査（harness-init が書き出したときのもの。足すときは `pre-push` の末尾へ `run_check '<コマンド>'` を足す）:
 

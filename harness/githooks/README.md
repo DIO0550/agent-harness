@@ -27,7 +27,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・harness-init・harness-sync・閉じる Issue の検査・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・実装方式の試作を検査するスクリプトの判定表 / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・harness-init・harness-sync・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・実装方式の試作を検査するスクリプトの判定表 / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |

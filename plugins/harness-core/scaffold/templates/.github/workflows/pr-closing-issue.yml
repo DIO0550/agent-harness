@@ -3,6 +3,8 @@
 # **本文の編集（`edited`）で再実行する必要がある**ので、単独のワークフローにしてある。
 # 検査ワークフローが他にも増えたら、そちらへ `edited` を足さずにここへ残すこと。
 # 足すと、本文を直しただけで lint / test が丸ごと走り直す。
+#
+# 重なりのコメントは赤くするジョブと分ける。書き込み権限を検査に付けず、赤の意味を閉じ忘れだけにするため。
 name: pr-closing-issue
 
 on:
@@ -44,3 +46,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: bash .github/scripts/check-pr-closing-issue.sh
+
+  duplicate-issue-pr:
+    # 同じ Issue を閉じる別の PR と、既に閉じた Issue をコメントで知らせるだけで、重なりがあっても赤くしない。
+    # 必須チェックには登録しない。
+    name: 同じ Issue を閉じる PR の知らせ
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # `pull-requests: write` は、この PR へコメントを書くため
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 重なりの知らせ
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/comment-duplicate-issue-pr.sh

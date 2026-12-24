@@ -39,8 +39,11 @@ bash harness/records/count-cases.sh
 if command -v jq >/dev/null 2>&1; then
   echo "pre-push: 閉じる Issue の検査の判定表"
   bash .github/scripts/check-pr-closing-issue-cases.sh
+
+  echo "pre-push: 同じ Issue を閉じる PR の知らせの判定表"
+  bash .github/scripts/comment-duplicate-issue-pr-cases.sh
 else
-  echo "pre-push: jq が無いため閉じる Issue の検査の判定表は飛ばします"
+  echo "pre-push: jq が無いため、閉じる Issue の検査と、同じ Issue を閉じる PR の知らせの判定表は飛ばします"
 fi
 
 # このリポジトリのスタックの検査（harness-init が検出し、人が確かめたもの）
