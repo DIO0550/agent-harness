@@ -16,8 +16,6 @@
 # `npm root -g` から読ませる(NODE_PATH)。node か typescript が無い環境では、TS / JS の表だけを走らせず `report_unrunnable` で報告する。
 # 処理系が無い・検出器が異常終了する経路は、PATH を組み替えて踏む。入力を組むのに jq を使う。
 
-# 書き出す偽の python3 の `$@` は、書き出した先のシェルで展開させる。
-# shellcheck disable=SC2016
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -271,8 +269,15 @@ report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_cha
 
 # 引数に検出器のパスがあるときだけ落ち、他の呼び出し(起動の確認・deny の JSON)は本物へ渡す python3 を PATH の先頭に置く。
 # 引数の位置で見ないのは、`-I` などの前置きの引数が付いても検出器の呼び出しだけを落とすため。
+# パスは本文へ埋めず環境変数で渡す(理由は `case-table.sh` の `place_encoding_pythons`)。
 failing_python_dir="$(fresh_project)"
-printf '#!/bin/sh\nfor arg in "$@"; do case "$arg" in *python-code-style-violations.py) exit 1 ;; esac; done\nexec %s "$@"\n' "$(command -v python3)" >"$failing_python_dir/python3"
+CODE_STYLE_CASE_PYTHON="$(command -v python3)" || exit 1
+export CODE_STYLE_CASE_PYTHON
+cat >"$failing_python_dir/python3" <<'SH'
+#!/bin/sh
+for arg in "$@"; do case "$arg" in *python-code-style-violations.py) exit 1 ;; esac; done
+exec "${CODE_STYLE_CASE_PYTHON:?}" "$@"
+SH
 chmod +x "$failing_python_dir/python3"
 # 違反の無い内容で走らせる。違反があると、検出器が落ちなくても通常の違反で deny になり、このケースが落ちない。
 python_clean_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "x = 1\n"}}')"
