@@ -315,6 +315,9 @@ miss|while の条件は見ない(Rust)|a.rs|while a && b {}
 miss|let chain の条件は見ない(Rust)|a.rs|if let Some(x) = o && x > 0 {}
 miss|match のガードは見ない(Rust)|a.rs|match o { Some(x) if x > 0 && y => x, _ => 0 };
 miss|型引数の閉じの直後の && は単項と読んで数えない(Rust)|a.rs|if v == Foo::<A> && y {}
+miss|条件にブロック式を置いた if は、その { を本体と読んで後ろの else if の連鎖を見ない(Rust)|a.rs|if match x { A => true, _ => false } {} else if c {}
+miss|条件にブロック式を置いた if は、その { を本体と読んで後ろの && を見ない(Rust)|a.rs|if unsafe { g() } && h {}
+pass|ライフタイムの直後の && は参照の単項と読んで数えない(Rust)|a.rs|if f('a: { break 'a &&b }) {}
 deny|else if の 2 段を止める(Rust)|a.rs|if a {@@} else if b {@@}
 deny|else if で 3 つ目の分岐を足すのを止める(Rust)|a.rs|if a {} else if b {} else if c {} else {}
 deny|if だけを包んだ else { if … } も止める(Rust)|a.rs|if a {@@} else {@@ if b {@@ }@@}

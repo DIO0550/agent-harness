@@ -11,8 +11,9 @@
 
 終了コード: 0 = 増えた違反が無い・対象外の拡張子・置き換え元が見つからない・書き換え前か後を字句に分けられない / 1 = 違反を報告した。
 それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
-違反は規則と報告の本文(`if` の条件を、最初の字句の先頭から最後の字句の終わりまでソースから切り出し、空白の並びを 1 つの空白に
-詰めたもの。行番号は入れない)で突き合わせる。
+違反は規則と報告の本文(`if` の条件を、最初の字句の先頭から最後の字句の終わりまでソースから切り出し、下の rustc が空白とみなす字の
+並びを 1 つの空白に詰めたもの。行番号は入れない)で突き合わせる。
+入力の JSON と報告は、ロケールで標準入出力が UTF-8 でなくても(LC_ALL=C で UTF-8 モードが無い等)UTF-8 で読み書きする。
 
 字句の分け方は tightrope の harness/githooks/lib/rust-tokens.sh(c4f157b)と rust-lexical.sh(5c0efc1)を写したもの。
 rustc が空白とみなす字(ASCII の空白と U+0085・U+200E・U+200F・U+2028・U+2029)で区切り、`//` から行末までと入れ子の `/* */`、
@@ -27,7 +28,7 @@ rustc が空白とみなす字(ASCII の空白と U+0085・U+200E・U+200F・U+2
   (`matches!(x, P if c)` のガード・マクロの字句 `Token![if]`)も if と読まない
 - 組んだ条件: 条件は `if` から括弧の深さ 0 で最初の `{` の手前まで(`if let` のパターンの括弧は `=` まで飛ばす)。単項の `&&` /
   `||`(参照の `&&x`・引数の無いクロージャ)とクロージャの本体の中は数えず、呼び出しの引数の中は数える。条件に `let` を含む
-  let chain は数えない
+  if(let chain と `if let`)は、条件のどこにある `&&` / `||` も数えない(`if let Some(x) = f(a && b) {}` も通す)
 - 連鎖の続き: `else` の直後の `if` と、`else { … }` のブロックを `if` の連鎖 1 本だけで満たした `if`。続きの if は自分を先頭に
   した連鎖を数えない
 - 値として使う if: else を持つ if のうち、(a) `else` の直後でなく、直前の字句が `SEPARATORS` に無いもの(ファイルの先頭を含む)と、
@@ -35,7 +36,8 @@ rustc が空白とみなす字(ASCII の空白と U+0085・U+200E・U+200F・U+2
   最後のブロックの閉じまで)の中にある値として使う if を、同じ連鎖の if の範囲の中のものを除いて報告する
 
 単項の `&&` / `||` の直前に置ける記号とキーワードの一覧(`SYMBOLS_BEFORE_UNARY` / `KEYWORDS_BEFORE_UNARY`)は tightrope の
-harness/githooks/lib/chained-conditions.sh(d3a0259)の `symbol_before_unary` / `keyword_before_unary`、文の区切りの一覧
+harness/githooks/lib/chained-conditions.sh(d3a0259)の `symbol_before_unary` / `keyword_before_unary`(同じく直前がライフタイム
+なら単項と読む。`break 'a &&x` の `&&` は参照)、文の区切りの一覧
 (`SEPARATORS`)は同じく nested-value-if.sh(5c0efc1)の `statement_separator` の写し。
 
 漏れの倒れる向き(2 つの一覧は倒れ方が違うので使い回さない)
@@ -47,12 +49,16 @@ harness/githooks/lib/chained-conditions.sh(d3a0259)の `symbol_before_unary` / `
   ガードと読む向きの漏れは無い
 
 見ない形(取りこぼす)
-- 字句に分けられない内容・`while` の条件・let chain と match のガード・型引数の閉じの直後の `&&`
+- 字句に分けられない内容・`while` の条件・条件に `let` を含む if と match のガード・型引数の閉じの直後の `&&`
+- 条件の括弧の深さ 0 にブロック式(`match x { … }`・`unsafe { … }`・`{ … }`)を置いた if は、その `{` を本体と読むので、
+  その後ろの条件(`if unsafe { g() } && h {}` の `&& h`)と本当の本体の後ろの `else`(連鎖・値として使う if)を見ない。
+  ブロック式を `( … )` で包めば見る
 - ブロックの末尾の if(関数の本体・ブロック式・`=> {`・`|x| {` の末尾)は直前が文の区切りなので値として使う if と読まない。
   値として使う if の入れ子をそこへ移しても、直したことにはならない
 
 止めすぎる形
 - マクロの呼び出しの中(`quote! { … }` など)も同じ規則で数える
+- 条件の中の `matches!(x, A if c && d)` のガードの `&&` も、呼び出しの引数の中として外側の if の条件に数える
 - match の腕の `=>` の後ろとクロージャの本体に直接書いた else 付きの if は、値を返さない unit の if でも値として使う if と読む
   (unit かどうかは match が値か・クロージャを渡す先の型で決まり、字句では分からない)。unit の if なら本体を `{ … }` で包むと
   ブロックの末尾の if になって見なくなる。値を返す if を包んでも直したことにはならない(変数か関数へ出す)
@@ -133,7 +139,13 @@ def rust_code_style_violations(hook_input):
             return None
         source = lexed._replace(bodies=bodies_of(lexed))
         line_starts = [match.end() for match in re.finditer("\n", text)]
-        found = combined_condition_violations(source) + chain_violations(source) + nested_value_if_violations(source)
+
+        ends = chain_ends_of(source)
+        heads = chain_heads_of(source, ends)
+        combined = combined_condition_violations(source)
+        chains = chain_violations(source, ends, heads)
+        nested = nested_value_if_violations(source, ends, heads)
+        found = combined + chains + nested
         return [violation_of(found_violation, line_starts) for found_violation in sorted(found)]
 
     def violation_of(found_violation, line_starts):
@@ -223,7 +235,8 @@ def rust_code_style_violations(hook_input):
         following = text[position + 1:position + 2]
         if following == "\\":
             return escaped_char_token(text, position)
-        if following and IDENTIFIER.match(following):
+        starts_word = bool(following) and IDENTIFIER.match(following) is not None
+        if starts_word:
             return quoted_word_token(text, position)
         if text[position + 2:position + 3] == "'":
             return Token("CHAR", "S", position, position + 3), position + 3
@@ -273,9 +286,11 @@ def rust_code_style_violations(hook_input):
         raw_string_head = RAW_STRING_HEAD.match(text, word_end) if word in RAW_STRING_PREFIXES else None
         if raw_string_head:
             return raw_string_token(text, position, raw_string_head)
-        if word in STRING_PREFIXES and text[word_end:word_end + 1] == '"':
+        opens_prefixed_string = word in STRING_PREFIXES and text[word_end:word_end + 1] == '"'
+        if opens_prefixed_string:
             return string_token(text, position, word_end + 1)
-        if word == "b" and text[word_end:word_end + 1] == "'":
+        opens_byte_char = word == "b" and text[word_end:word_end + 1] == "'"
+        if opens_byte_char:
             return quote_token(text, word_end)
         raw_end = raw_identifier_end(text, position, word_end)
         if raw_end is None:
@@ -332,7 +347,8 @@ def rust_code_style_violations(hook_input):
                 continue
             if is_punctuation(token, ("{",)):
                 return index
-            if is_guard_arrow(source, index) or is_punctuation(token, CONDITION_STOPS):
+            has_no_body = is_guard_arrow(source, index) or is_punctuation(token, CONDITION_STOPS)
+            if has_no_body:
                 return None
             index = source.closers[index] + 1 if is_punctuation(token, ("(", "[")) else index + 1
         return None
@@ -359,11 +375,15 @@ def rust_code_style_violations(hook_input):
         return arrow and tokens[index + 1].start == tokens[index].end
 
     def is_unary(source, index):
-        """@returns `index` の字句が単項の位置にあるか(直前が `SYMBOLS_BEFORE_UNARY` の記号か `KEYWORDS_BEFORE_UNARY` の語か、先頭)"""
+        """@returns `index` の字句が単項の位置にあるか(直前がライフタイムか `SYMBOLS_BEFORE_UNARY` の記号か `KEYWORDS_BEFORE_UNARY` の語か、先頭)"""
         if index == 0:
             return True
         previous = source.tokens[index - 1]
-        return is_punctuation(previous, SYMBOLS_BEFORE_UNARY) or (previous.kind == "I" and previous.text in KEYWORDS_BEFORE_UNARY)
+        if previous.kind == "L":
+            return True
+        if previous.kind == "I":
+            return previous.text in KEYWORDS_BEFORE_UNARY
+        return is_punctuation(previous, SYMBOLS_BEFORE_UNARY)
 
     def condition_text(source, if_index):
         """@returns `if` の条件を、最初の字句の先頭から最後の字句の終わりまでソースから切り出し、空白の並びを 1 つの空白に詰めたもの"""
@@ -371,16 +391,18 @@ def rust_code_style_violations(hook_input):
         body = source.bodies[if_index]
         if body == if_index + 1:
             return ""
-        return re.sub(r"\s+", " ", source.text[tokens[if_index + 1].start:tokens[body - 1].end])
+        return WHITESPACE.sub(" ", source.text[tokens[if_index + 1].start:tokens[body - 1].end])
 
     def combined_condition_violations(source):
         """@returns 条件に二項の `&&` / `||` を置いた `if` の違反(let chain を除く)"""
         found = []
         for if_index in source.bodies:
             positions = list(outside_closures(source, if_index + 1, source.bodies[if_index]))
-            is_let_chain = any(is_word(source.tokens[index], "let") for index in positions)
+            binds_pattern = any(is_word(source.tokens[index], "let") for index in positions)
             combined = any(is_binary_logical(source, index) for index in positions)
-            if combined and not is_let_chain:
+
+            needs_named_condition = combined and not binds_pattern
+            if needs_named_condition:
                 message = f"if {condition_text(source, if_index)} — 条件を名前の付いた変数へ入れる"
                 found.append((source.tokens[if_index + 1].start, "combined-if-condition", message))
         return found
@@ -409,7 +431,8 @@ def rust_code_style_violations(hook_input):
         if not is_head:
             return None
         body = index + 1 if token.text == "||" else parameters_end(source, index, end)
-        if body is None or body >= end:
+        has_no_body_in_range = body is None or body >= end
+        if has_no_body_in_range:
             return body
         if is_punctuation(source.tokens[body], ("{",)):
             return source.closers[body] + 1
@@ -475,7 +498,8 @@ def rust_code_style_violations(hook_input):
         @returns `if` の連鎖の続きの `if`(`else if` か、`else { … }` を連鎖 1 本だけで満たした `if`)の位置。無ければ None
         """
         target = else_target(source, if_index)
-        if target is None or target in source.bodies:
+        lacks_else_block = target is None or target in source.bodies
+        if lacks_else_block:
             return target
         inner = target + 1
         fills_block = inner in source.bodies and ends[inner] + 1 == source.closers[target]
@@ -493,10 +517,11 @@ def rust_code_style_violations(hook_input):
                 member = continuation_of(source, member, ends)
         return heads
 
-    def chain_violations(source):
-        """@returns 連鎖 1 本につき 1 件の、先頭の `if` の違反"""
-        ends = chain_ends_of(source)
-        heads = chain_heads_of(source, ends)
+    def chain_violations(source, ends, heads):
+        """@param ends `chain_ends_of` の対応
+        @param heads `chain_heads_of` の対応
+        @returns 連鎖 1 本につき 1 件の、先頭の `if` の違反
+        """
         chained = [head for head in source.bodies if heads[head] == head and continuation_of(source, head, ends) is not None]
         return [chain_violation(source, head) for head in chained]
 
@@ -514,7 +539,8 @@ def rust_code_style_violations(hook_input):
             blocks.append((body, source.closers[body]))
             target = else_target(source, member)
             member = target if target in source.bodies else None
-            if target is not None and member is None:
+            ends_with_else_block = target is not None and member is None
+            if ends_with_else_block:
                 blocks.append((target, source.closers[target]))
         return blocks
 
@@ -527,6 +553,7 @@ def rust_code_style_violations(hook_input):
         follows_else = {index for index in with_else if index > 0 and is_word(tokens[index - 1], "else")}
         at_statement = {index for index in with_else if index > 0 and is_punctuation(tokens[index - 1], SEPARATORS)}
         value_ifs = {index for index in with_else if index not in follows_else and index not in at_statement}
+
         statement_if_ending_at = {ends[index]: index for index in at_statement}
         pending = list(value_ifs)
         while pending:
@@ -538,15 +565,17 @@ def rust_code_style_violations(hook_input):
                     pending.append(tail)
         return value_ifs
 
-    def nested_value_if_violations(source):
-        """@returns 別の連鎖の値として使う if の範囲の中にある、値として使う if の違反"""
-        ends = chain_ends_of(source)
-        heads = chain_heads_of(source, ends)
+    def nested_value_if_violations(source, ends, heads):
+        """@param ends `chain_ends_of` の対応
+        @param heads `chain_heads_of` の対応
+        @returns 別の連鎖の値として使う if の範囲の中にある、値として使う if の違反
+        """
         enclosing = []
         found = []
         for value_if in sorted(value_ifs_of(source, ends)):
             while enclosing and enclosing[-1]["end"] < value_if:
                 enclosing.pop()
+
             head = heads[value_if]
             other_chain_encloses = bool(enclosing) and (enclosing[-1]["mixed"] or enclosing[0]["head"] != head)
             if other_chain_encloses:
