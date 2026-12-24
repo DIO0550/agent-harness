@@ -6,9 +6,13 @@ set -e
 
 cd "$(git rev-parse --show-toplevel)"
 
-# 先頭に置くのは、判定表が渡されたリポジトリに触るようになったとき、他の表が走る前に止めるため。
+# 次の 2 本を他の表より前に置くのは、判定表が、渡されたリポジトリに触る・一時フォルダを作れないときに走らせた場所へ書くように
+# なったとき、その表が走る前に止めるため。
 echo "pre-push: 呼び出し元の git の環境変数が渡ったときの判定表"
 bash harness/githooks/inherited-git-env-cases.sh
+
+echo "pre-push: 一時フォルダを作れないときの判定表"
+bash harness/githooks/missing-temp-dir-cases.sh
 
 echo "pre-push: カナリアの判定表"
 bash plugins/harness-core/hooks/lib/canary-cases.sh
