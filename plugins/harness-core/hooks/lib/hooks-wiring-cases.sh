@@ -39,6 +39,7 @@ PreToolUse|Bash|mcp__github__add_issue_comment|mcp__github__update_issue_comment
 PostToolUse|Bash|mcp__github__merge_pull_request|post-merge-review.sh
 PostToolUse|Skill|Task|Agent|record-firings.sh
 PostToolUse|Task|Agent|track-verification-agent-activity.sh
+PostToolUse|Edit|Write|MultiEdit|post-edit-rust.sh
 WIRING
 )"
 

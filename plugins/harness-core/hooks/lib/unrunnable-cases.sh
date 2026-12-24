@@ -23,33 +23,13 @@ mkdir -p "$failing_node_dir"
 printf '#!/bin/sh\nexit 1\n' >"$failing_node_dir/node"
 chmod +x "$failing_node_dir/node"
 
-# PATH から 1 つのコマンドを外した PATH を書く。そのコマンドを持つディレクトリは、他の項目への symlink を並べた
-# ディレクトリに差し替える(ディレクトリごと外すと、同じ場所にある python3 や bash まで消えるため)。
-#
-# @param $1 外すコマンド
-path_without() {
-  local command_name="$1" dir farm new_path=""
-  local -a dirs
-  IFS=: read -ra dirs <<<"$PATH"
-  for dir in "${dirs[@]}"; do
-    farm="$dir"
-    if [ -e "$dir/$command_name" ]; then
-      farm="$(mktemp -d "$work_root/without-$command_name.XXXXXX")" || exit 1
-      ln -s "$dir"/* "$farm"/
-      rm -f -- "$farm/$command_name"
-    fi
-    new_path="${new_path:+$new_path:}$farm"
-  done
-  printf '%s' "$new_path"
-}
-
 # 道具を欠けさせた PATH を書く。
 #
 # @param $1 欠けさせる道具(`typescript` は `exit 1` だけの偽の node を先頭に置き、それ以外は PATH から外す)
 path_lacking() {
   case "$1" in
     typescript) printf '%s:%s' "$failing_node_dir" "$PATH" ;;
-    *) path_without "$1" ;;
+    *) path_without "$1" "$work_root" ;;
   esac
 }
 
@@ -93,7 +73,7 @@ passing_hook="$work_root/passing-hook.sh"
 printf 'exit 0\n' >"$passing_hook"
 cases_before=$cases_reported
 while IFS='|' read -r expected ci label; do
-  output="$(cd "$work_root" && env CI="$ci" PATH="$(path_without localedef)" bash -c \
+  output="$(cd "$work_root" && env CI="$ci" PATH="$(path_without localedef "$work_root")" bash -c \
     'source "$1"; report_stdio_encoding_cases "$2" <<<"pass|何もせず通すフックを通す|{}"; exit "$cases_failed"' \
     _ "$lib_dir/case-table.sh" "$passing_hook" 2>&1)"
   status=$?

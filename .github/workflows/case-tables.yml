@@ -39,6 +39,10 @@ jobs:
       - name: TS / JS の表が読む typescript
         run: npm install -g --ignore-scripts typescript@6.0.2
 
+      # ubuntu-24.04 のイメージは rustfmt を持つが clippy を持たない（runner-images の Ubuntu2404-Readme「Rust Tools」）。
+      - name: Rust の表が使う clippy と rustfmt
+        run: rustup component add clippy rustfmt
+
       # 無い道具があればここで落ちる（run: の既定のシェルは bash -e）。パイプを置くと pipefail が無く、道具が無くても通る。
       - name: 道具の版
         run: |
@@ -51,6 +55,9 @@ jobs:
           openssl version
           localedef --version
           shellcheck --version
+          cargo --version
+          cargo clippy --version
+          cargo fmt --version
 
       - name: 判定表
         run: bash harness/githooks/run-case-tables.sh
