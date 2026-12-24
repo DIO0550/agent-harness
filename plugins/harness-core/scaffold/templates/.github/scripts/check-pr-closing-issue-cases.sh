@@ -7,7 +7,7 @@
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # **表をここへ置くのは、CI の run が流れると判定の根拠が残らないため。** 覆うのは
-# 「問い合わせ結果 → 終了コード」と「5xx のときの再試行」の 2 つ。GraphQL のクエリ本体
+# 「問い合わせ結果 → 終了コード」と「5xx のときの再試行」と「問い合わせの変数の型」の 3 つ。GraphQL のクエリ本体
 # (フィールド名)とワークフローの配線は覆えないので、そこは CI で実際に叩いて確かめる。
 #
 # **件数(`totalCount`)と中身(`nodes`)は別々に渡す。** クエリは `files(first: 1)` なので
@@ -62,10 +62,11 @@ run_case 1 "$no_issue"  1 "$sibling_folder"  'harness/records- で始まる別�
 run_case 1 "$no_issue"  1 "$nested_path"     'パスの途中に harness/records/ を含むだけのものは記録 PR ではない'
 run_case 1 "$no_issue"  1 "$records_readme"  'harness/records/ でも pr-<番号>.md でなければ記録 PR ではない'
 
-# --- 問い合わせの再試行 ---
+# --- 問い合わせの再試行と変数の型 ---
 #
-# `gh` を差し替えて、GitHub の API が 5xx を返したときの振る舞いを固定する。
-# **待ち時間があるのでこの 2 ケースだけで 20 秒ほどかかる。**
+# `gh` を差し替えて、GitHub の API が 5xx を返したときの振る舞いと、
+# 名前の綴りによらず問い合わせの変数を宣言どおりの型で送ることを固定する。
+# **待ち時間があるので、5xx を返す 2 ケースだけで 20 秒ほどかかる。**
 # いちばん守りたいのは「3 回とも駄目なら赤」。ここが黙って通るようになると、
 # 問い合わせに失敗しただけの PR が緑になる。
 run_fetch_case() {
@@ -82,12 +83,25 @@ if [ "$calls" -le "$FAIL_TIMES" ]; then
   echo "gh: HTTP 502" >&2
   exit 1
 fi
+# 本物の gh の -F は、整数・true・false・null の綴りを文字列でない値にして送る
+declared_type_matches=0 previous=''
+for argument in "$@"; do
+  case "$previous $argument" in
+    '-f owner='* | '-f repo='* | '-F number='*) declared_type_matches=$((declared_type_matches + 1)) ;;
+    '-F owner='* | '-F repo='*) [[ "${argument#*=}" =~ ^(true|false|null|-?[0-9]+)$ ]] || declared_type_matches=$((declared_type_matches + 1)) ;;
+  esac
+  previous="$argument"
+done
+if [ "$declared_type_matches" != 3 ]; then
+  echo 'gh: 変数の型が合わない' >&2
+  exit 1
+fi
 echo '{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[{"number":1}]},"files":{"totalCount":9,"nodes":[{"path":"rules/process.md","changeType":"MODIFIED"}]}}}}}'
 STUB
   chmod +x "$dir/bin/gh"
 
   PATH="$dir/bin:$PATH" STUB_COUNT_FILE="$dir/count" FAIL_TIMES="$fail_times" \
-    GITHUB_REPOSITORY=owner/repo PR_NUMBER=1 \
+    GITHUB_REPOSITORY="${CASE_REPOSITORY:-owner/repo}" PR_NUMBER=1 \
     bash "$script" >/dev/null 2>&1 || actual=$?
   calls="$(cat "$dir/count" 2>/dev/null || echo 0)"
   rm -rf "$dir"
@@ -96,13 +110,14 @@ STUB
     printf 'ok   exit=%s 呼び出し=%s  %s\n' "$actual" "$calls" "$label"
     return
   fi
-  printf 'NG   exit=%s 呼び出し=%s (期待 exit=%s 呼び出し=%s)  %s\n' \
-    "$actual" "$calls" "$expected" "$expected_calls" "$label"
+  printf 'NG   expected=exit=%s,呼び出し=%s got=exit=%s,呼び出し=%s  %s\n' \
+    "$expected" "$expected_calls" "$actual" "$calls" "$label"
   failed=1
 }
 
 run_fetch_case 0 0 1 '問い合わせが通れば再試行しない'
 run_fetch_case 0 1 2 '一時的な 5xx は再試行して通る'
 run_fetch_case 1 9 3 '3 回とも失敗したら赤にする（握りつぶさない）'
+CASE_REPOSITORY=2048/true run_fetch_case 0 0 1 'owner が数字だけ、リポジトリ名が true でも問い合わせが通る'
 
 exit "$failed"

@@ -22,7 +22,7 @@
 #   bash .github/scripts/check-pr-closing-issue.sh <file.json>  # 問い合わせ結果を差し替える(動作確認)
 #
 # **クエリ本体は CI でしか動かせない。** 判定表(`check-pr-closing-issue-cases.sh`)は
-# 「問い合わせ結果 → 終了コード」と「5xx のときの再試行」を `gh` の差し替えで覆うが、
+# 「問い合わせ結果 → 終了コード」と「5xx のときの再試行」と「問い合わせの変数の型」を `gh` の差し替えで覆うが、
 # クエリのフィールド名・`permissions` の過不足が分かるのは CI で実際に叩いたときだけ。
 
 # GraphQL の問い合わせの `$` は gh が渡す変数の字句で、シェルに展開させない。
@@ -42,8 +42,8 @@ fetch_pull_request() {
   local attempt response
   for attempt in 1 2 3; do
     if response="$(gh api graphql \
-      -F owner="${GITHUB_REPOSITORY%%/*}" \
-      -F repo="${GITHUB_REPOSITORY##*/}" \
+      -f owner="${GITHUB_REPOSITORY%%/*}" \
+      -f repo="${GITHUB_REPOSITORY##*/}" \
       -F number="${PR_NUMBER}" \
       -f query='
         query($owner: String!, $repo: String!, $number: Int!) {
