@@ -1,8 +1,8 @@
 # hooks — セッション中に効くフック
 
 Claude Code のセッション中に走るフックスクリプトの置き場。移植元（design-composer）から、
-**言語・スタックに依らないものだけ**を持ってきている。言語・スタックに依るフックは、そのスタックのファイルを編集したときだけ
-働く `post-edit-rust.sh` に限り、その移植元は tightrope。git 操作の 3 本（`block-git-add-all.sh` /
+**言語・スタックに依らないものだけ**を持ってきている。移植したもののうち言語・スタックに依るのは、Rust のファイルを編集したときだけ
+働く `post-edit-rust.sh`（移植元は tightrope）だけ。git 操作の 3 本（`block-git-add-all.sh` /
 `block-commit-md-heading.sh` / `block-protected-branch-edit.sh`）は、移植元が
 [d-market-git](https://github.com/DIO0550/d-market-git) の git-workflow-plugin（`1135a0d`）から取り込み、
 止めすぎる形を直したもの。
@@ -26,14 +26,14 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `block-git-add-all.sh` | `PreToolUse` (Bash) | **一括ステージングの禁止**(規範は `commit` スキル「禁止事項」)。`git add -A` / `--all` / `.` / `-a` を拒否する。ヒアドキュメントの本文と引用符の中(コマンド置換を含まないもの)は見ない |
 | `block-commit-md-heading.sh` | `PreToolUse` (Bash) | **コミット本文の行頭 `#` の禁止**(規範は `commit` スキルの本文の「書式」)。引用符の外に `git commit` があれば、ヒアドキュメントの本文(無ければコマンド全体)の行頭 `#` を拒否する |
 | `block-protected-branch-edit.sh` | `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit) | **保護ブランチでの編集の禁止**。フックの作業ディレクトリのブランチが保護ブランチ(一覧はフックの `protected_branches`)なら拒否する。入力は読まず、どのツールで止めるかは matcher が決める |
-| `post-edit-rust.sh` | `PostToolUse` (Edit/Write/MultiEdit) | **Rust の編集の後の fmt と clippy**。編集した `.rs` から上へ辿って最も近い Cargo.toml の crate に `cargo fmt` をかけ、`cargo clippy --all-targets -- -D warnings` の診断を標準エラー出力に出して exit 2 で返す(fmt が失敗したら clippy は走らせない)。clippy には、workspace の根に Cargo.lock があれば `--locked`、無ければ `--offline` を付ける。jq か cargo が無い・`CLAUDE_PROJECT_DIR` が空・`.rs` でない / 実在しない / `CLAUDE_PROJECT_DIR` の外のファイル・`CLAUDE_PROJECT_DIR` までに Cargo.toml が無い・最も近い Cargo.toml が virtual manifest、のどれかなら何もしない。`hooks.json` で timeout を 300 秒にしている(既定は 600 秒。打ち切られると出力は捨てられて何も言わずに終わるので、待たせる長さを移植元の `.claude/settings.json` と同じ 300 秒で切る) |
+| `post-edit-rust.sh` | `PostToolUse` (Edit/Write/MultiEdit) | **Rust の編集の後の fmt と clippy**。編集した `.rs` から上へ辿って最も近い Cargo.toml の crate に `cargo fmt` をかけ、`cargo clippy --all-targets -- -D warnings` の診断を標準エラー出力に出して exit 2 で返す(fmt が失敗したら clippy は走らせない)。clippy には、workspace の根に Cargo.lock があれば `--locked`、無ければ `--offline` を付ける。jq か cargo が無い・`CLAUDE_PROJECT_DIR` が空・`.rs` でない / 実在しない / `CLAUDE_PROJECT_DIR` の外のファイル・`CLAUDE_PROJECT_DIR` までに Cargo.toml が無い・最も近い Cargo.toml が virtual manifest、のどれかなら何もしない。timeout は 300 秒（既定は 600 秒。待たせる長さを移植元の設定と揃えた）。打ち切られたときは下の残る穴「300 秒の打ち切り」 |
 | `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS と Python の編集が持ち込むコード規約の違反を拒否**(rules/naming/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限と rules/testing/testing.md「テストの書き方: ネスト禁止」)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違える・ブロックのネストを 4 段目に入れる・引数を 4 つ以上取る関数を置く・テストのファイル(下の「テストのファイルとみなす綴り」)でグルーピング(`describe` など)の中にグルーピングを置くの 7 つ。Python は `elif` の連鎖(`else:` の直下に `if` だけを置いた形を含む)・ネストの深さ・引数の数だけを見る。**書き換え前から在った違反は数えない**。TS / JS の構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通す。Python は python3 の `ast` を使い、python3 が無ければ通す(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)。検出器が異常終了したら deny する |
 
 **移植元の検査フック（lint / typecheck / doc コメント / テスト規約(`describe` 自体の禁止・テストの中の条件分岐・ファイル名・置き場所) / import 規約 / 判別子の
 直読み / lint 抑制の禁止）は持ってきていない。**(`block-code-style-violation.sh` は移植ではなく、agent-harness で新しく足した規約の検査。テストのグルーピングの入れ子も見る。移植元の no-describe との違いは下の「テストの入れ子の数え方」) どれも TypeScript のソースと pnpm を
 前提にしていて、このリポジトリには対象が無い。ソースが入ったら、その言語の検査を
 **まず層 1・層 2 へ**置き（下の「強制力の序列」）、ここにはその共有版を足す。
-`post-edit-rust.sh` はその共有版。層 1・2 は harness-init が書き出す push 前検査（`scaffold/detect.py` の `cargo fmt --check`・`cargo clippy … --all-targets -- -D warnings`）。
+`post-edit-rust.sh` は、取り込み側の push 前検査（層 1・2）の共有版。その push 前検査は harness-init が書き出すもの（`scaffold/detect.py` の `cargo fmt --check`・`cargo clippy … --all-targets -- -D warnings`）。
 
 移植元の `block-npx.sh`（`npx` / `pnpm dlx` の禁止）は上の理由に当てはまらない。止めているのは
 パッケージマネージャの選択ではなく**取ってきて即実行すること**で、対象はこのリポジトリにもある。
@@ -73,7 +73,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/code-style-violations.cjs` | `block-code-style-violation.sh` | コード規約の違反の検出器。書き換え後の内容を組み、`typescript` のコンパイラ API で構文木にして、書き換え前より増えた違反だけを報告する。違反の種類・1 ファイル 1 関数の例外・テストとみなすファイル・グルーピングとみなす呼び出し・終了コードは doc と定数が持つ |
 | `lib/python-code-style-violations.py` | `block-code-style-violation.sh` | Python のコード規約の違反の検出器。書き換え後の内容を組み(規則は上の検出器と同じ)、`ast` で構文木にして、書き換え前より増えた `elif` の連鎖・ネストの深さ・引数の数の違反だけを報告する。違反の種類・ネストの段に数える文・終了コードは doc と定数が持つ |
 | `lib/code-style-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 上の 2 つの検出器とフックの判定表(deny / pass / miss)。TS / JS と Python の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII か EUC-JP の python3(UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、python3 が 3.11 より古ければ(`ast.TryStar` が無い)match / except* を含む Python の表だけを、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す(`CI` が空でなければ NG。期待の語 `走る` とともに `case-table.sh` の `report_unrunnable`) |
-| `lib/post-edit-rust-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `post-edit-rust.sh` の判定表。依存の無い実物の crate を一時ディレクトリに置いて Edit / Write の入力を流し、標準エラー出力の見出しと終了コードを語(`pass` / `fmt` / `clippy(<lint>)` / `locked` / `offline`)へ読み替えた判定・ファイルが整形されたか・Cargo.lock が変わったかを見る。利用者の `~/.cargo` を切り離す `CARGO_HOME` と外す環境変数は表の冒頭。cargo・clippy・rustfmt・jq のどれかが無ければ表全体を飛ばしたと出す(`CI` が空でなければ NG。`case-table.sh` の `report_unrunnable`) |
+| `lib/post-edit-rust-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `post-edit-rust.sh` の判定表。既定は依存の無い実物の crate（offline・locked のケースだけ依存を持つ）を一時ディレクトリに置いて Edit / Write の入力を流し、標準エラー出力の見出しと終了コードを語(`pass` / `fmt` / `clippy(<lint>)` / `locked` / `offline` など)へ読み替えた判定・ファイルが整形されたか・Cargo.lock が変わったかを見る。利用者の `~/.cargo` を切り離す `CARGO_HOME` と外す環境変数は表の冒頭。cargo・clippy・rustfmt・jq のどれかが無ければ表全体を飛ばしたと出す(`CI` が空でなければ NG。`case-table.sh` の `report_unrunnable`) |
 | `lib/unrunnable-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 判定表が道具やロケールの欠けで走らせられない行の判定表。node を偽の node に替えて `typescript` を、node・python3 を PATH から外して code-style の表を、`localedef` を外して `report_stdio_encoding_cases` を走らせ、`CI` が空なら skip で 0、空でなければ(`1` でも)NG で 0 以外になるかを見る |
 | `lib/stdio-encoding-report-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `case-table.sh` の `report_stdio_encoding_cases` の判定表。`chmod`・`mkdir`・`cat`・`localedef` を偽物に替え、常に止める・常に通す・UTF-8 のときだけ止める・UTF-8 以外のときだけ止める・UTF-8 のときだけ異常終了する・UTF-8 のときは異常終了しそれ以外は止める偽のフックを渡して、置き場づくりの失敗・基準との食い違い・表の空振り・使えないロケールで、補助が NG(または skip)を出すかを見る |
 

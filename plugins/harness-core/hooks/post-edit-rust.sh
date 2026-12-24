@@ -23,18 +23,20 @@ set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
 command -v cargo >/dev/null 2>&1 || exit 0
-project_dir="${CLAUDE_PROJECT_DIR%/}"
+project_dir="${CLAUDE_PROJECT_DIR:-}"
+while [[ "$project_dir" == */ ]]; do project_dir="${project_dir%/}"; done
 [ -n "$project_dir" ] || exit 0
 
 file_path="$(jq -r '.tool_input.file_path // empty' 2>/dev/null)"
 [[ "$file_path" == *.rs ]] || exit 0
-# project_dir は空でないので、空・相対の file_path もこの前方一致で外れる(block-parent-session-edit.sh と同じ判定)。
+# CLAUDE_PROJECT_DIR は絶対パスなので、相対の file_path もこの前方一致で外れる(block-parent-session-edit.sh と同じ判定)。
 [[ "$file_path" == "$project_dir"/* ]] || exit 0
 [ -f "$file_path" ] || exit 0
 
 crate_dir="$(dirname "$file_path")"
+# 等しさではなく前方一致で止める。綴りが project_dir と揃わないパスでも外へ出ず、`/` で回り続けない。
 while [ ! -f "$crate_dir/Cargo.toml" ]; do
-  [ "$crate_dir" = "$project_dir" ] && exit 0
+  [[ "$crate_dir" == "$project_dir"/* ]] || exit 0
   crate_dir="$(dirname "$crate_dir")"
 done
 # cargo metadata の manifest_path は実パスなので、シンボリックリンクを通ったパスのままだと virtual manifest に見えて黙って通る。
