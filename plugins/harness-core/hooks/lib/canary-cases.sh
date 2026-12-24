@@ -19,7 +19,7 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 hook_path="$lib_dir/../hook-canary.sh"
 
 if ! command -v jq >/dev/null 2>&1; then

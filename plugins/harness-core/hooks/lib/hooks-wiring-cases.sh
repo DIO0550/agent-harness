@@ -15,7 +15,7 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 hooks_dir="$(cd "$lib_dir/.." && pwd)"
 plugin_root="$(cd "$hooks_dir/.." && pwd)"
 

@@ -20,8 +20,8 @@ source "$lib_dir/case-table.sh" || exit 1
 
 init_skill="$lib_dir/../../skills/harness-init/SKILL.md"
 
-# 呼び出し元の git の環境と、この環境の global / system の設定を外す(pre-push から走ると GIT_DIR が渡る)。
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_TEMPLATE_DIR
+# 一時リポジトリの組み方が変わらないよう、テンプレートの指定とこの環境の global / system の設定を外す。
+unset GIT_TEMPLATE_DIR
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$work/global"

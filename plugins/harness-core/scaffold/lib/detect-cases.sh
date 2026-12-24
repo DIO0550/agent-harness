@@ -10,7 +10,7 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/../../hooks/lib/case-table.sh"
+source "$lib_dir/../../hooks/lib/case-table.sh" || exit 1
 detect="$lib_dir/../detect.py"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT

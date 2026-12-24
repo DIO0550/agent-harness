@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+#
+# 呼び出し元から git の環境変数が渡っても、判定表が別のリポジトリに触らないことの判定表。
+#
+# 使い方: bash harness/githooks/inherited-git-env-cases.sh(agent-harness のリポジトリルートから)
+# 出力が `ok` だけなら期待どおり。版の上げ忘れの判定表の行が `NG` なら、`got` で読み分ける。
+#   `変わった` がある       判定表が、渡されたリポジトリを書き換えている
+#   `exit=1 変わらない`     書き換えてはいない。.github/scripts/check-plugin-version-bump-cases.sh を単体で走らせて、落ちた行を見る
+set -uo pipefail
+
+repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
+
+# case-table.sh が外すことを確かめる表なので、それに頼らず自分で外す。頼ると、壊れたときに囮の `git init` が本物に当たる。
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+# shellcheck source=../../plugins/harness-core/hooks/lib/case-table.sh
+. "$repo_root/plugins/harness-core/hooks/lib/case-table.sh" || exit 1
+
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
+export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
+
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf -- "${work:?}"' EXIT
+
+# linked worktree を 1 つ持つ囮のリポジトリと、変わったかを比べるための写し。
+decoy="$work/decoy"
+{ git init -q "$decoy" && git -C "$decoy" commit -q --allow-empty -m base &&
+  git -C "$decoy" worktree add -q "$work/linked" -b linked && cp -a "$decoy" "$work/before"; } || exit 1
+
+# 囮の linked worktree から push したときの環境で判定表を走らせる。
+#
+# @param $1 判定表のパス(リポジトリルートからの相対パス)
+# @returns `exit=<終了コード> 変わらない` / `exit=<終了コード> 変わった`(囮が前の写しと違えば「変わった」)
+table_result() {
+  local status changed=変わらない
+  (cd "$work/linked" && GIT_DIR="$decoy/.git/worktrees/linked" bash "$repo_root/$1" >/dev/null 2>&1)
+  status=$?
+  diff -r "$work/before" "$decoy" >/dev/null 2>&1 || changed=変わった
+  printf 'exit=%s %s' "$status" "$changed"
+}
+
+report_case "exit=0 変わらない" "$(table_result .github/scripts/check-plugin-version-bump-cases.sh)" \
+  "linked worktree の GIT_DIR が渡っても、版の上げ忘れの判定表は渡されたリポジトリを変えず、すべて期待どおりになる"
+
+# リポジトリに固有の git の環境変数すべてと、固有ではない `GIT_TEMPLATE_DIR` に値を入れて case-table.sh を source する。
+#
+# @returns source した後に残っている、渡した変数の名前(`,` 区切り)
+remaining_git_variables() {
+  local names assignments
+  names="$(git rev-parse --local-env-vars)"$'\nGIT_TEMPLATE_DIR'
+  mapfile -t assignments < <(printf '%s\n' "$names" | sed 's/$/=inherited/')
+  # shellcheck disable=SC2016
+  env "${assignments[@]}" bash -c '. "$1"; env' _ "$repo_root/plugins/harness-core/hooks/lib/case-table.sh" |
+    cut -d= -f1 | grep -Fx -- "$names" | paste -sd, -
+}
+
+report_case "GIT_TEMPLATE_DIR" "$(remaining_git_variables)" \
+  "case-table.sh を source すると、git がリポジトリに固有とする環境変数は 1 つも残らず、固有ではない GIT_TEMPLATE_DIR は残る"
+
+# 判定表が case-table.sh を source する行の形。grep と awk の両方に渡すので、`\` を使わずに書く。
+# `|| exit 1` まで求めるのは、判定表は `set -e` を使わず、source に失敗しても git の環境変数が残ったまま先へ進むため。
+source_line='^(source|[.]) .*/case-table[.]sh" [|][|] exit 1$'
+
+# 見る判定表のパス。git で引くと、まだ追跡していない表を見落とす。
+# `worktrees` を除くのは、`.claude/worktrees/` に作った worktree の同じ表まで拾うため。`plugins/harness-core/scaffold/templates/` の
+# 下を除くのは、harness-init が書き出す写しで、原本のほうを見ているため。ほかの場所の `templates` は見落とさないよう、パスで除く。
+mapfile -t tables < <(cd "$repo_root" && grep -rl '' --include='*-cases.sh' --exclude-dir=.git --exclude-dir=worktrees . |
+  grep -v '^\./plugins/harness-core/scaffold/templates/' | sed 's|^\./||' | LC_ALL=C sort)
+
+# case-table.sh を `|| exit 1` 付きで source しない判定表のパスを並べる。
+unsourced_tables() {
+  (cd "$repo_root" && grep -LE -- "$source_line" "${tables[@]}") | paste -sd' ' -
+}
+
+report_case ".github/scripts/check-pr-closing-issue-cases.sh .github/scripts/comment-duplicate-issue-pr-cases.sh harness/records/count-cases.sh" \
+  "$(unsourced_tables)" "case-table.sh を \`|| exit 1\` 付きで source しない判定表は、書き出し先へ写す 3 本だけ"
+
+# case-table.sh を source する前に git を打つ判定表のパスを並べる。source しない表はファイル全体を見る。コメントだけの行は見ない。
+# 文字列の中の「git 」も拾う(見落とすより、余分に落ちるほうへ倒す)。
+tables_running_git_unsourced() {
+  (cd "$repo_root" && awk -v source_line="$source_line" '
+    FNR == 1 { sourced = 0 }
+    $0 ~ source_line { sourced = 1 }
+    sourced || /^[[:space:]]*#/ { next }
+    /(^|[^[:alnum:]_.\/-])git[[:space:]]/ { print FILENAME }
+  ' "${tables[@]}") | uniq | paste -sd' ' -
+}
+
+report_case "harness/githooks/inherited-git-env-cases.sh" "$(tables_running_git_unsourced)" \
+  "case-table.sh を source する前に git を打つ判定表は、環境変数を自分で外すこの表だけ"
+
+exit "$cases_failed"

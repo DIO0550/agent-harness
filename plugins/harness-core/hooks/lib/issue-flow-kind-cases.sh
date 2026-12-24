@@ -45,17 +45,13 @@
 # shellcheck disable=SC2016
 set -uo pipefail
 
-# 外側のリポジトリを指す git の環境変数を落とす(立ったまま、フックの写しで `git init` すると本物の
-# リポジトリを触る)。
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
 plugin_root="$(cd "$lib_dir/../.." && pwd)"
 detector="$lib_dir/issue-flow-kind-violations.py"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 source "$lib_dir/issue-flow-kind-fixtures.sh"
 
 # 起動するとすぐ落ちる検出器のスタブを置く。どれも報告の行を出さない。

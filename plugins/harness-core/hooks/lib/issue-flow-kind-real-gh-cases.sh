@@ -25,15 +25,13 @@
 # (黙って 0 件で通さない。走らせる層は `hooks/README.md`「配線」のこの表の行)。
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
 detector="${1:-$lib_dir/issue-flow-kind-violations.py}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work" "$server_dir"' EXIT
 server_dir="$(mktemp -d)"
 
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 source "$lib_dir/issue-flow-kind-fixtures.sh"
 
 # 自リポジトリの作成が満たしているかを判定し、`NG|ケース名|理由` か `ok|ケース名|-` を出す。

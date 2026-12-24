@@ -3,9 +3,9 @@
 # 判定表の走行部。フックへ JSON を流し、期待どおりの判定になるかを 1 行ずつ報告する。
 # 走行部を使う表と、`report_case` / `report_cases_ran` だけを使い期待の語を自前で持つ表がある
 # (下の 4 つの期待はフックの表の話)。どれがどちらかは `hooks/README.md`「配線」。走行部も `report_case` だけでもない表
-# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`)も、何を使うかは同じ「配線」が持つ。
+# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`)も、何を使うかは同じ「配線」が持つ。
 #
-# 使い方: source したうえで次のどれかを呼ぶ。
+# 使い方: `source "…/case-table.sh" || exit 1` のあとで次のどれかを呼ぶ。source した時点で、git がリポジトリに固有とする環境変数(`GIT_DIR` など)が外れる。
 #   run_case_table <フックのパス>              # 標準入力から `期待|コマンド` の表を読む
 #   run_labeled_case_table <フックのパス>      # 標準入力から `期待|ケース名|コマンド` の表を読む
 #   hook_judge <フックのパス> <コマンド>       # 1 件だけ判定する
@@ -52,6 +52,12 @@ cases_failed=0
 
 # `report_case` を呼んだ回数。
 cases_reported=0
+
+# 呼び出し元(linked worktree からの push で GIT_DIR を渡す pre-push など)の git の環境変数を外す。残すと、判定表が一時リポジトリへ
+# 打つ `git init` や commit が、その指す先のリポジトリに当たる。git が無ければ外さずに続ける(そのときは表も git を打てない)。
+# `GIT_CONFIG_COUNT` で渡した `safe.directory` なども消える(global の設定に書けば効く)が、渡されたリポジトリを守るほうを優先する。
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars 2>/dev/null)
 
 # フックへ 1 件流し、判定を標準出力へ書く。
 #
