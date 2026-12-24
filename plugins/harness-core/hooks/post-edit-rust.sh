@@ -17,8 +17,8 @@
 # Cargo.lock があれば `--locked`、無ければ `--offline` を付ける(rules/process/dependencies.md「検査と CI では lockfile のとおりに
 # 入れ、解決し直さない」)。clippy や rustfmt の component が無いときも特別扱いせず、cargo のエラーをそのまま返す。
 #
-# cargo はどれも crate のディレクトリを作業ディレクトリにして走らせる。cargo は `.cargo/config.toml` を作業ディレクトリから上へ
-# 探すので、`--manifest-path` だけでは crate 側の設定が効かない。
+# cargo はどれも crate のディレクトリを作業ディレクトリにして走らせる。要るのは clippy で、cargo は `.cargo/config.toml`(rustflags
+# など)を作業ディレクトリから上へ探すので、`--manifest-path` だけでは crate 側の設定が効かない。metadata と fmt は揃えて同じにしている。
 set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
