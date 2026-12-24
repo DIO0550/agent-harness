@@ -13,6 +13,7 @@ Rust の規範。共通の規範（`rules/coding/coding.md` ほか）に足す�
 - `rules/naming/naming.md`「メソッド名を既存の語彙に揃える」: 値を組み立てる入口は `create` ではなく `new`。
   複数をまとめて返すものは `<返すもの>_of`（`dependencies_of`。接尾辞の `_of` は common の `of*`（接頭辞）とは別）にし、自前の関数・型の名前に
   `collect` / `Collection` を使わない（`Iterator::collect` と同じ操作に読まれる）。判定は `is_*` / `has_*`、変換は `to_*` / `into_*`
+- `rules/naming/naming.md`「条件を組んだ式に名前を付ける」の三項演算子の入れ子・連鎖: Rust では値として使う if（`let x = if …` のように値を選ぶ if）の中の値として使う if と、その `else if` の連鎖に当たる
 - `rules/naming/naming.md`「ファイル名」の 1 ファイル 1 関数: `impl` のメソッドはトップレベルの関数に数えない
 - `rules/comments/comments.md`「doc に書く項目」: doc は rustdoc（`///` / `//!`）で書く。`@param` / `@returns` は使わず
   引数と戻り値を本文に書き、`Result` を返すなら `# Errors`、パニックしうるなら `# Panics` の節を置く

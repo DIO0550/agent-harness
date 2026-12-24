@@ -16,16 +16,23 @@
 名前の並び。行番号・深さ・型注釈・既定値は入れない)で突き合わせる。
 ネストの段に数える文は `NESTING_STATEMENTS`(`elif` は前の `if` と同じ段、`else:` の直下の `if` は 1 段深い)、数え直す境界は
 `NESTING_RESTARTS` が持つ。ESLint の `max-depth` との違いは hooks/README.md「ネストの数え方」。
-書き換え後の内容を組む規則(`content_after_edit` / `apply_edit`)は code-style-violations.cjs の
-`contentAfterEdit` / `applyEdit` の写しで、片方を直したら両方を直す。書き換え前の内容は、cjs と同じく CRLF を LF に変えずに読む。
+書き換え前後の内容を組み、増えた違反を報告の行にするのは code-style-report.py(Rust の検出器と共有する)。
 入力の JSON と報告は、ロケールで標準入出力が UTF-8 でなくても(LC_ALL=C で UTF-8 モードが無い等)UTF-8 で読み書きする。
 """
 import ast
-import collections
+import importlib.util
 import json
 import os
 import re
 import sys
+
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location(
+    "code_style_report", os.path.join(os.path.dirname(os.path.abspath(__file__)), "code-style-report.py")
+)
+_report_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_report_module)
+code_style_report = _report_module.code_style_report
 
 # `except`・`except*`・`finally` とループ・try の `else:` はその文の 1 段の中、`case` は段に数えない。
 # `ast.TryStar`(3.11)・`ast.Match`(3.10)が無い python3 では、その構文を含む内容がそもそも構文解析できない。
@@ -51,51 +58,6 @@ def python_code_style_violations(hook_input):
     @param hook_input PreToolUse の入力
     @returns (報告の本文, 終了コード)。違反が無い・対象外の拡張子・置き換え元が見つからない・構文解析できなければ ("", 0)
     """
-    no_violation = ("", 0)
-    tool_input = hook_input.get("tool_input") or {}
-    file_path = os.path.abspath(os.path.join(hook_input.get("cwd") or os.getcwd(), str(tool_input.get("file_path", ""))))
-    if os.path.splitext(file_path)[1] != ".py":
-        return no_violation
-
-    def read_current():
-        """@returns 書き換え前の内容(CRLF も変えずに読む)。ファイルがまだ無ければ None"""
-        try:
-            with open(file_path, encoding="utf-8", errors="replace", newline="") as source:
-                return source.read()
-        except OSError:
-            return None
-
-    def content_after_edit(text):
-        """@param text 書き換え前の内容
-        @returns 書き換え後の内容。置き換え元が見つからない(ツールのほうが失敗する)なら None
-        """
-        if isinstance(tool_input.get("content"), str):
-            return tool_input["content"]
-        edits = tool_input["edits"] if isinstance(tool_input.get("edits"), list) else [tool_input]
-        for edit in edits:
-            text = apply_edit(text, edit)
-        return text
-
-    def apply_edit(text, edit):
-        """@param text 適用前の内容(前の置き換えが失敗していれば None)
-        @param edit `old_string` / `new_string` / `replace_all` を持つ置き換え 1 件
-        @returns 適用後の内容。`text` が None か、`old_string` が見つからなければ None
-        """
-        if text is None:
-            return None
-        old_string = text_field(edit, "old_string")
-        new_string = text_field(edit, "new_string")
-        if old_string not in text:
-            return None
-        if edit.get("replace_all") is True:
-            return text.replace(old_string, new_string)
-        return text.replace(old_string, new_string, 1)
-
-    def text_field(edit, name):
-        """@returns `edit` の `name` を文字列にしたもの。無い・null なら空文字列"""
-        value = edit.get(name)
-        return "" if value is None else str(value)
-
     def violations_in(text):
         """@param text ファイルの内容
         @returns 違反の一覧(`rule` / `line` / `message` と、書き換え前後の突き合わせに使う `key`)。
@@ -260,30 +222,7 @@ def python_code_style_violations(hook_input):
         """@returns `node` の行で報告する違反(`key` は規則と報告の本文で、行番号を含めない)"""
         return {"rule": rule, "line": node.lineno, "message": message, "key": (rule, message)}
 
-    def added_violations(after, before):
-        """@returns `after` のうち、同じ `key` の違反が `before` に残っていないもの"""
-        remaining = collections.Counter(violation["key"] for violation in before)
-        added = []
-        for violation in after:
-            remaining[violation["key"]] -= 1
-            if remaining[violation["key"]] < 0:
-                added.append(violation)
-        return added
-
-    current = read_current()
-    edited = content_after_edit(current)
-    if edited is None:
-        return no_violation
-    after = violations_in(edited)
-    before = [] if current is None else violations_in(current)
-    unparsable = after is None or before is None
-    if unparsable:
-        return no_violation
-    added = added_violations(after, before)
-    if not added:
-        return no_violation
-    lines = [f"[{violation['rule']}] {file_path}:{violation['line']}: {violation['message']}\n" for violation in added]
-    return "".join(lines), 1
+    return code_style_report(hook_input, ".py", violations_in)
 
 
 if __name__ == "__main__":
