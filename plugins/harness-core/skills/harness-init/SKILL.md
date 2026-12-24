@@ -127,11 +127,53 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" apply . --detect .git/harne
 
 ## Step 7: 一度走らせる
 
+### push 前検査を配線する
+
+別のフックが効いているかの判定は `wire-githooks.sh` が持ち、効いていれば何も書かずに通知を出す。
+
+```bash
+CLAUDE_PROJECT_DIR="$PWD" bash "${CLAUDE_PLUGIN_ROOT}/hooks/wire-githooks.sh" </dev/null
+```
+
+```bash
+test "$(git rev-parse --git-path hooks)" -ef harness/githooks && test -x harness/githooks/pre-push && echo hooks-wired
+```
+
+- `hooks-wired` が出た: 配線できた
+- 通知も `hooks-wired` も出ない: `harness/githooks/` の `set-hooks-path.sh` か `pre-push` が無いか、`pre-push` に実行権が無い
+- 「向けられなかった」という通知: その文に従って原因を見る
+- 「別の git フックの置き場か、フックを切る指定」という通知: **利用者が選ぶ前に上書きしない。** 次の出力を見せて、下の表から選んでもらう。答えが無ければ残す
+
+```bash
+git config --show-origin --get core.hooksPath
+git rev-parse --git-path hooks
+```
+
+1 行目に出どころだけが出て値が空なら「フックを切る指定がある」とだけ伝える。それ以外なら、置き場にあるフックの名前も見せる。
+
+| 選択 | すること |
+| --- | --- |
+| 残す | 何も変えない。push の前に `bash harness/githooks/pre-push` を手で走らせてもらう |
+| 残して、今のフックから呼ぶ | 下の手順で、今の `pre-push` に `harness/githooks/pre-push` を呼ばせる。フックを切る指定があるときと、設定の出どころか置き場そのものがこのリポジトリの外のとき(global・system・環境変数・外のフォルダを指す絶対パス)は選べない |
+| 向け直す | このリポジトリでは今の置き場のフックが**すべて**止まると伝えてから `bash harness/githooks/set-hooks-path.sh` を走らせ、上の `hooks-wired` のコマンドで確かめる。出なければ、`harness/githooks/pre-push` が無いか実行権が無い、または別の値が勝っている(`${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「カバー範囲と残る穴」の「`set-hooks-path.sh` では変わらない値」)。インストールの後処理が `core.hooksPath` を書くなら、そこも直さないと次のインストールで戻る |
+
+「今のフックから呼ぶ」の手順:
+
+1. 足す先を決める。今の `pre-push` が管理ツールの生成物なら、その元のファイル(husky v9 なら `.husky/pre-push`)にする。`pre-push` が無ければ作り、git が直接走らせるファイルなら実行権も付ける。既にあって実行権だけが無いなら、付けると元の中身も動き出すと伝え、確かめてから付ける
+2. 標準入力を読む処理と、途中で抜ける処理(`exit`・`exec`)のどちらよりも前に、次の 1 行を足す。シェルスクリプトでないファイル(別の言語・YAML・JSON)には、同じこと(ファイルがあるときだけ走らせる・標準入力を渡さない・失敗したら push を止める)をその書き方で書く。書けなければ「残す」にする
+
+   ```sh
+   if [ -f harness/githooks/pre-push ]; then bash harness/githooks/pre-push </dev/null || exit 1; fi
+   ```
+
+3. `git hook run pre-push </dev/null`(git 2.36 以上。元の中身も走る)で、`harness/githooks/pre-push` の出力(`pre-push: ` で始まる行)が出ることを確かめる。`git push --dry-run` は、リモートへの接続が要り、元のフックへ本番と同じ入力が渡るので使わない
+
+### 検査を走らせる
+
 次をすべて走らせ、終了コードと出力の末尾を控える。1 つでも 0 以外なら、直すか人に渡すかを決めるまで
 Step 8 へ進まない。
 
 ```bash
-bash harness/githooks/set-hooks-path.sh
 bash harness/githooks/pre-push
 bash harness/records/count.sh
 bash harness/records/count.sh --ratchet
@@ -152,7 +194,7 @@ echo hook-canary
 
 1. `apply` の `actions` を action ごとにまとめた一覧(`create` / `merge` / `same` / `conflict`)
 2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)と、`ci-unprepared` のツールとその検査コマンド(CI では走らず、pre-push だけで走る)
-3. Step 7 の各コマンドの終了コードと、飛ばした検査
+3. Step 7 の配線の結果(向けた・残した・今のフックから呼ぶ)と、そのために変えたか作った作業ツリーのファイル、検査の各コマンドの終了コードと、飛ばした検査
 4. 人の作業
    - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
      ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する。`stack-checks.yml` を書き出したときは、
@@ -162,6 +204,8 @@ echo hook-canary
      (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。
      `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く
    - 新しいセッションを開き、`.claude/settings.json` でプラグインが有効になったかを `echo hook-canary` で確かめる
-   - インストールの後処理(npm の `prepare` 等)があれば、そこから `bash harness/githooks/set-hooks-path.sh` を呼ぶ(Claude Code を使わない人のため。プラグインが効くセッションでは開始時に自動で配線される。リポジトリを並べた親ディレクトリで起動したセッションは例外で、配線せずに知らせるだけ)
+   - インストールの後処理(npm の `prepare` 等)があれば、そこから `bash harness/githooks/set-hooks-path.sh` を呼ぶ(Claude Code を使わない人のため。プラグインが効くセッションでは開始時に自動で配線される。リポジトリを並べた親ディレクトリで起動したセッションは例外で、配線せずに知らせるだけ)。`set-hooks-path.sh` を走らせると、別の `core.hooksPath` も既定の置き場(`.git/hooks`)のフックも使われなくなる(ほかの開発者の手元でも)ので、次のときは足さない
+     - Step 7 で「残す」か「残して、今のフックから呼ぶ」を選んだ
+     - 後処理が既に `core.hooksPath` を書く(husky など)。どちらの置き場を使うかを確かめる
    - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)。`.claude/rules` も symlink で、無いと paths 付きの規約が読まれず、ratchet が exit 2
 5. [依存の公開からの期間](release-age.md)の「渡す」に書いたもの

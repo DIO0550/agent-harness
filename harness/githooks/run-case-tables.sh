@@ -54,6 +54,9 @@ bash plugins/harness-core/hooks/lib/code-style-cases.sh
 echo "pre-push: push 前検査の自動の配線の判定表"
 bash plugins/harness-core/hooks/lib/wire-githooks-cases.sh
 
+echo "pre-push: harness-init の配線の手順の判定表"
+bash plugins/harness-core/hooks/lib/harness-init-wiring-steps-cases.sh
+
 echo "pre-push: プラグインのフックの配線の判定表"
 bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
 

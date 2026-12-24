@@ -24,7 +24,7 @@
 
 ```bash
 {{check_commands}}
-bash harness/githooks/set-hooks-path.sh   # core.hooksPath を harness/githooks へ（harness-core のフックが効かない環境で、クローン後に 1 度）
+bash harness/githooks/set-hooks-path.sh   # core.hooksPath を harness/githooks へ（harness-core のフックが効かない環境で、クローン後に 1 度。別の core.hooksPath や .git/hooks のフックは使われなくなる）
 bash harness/githooks/pre-push            # push 前の検査をすべて
 bash harness/records/count.sh             # 分類ごとの再発の集計
 bash harness/records/count.sh --ratchet   # 常時ロードの行数と上限の突き合わせ
