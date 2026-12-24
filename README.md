@@ -64,7 +64,7 @@ agent-harness 自身の開発セッションでは、`.claude/settings.json` が
 マーケットプレイスとして登録し、`harness-core` を有効にする。取り込む側と同じくプラグインから効く。
 
 ```bash
-bash harness/githooks/set-hooks-path.sh   # push 前検査を配線する（クローン後に 1 度）
+bash harness/githooks/set-hooks-path.sh   # push 前検査を配線する（harness-core のフックが効かない環境で、クローン後に 1 度）
 bash harness/githooks/pre-push            # 検査をその場で走らせる
 echo hook-canary                          # フックが発火する環境かを確かめる（deny されれば発火）
 ```
@@ -103,8 +103,8 @@ main への push の CI が赤くなる。**赤くなったら版を上げる PR
 | [`harness/records/`](harness/records/) | マージ後の評価記録。`count.sh` が分類ごとの再発数を数える |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | マーケットプレイスの定義（`harness-core` を載せる） |
-| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `harness-sync` / `claim-verification` / `grill` / `why` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
-| [`plugins/harness-core/agents/`](plugins/harness-core/agents/) | 計画・実装・調査の担い手（`planner` / `implementer` / `investigator`）と検証の観点（`plan-reviewer` / `implementation-reviewer` / `investigation-reviewer` / `harness-counter`） |
+| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `harness-sync` / `claim-verification` / `grill` / `why` / `arena` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
+| [`plugins/harness-core/agents/`](plugins/harness-core/agents/) | 計画・実装・調査の担い手（`planner` / `implementer` / `investigator`）・方式の試作（`arena-candidate`）・検証の観点（`plan-reviewer` / `comment-reviewer` / `code-reviewer` / `ui-reviewer` / `test-reviewer` / `investigation-reviewer` / `harness-counter`） |
 | [`plugins/harness-core/hooks/`](plugins/harness-core/hooks/) | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` |
 | [`plugins/harness-core/scaffold/`](plugins/harness-core/scaffold/) / [`library/`](plugins/harness-core/library/) | `harness-init` の検出・書き出しと `harness-sync` の取り込み、テンプレート / スタック別の規範（共通は `library/common/`） |
 | [`.github/`](.github/) | 無条件に効く検査（層 1）と、Epic・実装・バグ・調査の Issue テンプレート |
@@ -114,7 +114,7 @@ main への push の CI が赤くなる。**赤くなったら版を上げる PR
 **指摘を数えて、効く層へ上げる。**
 
 1. 実装は `implementation-flow` の 8 フェーズで進む（`planner` の計画 → `plan-reviewer` →
-   `implementer` の実装 → `implementation-reviewer` → PR）。親セッションは振り分けと採否と記録を
+   `implementer` の実装 → 差分に合う観点別の `*-reviewer` → PR）。親セッションは振り分けと採否と記録を
    行う指示役で、自分ではファイルを編集しない。作業の種類は Issue の `flow:*` ラベルで決まり
    (`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)、種類ごとの手順が
    フェーズに足される
@@ -150,4 +150,4 @@ claude plugin validate --strict . && claude plugin validate --strict plugins/har
   最初のマージから数え直す）
 - `harness/evals/`（常時ロードの記述を削ったときの回答を比べる実験）。課題と採点が TypeScript の
   テスト配置・命名と、移植元のテスト規約スキャン・固定コミットに結びついている。手法を使うなら、
-  取り込む側の規約に合わせて課題と採点器から作り直す
+  取り込む側の規約に合わせて課題と採点器から作り直す。試作を比べる `arena.py` だけは `arena` スキルのスクリプトに作り直した

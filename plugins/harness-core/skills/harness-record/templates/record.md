@@ -79,7 +79,7 @@
 
 ## 出どころの語彙
 
-`出どころ` はこの 7 つから**ちょうど 1 つ**選ぶ。`harness/records/count.sh` が
+`出どころ` はこの 10 から**ちょうど 1 つ**選ぶ。`harness/records/count.sh` が
 「すり抜け」列として読む(`../../harness-growth/SKILL.md`「Step 1」)。
 
 | 出どころ | 何を指すか | すり抜け |
@@ -87,7 +87,10 @@
 | `レビュー（人）` | 人が書いたレビュー。GitHub の PR(レビューコメント / レビュー本文 / PR コメント)と、セッション中に受けた指示の両方 | ○ |
 | `レビュー（bot）` | Copilot など GitHub 上の自動レビュー | ○ |
 | `レビュー（plan-reviewer）` | 計画検証のサブエージェント | |
-| `レビュー（implementation-reviewer）` | 実装検証のサブエージェント | |
+| `レビュー（comment-reviewer）` | 実装検証のサブエージェント(記述) | |
+| `レビュー（code-reviewer）` | 実装検証のサブエージェント(コード) | |
+| `レビュー（ui-reviewer）` | 実装検証のサブエージェント(UI) | |
+| `レビュー（test-reviewer）` | 実装検証のサブエージェント(テスト) | |
 | `CI` | CI の失敗・報告(カバレッジ・VRT を含む) | |
 | `フック` | git hooks / `../../../hooks/` が止めた | |
 | `自己修正` | 上のどれでもなく、自分で気づいて直した | |
@@ -97,10 +100,13 @@
 
 ### なぜ人・bot だけ「すり抜け」なのか
 
-**`レビュー（人）` と `レビュー（bot）` は、`plan-reviewer` も `implementation-reviewer` も
+**`レビュー（人）` と `レビュー（bot）` は、`plan-reviewer` も、その差分で呼んだ実装検証のエージェントも
 捕まえられなかったという実測データ。** 同じ指摘でもサブエージェント由来なら「ハーネスが
 効いた」証拠だが、人まで届いたなら「効かなかった」証拠で、意味が正反対になる。
 `分類` が同じでも、この 2 つを混ぜて数えると層を上げる判断を誤る。
+
+**その観点を持つエージェントを呼んでいなかったなら、観点ではなく呼ぶ条件の漏れ。** Issue の採否のコメントの
+「選んだ結果」に `呼ばない:` で出るので、「内容」にそのエージェントの名前を書く。
 
 **この列は `harness-growth` の Step 2 の分岐で使う。** すり抜けが出ている分類は、
 再発数が同じでも先に手を入れる(効いていない側が分かっているため)。
@@ -111,6 +117,7 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 `レビュー（human）`・`レビュー（オーナー）`・`レビュー（Copilot）` が混在している。
 **この語彙を決めたのは pr-321 以降で、遡って直さない**(「過去の記録を書き換えない」)。
 `count.sh` 側が古い綴りも人・bot として読むようにしてある。
+`レビュー（implementation-reviewer）` は、実装検証を観点別のエージェントに分ける前の綴り。
 
 ---
 
@@ -172,8 +179,8 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `comment-excess` | rules/comments/comments.md「コメントは doc と Why / Why not に絞る」(型・テスト・lintが守っている理由、規約(`rules/`)の文面の写し、What の言い換えを削らず書き残した形。`comment-missing-*` 系が指す「書くべきものが無い」とは逆向きで、書くべきでないものが残っている形) |
 | `test-placement` | rules/testing/testing.md「配置と命名」 |
 | `test-default-input` | rules/testing/testing.md「既定値・フォールバックがある処理では、既定値と違う答えになる入力を選ぶ」(確かめた入力が既定値と一致しており、規則を壊すミューテーションでも既定値側で通ってしまう形) |
-| `test-coverage-branch` | rules/testing/testing.md「古典学派のテスト」/ `implementation-reviewer`「テストが守っているかの観点」(分岐・出し分けそのものを参照するテストが 1 件も無く、枝を消しても全件通る形) |
-| `test-coverage-branch-asymmetry` | rules/testing/testing.md「その assert は落ちうるか」/ `implementation-reviewer`「テストが守っているかの観点」(対になる入出力・状態(true/false・前後・幅軸/高さ軸・出る/出ない・成功/失敗の経路 等)のうち片方しか確かめておらず、対称のもう片方へ壊すミューテーションが通ってしまう形。新設した枝が単体で 1 度も踏まれない `test-coverage-branch`(残置)とは、**対になる相手側の確認自体は他で存在するのに片方だけ書かれている**点で区別する) |
+| `test-coverage-branch` | rules/testing/testing.md「古典学派のテスト」/ `test-reviewer`「テストが守っているかの観点」(分岐・出し分けそのものを参照するテストが 1 件も無く、枝を消しても全件通る形) |
+| `test-coverage-branch-asymmetry` | rules/testing/testing.md「その assert は落ちうるか」/ `test-reviewer`「テストが守っているかの観点」(対になる入出力・状態(true/false・前後・幅軸/高さ軸・出る/出ない・成功/失敗の経路 等)のうち片方しか確かめておらず、対称のもう片方へ壊すミューテーションが通ってしまう形。新設した枝が単体で 1 度も踏まれない `test-coverage-branch`(残置)とは、**対になる相手側の確認自体は他で存在するのに片方だけ書かれている**点で区別する) |
 | `test-coverage-wiring` | 同上(配線 — props → 表示、hook → コンポーネント — を通すテストが無く、配線を切っても全件通る形。単体だけを揃えた回に出る) |
 | `test-coverage-conflict` | 同上(2 つの状態が同時に成り立つ入力を作ったテストが無く、優先順位を反転しても全件通る形) |
 | `test-assert-unfalsifiable` | rules/testing/testing.md「その assert は落ちうるか」(計画時点で載せたテストケースが、純関数の当然の帰結・空入力の自明な結果など、実装をどう壊しても同じ結果になる形。`test-default-input` は既定値と一致する入力の話で別物) |
@@ -184,7 +191,7 @@ pr-317 以前の記録には `レビュー`(括弧なし)・`レビュー（人�
 | `composition` | rules/components.md「Composition パターン」 |
 | `nested-interactive-event-boundary` | rules/hooks.md / rules/components.md(親(器・土台)側に張ったイベント受け口(`preventDefault` / `stopPropagation` / ドラッグ開始等)の適用範囲が、視覚的に重なる/構造的に入れ子になった対話可能な子要素(入力欄・リサイズハンドル等)の意図と衝突していない形) |
 | `ui-fidelity` | rules/ui-verification.md「UIの拠り所」 |
-| `ui-fidelity-misread` | rules/ui-verification.md「見るのはスクリーンショットではなくマークアップ」/ `implementation-reviewer`「UI 要素の意味の観点」(マークアップを見たうえで、UI 要素が実際に何を表しているかを他の画面・状態・属性と突き合わせずに断定して読み違える形) |
+| `ui-fidelity-misread` | rules/ui-verification.md「見るのはスクリーンショットではなくマークアップ」/ `ui-reviewer`「UI 要素の意味の観点」(マークアップを見たうえで、UI 要素が実際に何を表しているかを他の画面・状態・属性と突き合わせずに断定して読み違える形) |
 | `vrt-blind-spot` | rules/ui-verification.md「Storybook の視覚差分(VRT)」(story のファイル移動・`title` 変更で story id が変わり VRT が「変更」ではなく new+deleted として出る形 / 視覚差分でしか守れない部品に単体 story が無く、器と中身が混ざった story でしか退行を追えない形。VRT という検知手段自体の死角で、`ui-fidelity` `ui-fidelity-misread` が指す「UI 案の読み違い」とは別軸) |
 | `drag-feedback-incomplete` | rules/ui-verification.md「表示確認」(操作の**結果**だけを確認し、ドラッグ等の**操作の最中**の見え方(掴んだ要素が画面に映っているか・掴める範囲が実際に反応するか)を確認していない形。操作中の絵を撮っていても、そこに操作対象が映っているかを見落とす場合を含む) |
 | `over-guard` | 過剰なブロック / フォールバック(implementation-flow のフェーズ 6。形「既定値での穴埋め」は rules/coding/coding.md「取れなかった値を既定値で埋めない」) |

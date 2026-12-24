@@ -395,7 +395,7 @@ detect_from_repo() {
 # 実ライブラリの common が書き出す規約の、rules/ からの相対パス。
 real_common_rules=(
   coding/case-law.md coding/coding.md comments/case-law.md comments/comments.md naming/case-law.md naming/naming.md
-  process/case-law.md process/process.md process/rule-upkeep.md structure/case-law.md structure/structure.md
+  process/case-law.md process/dependencies.md process/process.md process/rule-upkeep.md structure/case-law.md structure/structure.md
   testing/case-law.md testing/testing.md
 )
 
@@ -562,6 +562,13 @@ run_scaffold apply "$real_library" >/dev/null
 report_case "$(expected_real_library_rules react.md tanstack-query.md typescript.md)" \
   "$(imported_rules)" \
   "実ライブラリで react・tanstack-query・typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本でスタックの規約を入れない"
+
+new_repo
+printf '%s\n' '{"stacks":["cucumber","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply "$real_library" >/dev/null
+report_case "$(expected_real_library_rules cucumber.md typescript.md)" \
+  "$(imported_rules)" \
+  "実ライブラリで cucumber と typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で cucumber.md と typescript.md を入れない"
 
 new_repo
 run_scaffold apply >/dev/null
@@ -756,15 +763,15 @@ for manifest in package.json Cargo.toml; do
 done
 
 new_repo
-printf '%s\n' '{"stacks":["aws-cdk","java","react","rust","spring-boot","storybook","swift","tanstack-query","tauri","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+printf '%s\n' '{"stacks":["aws-cdk","cucumber","java","react","rust","spring-boot","storybook","swift","tanstack-query","tauri","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 report_case '[]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" unsupported-stacks 2>/dev/null || printf 'error')" \
-  "detect が返す typescript・react・rust・tauri・storybook・swift・aws-cdk・java・spring-boot・tanstack-query はどれも unsupported-stack にならない"
+  "detect が返す typescript・react・rust・tauri・storybook・swift・aws-cdk・java・spring-boot・tanstack-query・cucumber はどれも unsupported-stack にならない"
 
 new_repo
 run_scaffold apply "$real_library" >/dev/null
 report_case "$(expected_real_library_rules)" \
   "$(imported_rules)" \
-  "実ライブラリの共通の規約だけで apply すると、観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で case-law.md・rule-upkeep.md・structure.md・testing.md を入れない"
+  "実ライブラリの共通の規約だけで apply すると、観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で case-law.md・dependencies.md・rule-upkeep.md・structure.md・testing.md を入れない"
 
 new_repo
 run_scaffold apply "$real_library" >/dev/null

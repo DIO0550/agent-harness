@@ -23,7 +23,7 @@ tools: Read, Grep, Glob, Bash
 - `rules/comments/comments.md` — コメント(doc と Why / Why not)
 - `rules/naming/naming.md` — 名前と実体の一致
 - `rules/testing/testing.md` — 振る舞いのテスト・配置と命名
-- `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep・structure とスタック別）も開く
+- `rules/` の他の `.md`（`paths:` で絞られるもの。共通の testing・rule-upkeep・structure・dependencies とスタック別）も開く
 - `rules/process/case-law.md` — 計画で過去に踏んだ実例
 - 開いた規約と同じフォルダの `case-law.md` — その観点で過去に踏んだ実例
 
@@ -186,8 +186,8 @@ tools: Read, Grep, Glob, Bash
 
 - 指摘は「**どの観点に反しているか**」と「**代わりにどうするか**」をセットで書く
 - **指摘ごとに `分類` と `形の名前` を添える。** `harness-record` が記録の `分類` と `形の名前` の行へ
-  写す材料で、添えていないと記録する側が推し量るか、形の名前の行が残らない。`implementation-reviewer` と
-  `investigation-reviewer` もこの項目に従う
+  写す材料で、添えていないと記録する側が推し量るか、形の名前の行が残らない。実装の検証の 4 体
+  (`comment-reviewer` / `code-reviewer` / `ui-reviewer` / `test-reviewer`)と `investigation-reviewer` もこの項目に従う
   - `分類`: `${CLAUDE_PLUGIN_ROOT}/skills/harness-record/templates/record.md`「分類の語彙」にある語だけを書く。
     観点の `分類:` がその表にあればその語、表に無い語(`naming-precedent` 等)なら近い語を表から選んで
     元の語は `形の名前` に回す。どれにも当たらなければ `なし`

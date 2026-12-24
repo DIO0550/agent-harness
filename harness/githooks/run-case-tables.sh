@@ -51,6 +51,9 @@ bash plugins/harness-core/hooks/lib/protected-branch-edit-cases.sh
 echo "pre-push: コード規約(条件の組み合わせ・三項演算子・else if / elif の連鎖・1 ファイル 1 関数・ネストの深さ・引数の数・テストの入れ子)の判定表"
 bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
+echo "pre-push: push 前検査の自動の配線の判定表"
+bash plugins/harness-core/hooks/lib/wire-githooks-cases.sh
+
 echo "pre-push: プラグインのフックの配線の判定表"
 bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
 
@@ -77,6 +80,12 @@ bash plugins/harness-core/hooks/lib/stdio-encoding-report-cases.sh
 
 echo "pre-push: シェルスクリプトの構文と shellcheck の終了コードの判定表"
 bash harness/githooks/lint-shell-scripts-cases.sh
+
+echo "pre-push: 実装の検証で呼ぶエージェントを選ぶ判定表"
+bash plugins/harness-core/skills/implementation-flow/scripts/select-reviewers-cases.sh
+
+echo "pre-push: 実装方式の試作を検査するスクリプトの判定表"
+bash plugins/harness-core/skills/arena/scripts/check-candidates-cases.sh
 
 # python3 のパスに空白・`"`・`$` が入っても、PATH の先頭に置く python3 のラッパが本物を指すことを見る。
 # node と typescript も要る。無ければ TS / JS の表だけを飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。

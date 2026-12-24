@@ -23,6 +23,7 @@ plugin_root="$(cd "$hooks_dir/.." && pwd)"
 wiring="$(cat <<'WIRING'
 PreToolUse|Bash|hook-canary.sh
 SessionStart||session-url-notice.sh
+SessionStart||wire-githooks.sh
 SessionStart||record-firings.sh
 PreToolUse|Bash|block-git-during-verification-agent.sh
 PreToolUse|Bash|block-git-add-all.sh

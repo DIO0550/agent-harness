@@ -18,7 +18,7 @@ library/<スタック>/
 - `run` は空にせず、1 文字目を空白にしない（`run: |` の字下げとして読まれ、ワークフローが YAML として読めなくなる）。1 文字目の改行も同じく弾く（YAML は壊さないが、条件を「1 文字目が空白文字でない」の 1 つに保つため）。`name`・`run` には `${{` を書かない（Actions が式として展開する）。どれも `invalid-ci-setup` になる
 - 準備手順と検査コマンドの `run` は Actions の既定のシェル（`bash -e`）で走り、途中の行が失敗すればそこで止まる。pre-push は同じ検査コマンドを `-e` 無しの `bash -c` で走らせるので、`;` でコマンドをつないだ検査コマンドは、途中の失敗が pre-push では最後のコマンドの結果に隠れ、CI では落ちる、と動きが分かれうる
 - `common` だけは `rules/` を観点フォルダ `rules/<観点>/` に分け、規範の `.md` と判例の空の枠 `case-law.md`（自分だけを `paths:` に持つ）を並べる
-- スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）・`rule-upkeep.md`（規約・判例・記録）・`structure.md`（ソース・層・機能のフォルダらしい名前。モジュールの境界と置き場所の規範は、そこに置くコードを書くときだけ要る）は言語に依らない glob で絞り、`coding.md`・`comments.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
+- スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）・`rule-upkeep.md`（規約・判例・記録）・`structure.md`（ソース・層・機能のフォルダらしい名前。モジュールの境界と置き場所の規範は、そこに置くコードを書くときだけ要る）は言語に依らない glob で、`dependencies.md`（依存の宣言と、取り込みの設定）は道具ごとのファイル名で絞り、`coding.md`・`comments.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
 
 ## 選ばれ方
 

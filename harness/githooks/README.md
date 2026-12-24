@@ -12,30 +12,33 @@ bash harness/githooks/set-hooks-path.sh
 git config --get core.hooksPath   # → harness/githooks
 ```
 
-インストールの後処理（npm / pnpm の `prepare` など）があれば、そこから `set-hooks-path.sh` を呼んで
-自動で配線する。無ければクローンのあと手で 1 度実行する（このリポジトリはパッケージマネージャを
-持たないので、いまは手で実行する）。
+Claude Code のセッションでは、harness-core プラグインのフック（`wire-githooks.sh`）が開始時に `set-hooks-path.sh` を
+呼んで自動で配線する。別のフックの置き場か、フックを切る指定（空の値）が効いていれば上書きせずに知らせる。
+リポジトリを並べた親ディレクトリで起動したセッションは例外で、直下のリポジトリを配線せずに知らせるだけなので、手で実行する。
+フックが効かない環境（プラグインが無い・
+Claude Code の外）では、インストールの後処理（npm / pnpm の `prepare` など）から呼ぶか、クローンのあと手で 1 度実行する
+（このリポジトリはパッケージマネージャを持たないので、後処理は無い）。手で実行すると、`core.hooksPath` に別の値（空の値を含む）があっても上書きする。
 
-**手で実行する形は穴になる。** クローンのたびに実行が要るが、リモート実行環境
-（Claude Code on the web など）は毎回クローンからやり直す。そこは Claude Code のフックが
-読まれないことがある環境と同じなので、**層 2 と層 3 が同時に抜けて CI だけが残る**
+**フックが読まれない環境では、手で実行する形が穴になる。** リモート実行環境（Claude Code on the web など）は
+毎回クローンからやり直すので、実行し忘れると **層 2 と層 3 が同時に抜けて CI だけが残る**
 （design-composer で実際に起きた形）。
 
 ## 何が走るか
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・harness-init・harness-sync・閉じる Issue の検査・プラグインの版の上げ忘れの検査の判定表 / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・harness-init・harness-sync・閉じる Issue の検査・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・実装方式の試作を検査するスクリプトの判定表 / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
-| `set-hooks-path.sh` | 手で 1 度 | `core.hooksPath` をここへ向ける。git の無い環境・git リポジトリでない場所では黙って飛ばす |
+| `set-hooks-path.sh` | セッションの開始時に harness-core の `wire-githooks.sh` か、手で 1 度 | `core.hooksPath` をここへ向ける（別の値があっても上書きする）。git の無い環境・git リポジトリでない場所では黙って飛ばす |
 | `run-case-tables.sh` | `pre-push`（python3 と jq があるとき）と CI の `.github/workflows/case-tables.yml` | プラグイン・`.github/scripts/`・`harness/githooks/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びはスクリプトが持つ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる。コード規約の判定表は、その下の空白・`"`・`$` を含むディレクトリに python3 の symlink を置き、PATH の先頭にしてもう 1 回走らせる |
 | `lint-shell-scripts.sh` | `pre-push`（`--skip-missing-shellcheck`）と CI の `.github/workflows/lint.yml`（引数無し） | git が追跡する `*.sh` と `pre-push` の構文と shellcheck。辿る source は `.shellcheckrc`、外す指摘は各ファイルの先頭の指示が持つ |
 | `lint-shell-scripts-cases.sh` | `run-case-tables.sh` | `lint-shell-scripts.sh` の終了コードの判定表。shellcheck の有るケースは、無い環境では `report_unrunnable` で報告する |
 
 **構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
-（`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`）は
+（`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`、
+`plugins/harness-core/skills/arena/scripts/check-candidates.py`）は
 判定表を通して振る舞いを見るだけで、構文・lint は見ていない。アプリケーションのソースが
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
 （`rules/coding/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
