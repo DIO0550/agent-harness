@@ -52,12 +52,77 @@ exec sleep 60
 SH
 chmod +x "$fake_chrome" || exit 1
 
+# 起動した Chrome とは別の接続先を返す偽の Chrome。起動されると loopback の空きポートで待ち受け、そのポートを
+# `DevToolsActivePort` に書き、`/json/new` には別のポート(1)の `webSocketDebuggerUrl` を返す。
+mismatched_chrome="$work/mismatched-chrome"
+cat >"$mismatched_chrome" <<'SH' || exit 1
+#!/bin/sh
+[ "$1" != --version ] || exit 0
+for argument; do
+  case "$argument" in
+    --user-data-dir=*) exec node "$(dirname "$0")/mismatched-cdp.cjs" "${argument#--user-data-dir=}" ;;
+  esac
+done
+exit 1
+SH
+chmod +x "$mismatched_chrome" || exit 1
+cat >"$work/mismatched-cdp.cjs" <<'JS' || exit 1
+const { createServer } = require("node:http");
+const { writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+const server = createServer((request, response) => {
+  response.writeHead(200, { "content-type": "application/json" });
+  response.end(JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:1/devtools/page/elsewhere" }));
+});
+server.listen(0, "127.0.0.1", () => {
+  writeFileSync(join(process.argv[2], "DevToolsActivePort"), `${server.address().port}\n/devtools/browser/fake\n`);
+});
+JS
+
+# `withStaticFiles` を node から直に呼ぶ検査。作業ディレクトリに `served/root/inside.txt`・`outside.txt`・`served/root/link.txt`
+# (`outside.txt` を指すシンボリックリンク)を置き、`served/root` を配信して、中のファイル・符号化した `..` で外へ出るパス・
+# 外へ向くシンボリックリンクの HTTP の状態を `<--out>/report.json` の `inside` / `encoded` / `symlink` に書く。
+# 1 つ目の引数は `verify-storybook.mjs` のパス(同じディレクトリの `with-static-files.mjs` を読む)。
+static_files_probe="$work/static-files-probe.mjs"
+cat >"$static_files_probe" <<'JS' || exit 1
+import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { request } from "node:http";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const [script, , out] = process.argv.slice(2);
+const { withStaticFiles } = await import(pathToFileURL(join(dirname(script), "with-static-files.mjs")).href);
+const root = join(process.cwd(), "served", "root");
+await mkdir(root, { recursive: true });
+await writeFile(join(process.cwd(), "outside.txt"), "outside\n");
+await writeFile(join(root, "inside.txt"), "inside\n");
+await symlink(join(process.cwd(), "outside.txt"), join(root, "link.txt"));
+const statusOf = (origin, path) => new Promise((resolve, reject) => {
+  request(origin, { path }, (response) => {
+    response.resume();
+    resolve(response.statusCode);
+  }).on("error", reject).end();
+});
+const statuses = await withStaticFiles(root, async (origin) => ({
+  inside: await statusOf(origin, "/inside.txt"),
+  encoded: await statusOf(origin, "/..%2F..%2Foutside.txt"),
+  symlink: await statusOf(origin, "/link.txt"),
+}));
+await mkdir(out, { recursive: true });
+await writeFile(join(out, "report.json"), `${JSON.stringify(statuses)}\n`);
+JS
+
 # 偽の静的 Storybook。どの story も同じ `iframe.html` を開き、`fixture.js` が URL の `id` で振る舞いを変える。
 fixture="$work/storybook"
 mkdir "$fixture" || exit 1
 cat >"$fixture/index.json" <<'JSON' || exit 1
 {
   "entries": {
+    "fixture--actions": { "id": "fixture--actions", "title": "Fixture", "name": "Actions", "type": "story" },
+    "fixture--stale": { "id": "fixture--stale", "title": "Fixture", "name": "Stale", "type": "story" },
+    "fixture--nopreview": { "id": "fixture--nopreview", "title": "Fixture", "name": "Nopreview", "type": "story" },
+    "fixture--hidden-root": { "id": "fixture--hidden-root", "title": "Fixture", "name": "Hidden root", "type": "story" },
+    "fixture--unprepared": { "id": "fixture--unprepared", "title": "Fixture", "name": "Unprepared", "type": "story" },
     "fixture--primary": { "id": "fixture--primary", "title": "Fixture", "name": "Primary", "type": "story" },
     "fixture--alternate": { "id": "fixture--alternate", "title": "Fixture", "name": "Alternate", "type": "story" },
     "dup--one": { "id": "dup--one", "title": "Dup", "name": "Same", "type": "story" },
@@ -122,6 +187,47 @@ if (storyId === "fixture--broken") {
   message.textContent = "描画に失敗しました";
   document.body.append(message);
 }
+if (storyId === "fixture--stale") {
+  globalThis.__STORYBOOK_PREVIEW__.currentRender.id = "fixture--primary";
+}
+if (storyId === "fixture--nopreview") {
+  document.body.className = "sb-show-nopreview";
+}
+if (storyId === "fixture--hidden-root") {
+  byId("storybook-root").hidden = true;
+}
+if (storyId === "fixture--unprepared") {
+  document.body.className = "sb-show-preparing-story";
+}
+if (storyId === "fixture--actions") {
+  document.body.insertAdjacentHTML("beforeend", `
+    <style>
+      .action { position: absolute; left: 700px; }
+      .action-result { position: absolute; left: 900px; }
+    </style>
+    <div id="drag-pad" class="action" style="top: 20px; width: 150px; height: 100px; background: #ddd"></div>
+    <output id="moves" class="action-result" style="top: 20px"></output>
+    <output id="value-length" class="action-result" style="top: 140px"></output>
+    <button id="later-start" class="action" style="top: 180px">Later</button>
+    <output id="later" class="action-result" style="top: 180px">not yet</output>
+    <button id="transparent" class="action" style="top: 220px; opacity: 0">Transparent</button>
+    <button id="invisible" class="action" style="top: 260px; visibility: hidden">Invisible</button>
+    <button id="disabled-button" class="action" style="top: 300px" disabled>Disabled</button>
+    <button id="aria-disabled-button" class="action" style="top: 340px" aria-disabled="true">Aria disabled</button>
+    <button id="double" class="action" style="top: 380px">Double</button>
+    <output id="double-result" class="action-result" style="top: 380px"></output>
+    <input id="key-target" class="action" style="top: 420px">
+    <output id="pressed-key" class="action-result" style="top: 420px; left: 1000px"></output>
+    <button id="far" class="action" style="top: 1500px">Far</button>
+    <output id="far-result" style="position: fixed; left: 1100px; top: 20px"></output>
+  `);
+  byId("other").addEventListener("input", () => { byId("value-length").textContent = `length ${byId("other").value.length}`; });
+  byId("drag-pad").addEventListener("pointermove", (event) => { byId("moves").textContent = `buttons ${event.buttons}`; });
+  byId("later-start").addEventListener("click", () => setTimeout(() => { byId("later").textContent = "later done"; }, 1000));
+  byId("far").addEventListener("click", () => { byId("far-result").textContent = "far clicked"; });
+  byId("double").addEventListener("dblclick", () => { byId("double-result").textContent = "double clicked"; });
+  byId("key-target").addEventListener("keydown", (event) => { byId("pressed-key").textContent = event.key; });
+}
 JS
 
 # ケースのディレクトリに、空のディレクトリ・操作ファイル・前もって置くファイルを用意する。
@@ -167,6 +273,8 @@ set_cli_arguments() {
 # @param $1 環境(`browser` はそのまま、`chrome-less` は node だけの PATH で `CHROME_BIN` を外す、`websocket-less` はそれに加えて
 #           node の `WebSocket` を外す)
 #           `fake-chrome` は CDP を開かない偽の Chrome を `CHROME_BIN` に渡す
+#           `cdp-mismatch` は起動した Chrome とは別の接続先を返す偽の Chrome を `CHROME_BIN` に渡す
+#           `static-files` は CLI の代わりに `withStaticFiles` を直に呼ぶ検査を走らせる(引数は CLI のパスに続けて渡す)
 # @param $2 ケースのディレクトリ(作業ディレクトリにする)
 run_cli() {
   local environment="$1" case_dir="$2" launcher
@@ -175,6 +283,8 @@ run_cli() {
     chrome-less) launcher=(env -u CHROME_BIN PATH="$node_only" node) ;;
     websocket-less) launcher=(env -u CHROME_BIN PATH="$node_only" node --no-experimental-websocket) ;;
     fake-chrome) launcher=(env CHROME_BIN="$fake_chrome" node) ;;
+    cdp-mismatch) launcher=(env CHROME_BIN="$mismatched_chrome" node) ;;
+    static-files) launcher=(env -u CHROME_BIN PATH="$node_only" node "$static_files_probe") ;;
     *) launcher=(false) ;;
   esac
   (cd "$case_dir" && "${launcher[@]}" "$script" "${cli_arguments[@]}" >"$case_dir/stdout" 2>"$case_dir/stderr")
@@ -204,6 +314,7 @@ usage_place() {
 # @returns `report` は `written`。`kept` は前もって置いたファイルの中身が変わっていなければ `yes`、変わっていれば `no`。
 #          `checks` は `checks[].observed` の JSON の配列、`shots` は撮影したファイル名(拡張子無し)を `,` で並べたもの(0 件は
 #          `none`)、`ids` は `,` で並べたもの。それ以外は報告の同名の値(文字列はそのまま、ほかは JSON の綴り。無ければ `null`)
+#          `size` は `final.png` の IHDR の幅と高さを `<幅>x<高さ>` にしたもの
 report_value() {
   local key="$1" case_dir="$2" report="$2/out/report.json"
   case "$key" in
@@ -215,6 +326,10 @@ report_value() {
     shots)
       jq -r '[.screenshots[]?.path | sub(".*/"; "") | sub("[.][^.]*$"; "")] | if length == 0 then "none" else join(",") end' \
         "$report"
+      ;;
+    size)
+      node -e 'const png = require("node:fs").readFileSync(process.argv[1]); console.log(png.readUInt32BE(16) + "x" + png.readUInt32BE(20))' \
+        "$case_dir/out/final.png" 2>/dev/null || printf unreadable
       ;;
     ids) jq -r '(.ids // []) | join(",")' "$report" ;;
     *) jq -r --arg key "$key" '.[$key] | if type == "string" then . else tojson end' "$report" ;;
@@ -340,6 +455,36 @@ exit=1 kind=not-found|未知の ID は `not-found` で止まる(Chrome 無しで
 exit=1 kind=not-found|docs の ID を story として選ばない(Chrome 無しで走らせる)|exit kind|chrome-less|-|-|--storybook-dir @F --story fixture--docs --out @O
 exit=1 kind=index-unreadable|`index.json` が `entries` を持たなければ(v3 の形)`index-unreadable` で止まる|exit kind|chrome-less|-|-|--storybook-dir @V --story fixture--alternate --out @O
 exit=1 kind=runtime-error story=fixture--alternate|story を選んだ後の例外は `runtime-error` で止まり、選んだ story を報告に残す|exit kind story|fake-chrome|-|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=0 status=passed story=fixture--alternate|手順を走り切った報告にも選んだ story を残す|exit status story|browser|-|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=0 status=passed size=1280x720|撮影はビューポートを 1280x720 にした画面を写す|exit status size|browser|-|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=0 status=passed checks=["abc"]|`fill` は入力欄へ文字を実際に入れる|exit status checks|browser|[{"kind":"fill","selector":"#other","value":"abc"},{"kind":"expect-text","selector":"#typed","expected":"abc","description":"入力した文字"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=0 status=passed checks=["length 0"]|空の `value` の `fill` は入力欄の文字を消す|exit status checks|browser|[{"kind":"fill","selector":"#other","value":"abc"},{"kind":"fill","selector":"#other","value":""},{"kind":"expect-text","selector":"#value-length","expected":"length 0","description":"消した後の文字数"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=0 status=passed checks=["buttons 1"]|座標で押下したまま動かすと、押したボタンを持つ pointermove が届く|exit status checks|browser|[{"kind":"pointer-down","x":750,"y":60},{"kind":"pointer-move","dx":20,"dy":10},{"kind":"expect-text","selector":"#moves","expected":"buttons 1","description":"押下中の移動"},{"kind":"pointer-up"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=0 status=passed checks=["later done"]|`expect-text` は文言が後から変わるのを待つ|exit status checks|browser|[{"kind":"click","selector":"#later-start"},{"kind":"expect-text","selector":"#later","expected":"later done","description":"遅れて変わる文言"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=0 status=passed checks=["far clicked"]|ビューポートの外の要素はスクロールしてからクリックする|exit status checks|browser|[{"kind":"click","selector":"#far"},{"kind":"expect-text","selector":"#far-result","expected":"far clicked","description":"スクロールした先のクリック"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=0 status=passed checks=["double clicked"]|`double-click` は dblclick を起こす|exit status checks|browser|[{"kind":"double-click","selector":"#double"},{"kind":"expect-text","selector":"#double-result","expected":"double clicked","description":"ダブルクリック"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=0 status=passed checks=["Enter"]|`press` はフォーカスした要素へキーを送る|exit status checks|browser|[{"kind":"click","selector":"#key-target"},{"kind":"press","key":"Enter"},{"kind":"expect-text","selector":"#pressed-key","expected":"Enter","description":"押したキー"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=1 kind=step-failed step=2 observed=要素を一意に操作できません: #transparent (hidden) shots=before|`opacity: 0` の要素をクリックしない|exit kind step observed shots|browser|[{"kind":"capture","name":"before","description":"操作前"},{"kind":"click","selector":"#transparent"},{"kind":"capture","name":"after","description":"操作後"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=1 kind=step-failed step=2 observed=要素を一意に操作できません: #invisible (hidden) shots=before|`visibility: hidden` の要素をクリックしない|exit kind step observed shots|browser|[{"kind":"capture","name":"before","description":"操作前"},{"kind":"click","selector":"#invisible"},{"kind":"capture","name":"after","description":"操作後"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=1 kind=step-failed step=2 observed=要素を一意に操作できません: #disabled-button (disabled) shots=before|disabled のボタンをクリックしない|exit kind step observed shots|browser|[{"kind":"capture","name":"before","description":"操作前"},{"kind":"click","selector":"#disabled-button"},{"kind":"capture","name":"after","description":"操作後"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=1 kind=step-failed step=2 observed=要素を一意に操作できません: #aria-disabled-button (disabled) shots=before|`aria-disabled="true"` のボタンをクリックしない|exit kind step observed shots|browser|[{"kind":"capture","name":"before","description":"操作前"},{"kind":"click","selector":"#aria-disabled-button"},{"kind":"capture","name":"after","description":"操作後"}]|-|--storybook-dir @F --story fixture--actions --out @O
+exit=1 kind=render-timeout story=fixture--stale shots=none|描画済みの story が選んだ story と違えば `render-timeout` で止まる(約 10 秒)|exit kind story shots|browser|-|-|--storybook-dir @F --story fixture--stale --out @O
+exit=1 kind=render-timeout story=fixture--hidden-root shots=none|`#storybook-root` が隠れていれば `render-timeout` で止まる(約 10 秒)|exit kind story shots|browser|-|-|--storybook-dir @F --story fixture--hidden-root --out @O
+exit=1 kind=render-timeout story=fixture--unprepared shots=none|body が `sb-show-main` でなければ `render-timeout` で止まる(約 10 秒)|exit kind story shots|browser|-|-|--storybook-dir @F --story fixture--unprepared --out @O
+exit=1 kind=render-error story=fixture--nopreview shots=none|story が無い表示(`sb-show-nopreview`)は `render-error` で止まる|exit kind story shots|browser|-|-|--storybook-dir @F --story fixture--nopreview --out @O
+exit=1 kind=browser-start story=fixture--alternate|起動した Chrome とは別のポートの接続先が返ったら `browser-start` で止まる|exit kind story|cdp-mismatch|-|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=0 inside=200 encoded=404 symlink=404|静的ファイルの配信は、符号化した `..` と外へ向くシンボリックリンクで root の外を返さない|exit inside encoded symlink|static-files|-|-|--out @O
+exit=1 kind=invalid-input|撮影名にパスの区切りや `..` があれば `invalid-input` で止まる|exit kind|chrome-less|[{"kind":"capture","name":"../x","description":"外へ出る撮影名"}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|`fill` の `value` が文字列でなければ `invalid-input` で止まる|exit kind|chrome-less|[{"kind":"fill","selector":"#other","value":123}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|`press` に未対応のキーを渡すと `invalid-input` で止まる|exit kind|chrome-less|[{"kind":"press","key":"F13"}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|`expect-visible` に `description` が無ければ `invalid-input` で止まる|exit kind|chrome-less|[{"kind":"expect-visible","selector":"#title"}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|`expect-text` に `description` が無ければ `invalid-input` で止まる|exit kind|chrome-less|[{"kind":"expect-text","selector":"#title","expected":"操作前の題名"}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|`pointer-up` に `x` だけを渡すと `invalid-input` で止まる|exit kind|chrome-less|[{"kind":"pointer-down","x":10,"y":10},{"kind":"pointer-up","x":10}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|操作ファイルが JSON として読めなければ `invalid-input` の報告を書く|exit kind|chrome-less|[{|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|操作ファイルが無ければ `invalid-input` の報告を書く|exit kind|chrome-less|-|-|--storybook-dir @F --story fixture--alternate --steps @M --out @O
+exit=1 usage=stderr report=none|`--story` と `--name` を両方渡すと使い方の誤りになる|exit usage report|chrome-less|-|-|--storybook-dir @F --story fixture--alternate --name Alternate --out @O
+exit=1 usage=stderr report=none|同じフラグを 2 回渡すと使い方の誤りになる|exit usage report|chrome-less|-|-|--storybook-dir @F --story fixture--alternate --story fixture--primary --out @O
+exit=1 usage=stderr report=none|フラグの値が `--` で始まると使い方の誤りになる|exit usage report|chrome-less|-|-|--storybook-dir @F --story --alternate --out @O
 CASES
 report_cases_ran "Storybook の動作検証スクリプトの表" "$before"
 
