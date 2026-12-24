@@ -345,6 +345,13 @@ miss|ブロック末尾の値として使う if の入れ子は見ない(Rust)|a
 overdeny|マクロの呼び出しの中の if も数える(Rust)|a.rs|let t = quote! {@@ if a && b {}@@};
 miss|閉じない文字列を含む内容は、その手前の違反も見ない(Rust)|a.rs|if a && b {}@@let s = "x;
 miss|対にならない括弧を含む内容は見ない(Rust)|a.rs|fn f() {@@ if a && b {}
+miss|ブロックを本体に持つ腕の match のガードは見ない(Rust)|a.rs|match o { Some(x) if x > 0 && y => { x } _ => 0 };
+pass|matches! のガードの if を本体の無い if と読む(Rust)|a.rs|let m = matches!(x, A if c && d);@@if ok {}
+deny|式を本体に持つクロージャの後ろの引数の && は数える(Rust)|a.rs|if f(¦x¦ x.a, b && c) {}
+deny|クロージャを渡した呼び出しの後ろの && は数える(Rust)|a.rs|if f(¦x¦ x) && g {}
+miss|余分な閉じ括弧を含む内容は見ない(Rust)|a.rs|if a && b {}@@}
+deny|値として使う if の else のブロックの末尾に置いた値として使う if を止める(Rust)|a.rs|let x = if a { 1 } else { log(); if b { 2 } else { 3 } };
+pass|match r#if(…) の r#if を本体を持つ if と読まない(Rust)|a.rs|match r#if(a && b) { _ => {} }
 CASES
 report_cases_ran "Rust の Write の表" "$cases_before"
 
@@ -358,6 +365,7 @@ pass|既存の値として使う if の入れ子の枝の値だけを書き換�
 miss|既存の連鎖の末尾に else if を足す編集は止めない(Rust)|a.rs|fn f() {@@    if a {@@    } else if b {@@    }@@}@@|    } else if b {@@    }|    } else if b {@@    } else if c {@@    }
 miss|書き換え前が字句に分けられないなら書き換え後を見ない(Rust)|a.rs|fn f() {@@    let s = "x;@@}@@|let s = "x;|let s = "x";@@    if a && b {}
 overdeny|既存の連鎖の先頭の条件を書き換える編集は止まる(Rust)|a.rs|fn f() {@@    if a {@@    } else if b {@@    }@@}@@|if a {|if ready {
+pass|既存の組んだ条件より上に行を足す編集は通す(Rust)|a.rs|fn f() {@@    if a && b {}@@}@@|fn f() {|// c@@fn f() {
 CASES
 report_cases_ran "Rust の Edit の表" "$cases_before"
 
@@ -376,6 +384,10 @@ deny の理由に、連鎖の先頭の条件を載せる(Rust)|a.rs|fn f() {@@ i
 deny の理由に、内側の if の行と条件を載せる(Rust)|a.rs|fn f() {@@let x = if a {@@ if b { 1 } else { 2 } } else { 3 };}|combined-ternary|:3: if b … else — 値として使う if の中に値として使う if を置かない
 deny の理由に、呼び出し・メソッド・文字列を含む条件をソースの綴りのまま載せる(Rust)|a.rs|fn f() {@@ if f(x).y && s == "a" {}@@}|combined-if-condition|:2: if f(x).y && s == "a" — 条件を名前の付いた変数へ入れる
 値として使う if の else { if … } は else-if-chain の 1 件だけで、deny の理由の combined-ternary に載せない(Rust)|a.rs|let x = if a { 1 } else {@@ if b { 2 } else { 3 }@@};|combined-ternary|:|載らない
+deny の理由に、else if の連鎖の最後の else のブロックの中の値として使う if を載せる(Rust)|a.rs|let x = if a { 1 } else if b { 2 } else { g(if c { 3 } else { 4 }) };|combined-ternary|:1: if c … else — 値として使う if の中に値として使う if を置かない
+deny の理由に、別の連鎖の中で続きになった値として使う if も、外側の連鎖の中の if として載せる(Rust)|a.rs|let x = if a { g(if b { 1 } else { if c { 2 } else { 3 } }) } else { 4 };|combined-ternary|:1: if c … else — 値として使う if の中に値として使う if を置かない
+deny の理由に、次の行から始まる条件をその行で載せる(Rust)|a.rs|fn f() {@@ if@@ a && b {}@@}|combined-if-condition|:3: if a && b — 条件を名前の付いた変数へ入れる
+値として使う if の枝の中の文の if の else if は、deny の理由の combined-ternary に載せない(Rust)|a.rs|let x = if a { if c {} else if d {} else {}; 1 } else { 2 };|combined-ternary|:|載らない
 CASES
 report_cases_ran "Rust の deny の理由の表" "$cases_before"
 

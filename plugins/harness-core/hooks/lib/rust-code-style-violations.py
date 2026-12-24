@@ -386,7 +386,7 @@ def rust_code_style_violations(hook_input):
         return is_punctuation(previous, SYMBOLS_BEFORE_UNARY)
 
     def condition_text(source, if_index):
-        """@returns `if` の条件を、最初の字句の先頭から最後の字句の終わりまでソースから切り出し、空白の並びを 1 つの空白に詰めたもの"""
+        """@returns `if` の条件を、最初の字句の先頭から最後の字句の終わりまでソースから切り出し、`WHITESPACE`（rustc が空白とみなす字）の並びを 1 つの空白に詰めたもの"""
         tokens = source.tokens
         body = source.bodies[if_index]
         if body == if_index + 1:
@@ -577,11 +577,11 @@ def rust_code_style_violations(hook_input):
                 enclosing.pop()
 
             head = heads[value_if]
-            other_chain_encloses = bool(enclosing) and (enclosing[-1]["mixed"] or enclosing[0]["head"] != head)
+            other_chain_encloses = bool(enclosing) and enclosing[0]["head"] != head
             if other_chain_encloses:
                 message = f"if {condition_text(source, value_if)} … else — 値として使う if の中に値として使う if を置かない"
                 found.append((source.tokens[value_if].start, "combined-ternary", message))
-            enclosing.append({"end": ends[value_if], "head": head, "mixed": other_chain_encloses})
+            enclosing.append({"end": ends[value_if], "head": head})
         return found
 
     return code_style_report(hook_input, ".rs", violations_in)
