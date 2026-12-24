@@ -343,6 +343,7 @@ if [ "${1:-}" = "--shrink" ]; then
   # 起動せず Skill ツールを通らない(発火ログに行が書かれない)ので、同じく出続ける。
   # `ui-reviewer` は差分が UI の条件に当たったときだけ起動するので、UI を持たないリポジトリでは出続ける。
   # `arena` / `arena-candidate` は、方式を試作で比べる条件を満たし依頼者が了承した回だけ起動するので、使わない間は出続ける。
+  # `verify-storybook` は Storybook を使うリポジトリで UI を確かめる回だけ起動するので、Storybook の無いリポジトリでは出続ける。
   printf '%s\n' "   計測した記録で発火 0 の harness-core の装置 — 退役候補:"
   for device in "$HARNESS_CORE_ROOT"/skills/*/ "$HARNESS_CORE_ROOT"/agents/*.md; do
     name="$(basename "$device" .md)"
