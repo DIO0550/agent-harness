@@ -34,7 +34,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 このほか、検査コマンドに library の CI の準備手順があれば `.github/workflows/stack-checks.yml` も書き出す（スキル・エージェント・フックはどれも読まない）。
 
 リポジトリのルート・origin・ブランチを要るフック（`block-parent-session-edit.sh` / `block-issue-without-flow-kind.sh` /
-`session-url-notice.sh` / `wire-githooks.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
+`session-url-notice.sh` / `wire-githooks.sh` / `post-edit-rust.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの
 フォルダかクローン先にあり、置き場所から辿っても対象リポジトリにならない）。
 
 ## リポジトリ固有の手順（`harness/flow/`）
