@@ -126,7 +126,7 @@ function codeStyleViolations(hookInput, env) {
   }
 
   /**
-   * `contentAfterEdit` とこの関数の写しが python-code-style-violations.py の `content_after_edit` / `apply_edit` にあり、
+   * `contentAfterEdit` とこの関数の写しが code-style-report.py の `content_after_edit` / `apply_edit` にあり、
    * 片方を直したら両方を直す。
    *
    * @param text 適用前の内容(前の置き換えが失敗していれば undefined)

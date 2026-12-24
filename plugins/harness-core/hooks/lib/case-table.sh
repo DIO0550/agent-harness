@@ -14,7 +14,7 @@
 #   expected_decision <期待> <判定>            # `miss` / `overdeny` を表の綴りへ戻す
 #   report_case <期待> <判定> <ケースの名前>   # 1 件の結果を `ok` / `NG` で報告する
 #   report_cases_ran <表の名前> <回す前の件数> # 表のケースが 1 件以上走ったかを報告する
-#   report_planted_python_cases <フックのパス> <JSON> [<環境変数>] # python3 を乗っ取る json.py などを置いても止まるかを報告する
+#   report_planted_python_cases <フックのパス> <JSON> [<環境変数>] [<見出し>] # python3 を乗っ取る json.py などを置いても止まるかを報告する
 #   planted_python_verdict <フックのパス> <作業ディレクトリ> <環境変数> # 標準入力の JSON を、場所と環境を変えたフックへ流して判定する
 #   report_stdio_encoding_cases <フックのパス>  # python3 の標準入出力が ASCII / EUC-JP でも、UTF-8 のときと同じ判定になるかを報告する
 #   report_unrunnable <期待> <理由> <ケース名>  # 道具やロケールが欠けて走らせられなかったケースを、CI が空なら skip、空でなければ NG で報告する
@@ -236,9 +236,10 @@ report_cases_ran() {
 # @param $1 フックのパス
 # @param $2 フックへ渡す入力の JSON(`judge_payload` の第 2 引数と同じ)。何も置かなければ deny になるもの
 # @param $3 フックに足す環境変数(`名前=値` を 1 行に 1 つ。既定は無し)
+# @param $4 報告する行に付ける見出し(既定は無し)。同じフックを入力を変えて 2 回走らせるときに、どちらの入力の行かを読み分けるために渡す
 # @returns 4 ケースとも deny なら 0、それ以外は 1
 report_planted_python_cases() {
-  local hook="$1" payload="$2" environment="${3:-}" planted_dir="" planting_error="error(mktemp)"
+  local hook="$1" payload="$2" environment="${3:-}" label_prefix="${4:-}" planted_dir="" planting_error="error(mktemp)"
   local placement label work_dir python_path verdict failed=0
   planted_dir="$(mktemp -d)" || planted_dir=""
   if [ -n "$planted_dir" ]; then
@@ -261,7 +262,7 @@ report_planted_python_cases() {
     [ -n "$verdict" ] ||
       verdict="$(printf '%s' "$payload" |
         planted_python_verdict "$hook" "$work_dir" "${environment:+$environment$'\n'}PYTHONPATH=$python_path")"
-    report_case deny "$verdict" "$label" || failed=1
+    report_case deny "$verdict" "$label_prefix$label" || failed=1
   done <<'CASES'
 cwd|作業ディレクトリに import で黙って終わる json.py があっても止める
 pythonpath|PYTHONPATH の先に import で黙って終わる json.py があっても止める

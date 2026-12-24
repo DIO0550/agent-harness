@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# TypeScript / JavaScript と Python のファイルへの Edit / Write / MultiEdit が、次の違反を新しく持ち込むなら拒否する PreToolUse フック
+# TypeScript / JavaScript・Python・Rust のファイルへの Edit / Write / MultiEdit が、次の違反を新しく持ち込むなら拒否する PreToolUse フック
 # (rules/naming/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限と
 # rules/testing/testing.md「テストの書き方: ネスト禁止」)。
-# Python で見るのは下の 3 つ目(連鎖)・5 つ目(ネスト)・6 つ目(引数)だけ。
+# Python で見るのは下の 3 つ目(連鎖)・5 つ目(ネスト)・6 つ目(引数)だけ、Rust で見るのは 1 つ目から 3 つ目だけ(三項演算子は Rust では
+# 値として使う if に当たる)。
 #
 # - `if` の条件に `&&` / `||` で組んだ式をそのまま置く
 # - 三項演算子の中に三項演算子を置く(入れ子・連鎖)
@@ -14,9 +15,9 @@
 # - テストのファイルで、グルーピング(describe など)の中にグルーピングを置く
 #
 # 何を違反とみなすか・どのファイルを 1 ファイル 1 関数から外すか・どのファイルをテストとみなすかは、検出器 lib/code-style-violations.cjs(TS / JS)と
-# lib/python-code-style-violations.py(Python)の doc と定数だけが持つ。ここは拡張子で検出器を選び、入力を渡して、報告を deny の JSON にするだけ。
+# lib/python-code-style-violations.py(Python)・lib/rust-code-style-violations.py(Rust)の doc と定数だけが持つ。ここは拡張子で検出器を選び、入力を渡して、報告を deny の JSON にするだけ。
 #
-# TS / JS の構文解析には対象リポジトリに入っている `typescript` を使い、Python は python3 の `ast` を使う。検出器を走らせる処理系
+# TS / JS の構文解析には対象リポジトリに入っている `typescript` を使い、Python は python3 の `ast` を、Rust は python3 で書いた字句解析を使う。検出器を走らせる処理系
 # (node / python3)が使えない・`typescript` が見つからないなら通し、検出器が異常終了したら止める(`block-issue-assign.sh` と同じ非対称)。
 #
 # 他のフックと部品を共有しない(hooks/README.md「配線」の `lib/case-table.sh` の行)。
@@ -25,6 +26,8 @@ set -uo pipefail
 hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script_detector="$hook_dir/lib/code-style-violations.cjs"
 python_detector="$hook_dir/lib/python-code-style-violations.py"
+rust_detector="$hook_dir/lib/rust-code-style-violations.py"
+rust_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.rs"'
 python_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.py"'
 # 綴りの一覧は検出器の `ScriptKindByExtension` より広くてよい(検出器が絞る)。
 script_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?[jt]s|[jt]sx)"'
@@ -32,21 +35,23 @@ script_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?[jt]s|[jt
 # 入力のパスの拡張子から、検出器を走らせる処理系を書く。
 #
 # @param $1 PreToolUse の入力
-# @returns `python3` / `node`。対象の拡張子でなければ何も書かない
+# @returns `python3`(Python・Rust) / `node`。対象の拡張子でなければ何も書かない
 runtime_of() {
   [[ "$1" =~ $python_path_pattern ]] && printf 'python3'
+  [[ "$1" =~ $rust_path_pattern ]] && printf 'python3'
   [[ "$1" =~ $script_path_pattern ]] && printf 'node'
   return 0
 }
 
-# 処理系が走らせる検出器のパスを書く。
+# 入力のパスの拡張子から、走らせる検出器のパスを書く。
 #
-# @param $1 `runtime_of` が書いた処理系
+# @param $1 PreToolUse の入力
+# @returns 検出器のパス。対象の拡張子でなければ何も書かない
 detector_of() {
-  case "$1" in
-    python3) printf '%s' "$python_detector" ;;
-    node) printf '%s' "$script_detector" ;;
-  esac
+  [[ "$1" =~ $python_path_pattern ]] && printf '%s' "$python_detector"
+  [[ "$1" =~ $rust_path_pattern ]] && printf '%s' "$rust_detector"
+  [[ "$1" =~ $script_path_pattern ]] && printf '%s' "$script_detector"
+  return 0
 }
 
 # 処理系が検出器を走らせるときに付ける引数を書く。
@@ -108,7 +113,7 @@ input="$(cat)"
 runtime="$(runtime_of "$input")"
 [ -n "$runtime" ] || exit 0
 "$runtime" --version >/dev/null 2>&1 || exit 0
-detector="$(detector_of "$runtime")"
+detector="$(detector_of "$input")"
 flags="$(runtime_flags "$runtime")"
 
 status=0
@@ -127,8 +132,8 @@ print_deny "$runtime" "この編集はコード規約の違反を新しく持ち
 ${report}
 
 直し方:
-- combined-if-condition: 組んだ条件を、何を判定しているかを表す名前の変数へ入れてから \`if\` に置く
-- combined-ternary: 2 つ目の分岐は早期 return / 名前を付けた変数へ分ける
+- combined-if-condition: 組んだ条件を、何を判定しているかを表す名前の変数へ入れてから \`if\` に置く(Rust で clippy の \`collapsible_if\` に従って入れ子を \`if a && b\` へ畳むと止まるので、名前の付いた変数へ入れる)
+- combined-ternary: 2 つ目の分岐は早期 return / 名前を付けた変数へ分ける(Rust の値として使う if の入れ子は、名前を付けた変数か関数へ出す。ブロックの末尾へ移す・\`{ … }\` で包むと見なくなるが、直したことにはならない。\`{ … }\` で包んでよいのは、match の腕・クロージャの本体に直接書いた値を返さない if だけ)
 - else-if-chain: 早期 return で \`if\` を並べるか、直和の値なら \`switch\` / \`match\` の網羅へ分ける(Python の \`elif\` と、\`else:\` の直下に \`if\` だけを置いた形も同じ。\`else\` の無い \`if\` / \`else if\` の 2 段と、\`if\` 1 文だけを包んだ \`else { if … }\` も止まる。対称な 2 分岐の \`if\` / \`else\` は通る)
 - one-function-per-file: 関数ごとにファイルを分け、ファイル名を関数名にする(例外は検出器の \`OneFunctionExemptions\`)
 - nesting-depth: 早期 return / continue で浅くするか、名前が付く単位で関数へ切り出す(数え直す境界は検出器の doc)
