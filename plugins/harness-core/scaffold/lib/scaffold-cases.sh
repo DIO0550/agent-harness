@@ -653,6 +653,12 @@ fi
 report_case present "$ratchet_wired" "pre-push に --ratchet"
 
 new_repo
+run_scaffold apply >/dev/null
+overlap_cases_wired=absent
+grep -qE '^ *bash \.github/scripts/comment-duplicate-issue-pr-cases\.sh$' "$repo/harness/githooks/pre-push" 2>/dev/null && overlap_cases_wired=present
+report_case present "$overlap_cases_wired" "pre-push に、同じ Issue を閉じる PR の知らせの判定表"
+
+new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","check_commands":["nosuchtool-s24 --check"]}' >"$answers_json"
 run_scaffold apply >/dev/null
 skipped_got=absent

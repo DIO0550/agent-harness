@@ -2,6 +2,7 @@
 #
 # この PR が閉じる Issue を別の open の PR も閉じるか、Issue が既に閉じていれば、この PR のコメントで知らせる。
 # 重なりの有無と、問い合わせ・書き込みの失敗では赤にしない(失敗は `::warning::`)。
+# フォークと Dependabot の PR はトークンが読み取り専用で書けないので、見つけた行はログにだけ残る。
 #
 # 前に書いた自分のコメントは、増やさず書き換える。重なりが消えても消さない。
 #
@@ -11,7 +12,7 @@
 # 1 ファイルに関数を複数置くのは、ワークフローがこの 1 本だけを呼び、ほかに使う所が無いため。
 #
 # 使い方: GH_TOKEN=… GITHUB_REPOSITORY=<owner>/<repo> PR_NUMBER=<番号> bash .github/scripts/comment-duplicate-issue-pr.sh
-#   DUPLICATE_ISSUE_PR_RETRY_WAIT でやり直しの間隔(秒。既定 10)を変えられる。
+#   DUPLICATE_ISSUE_PR_RETRY_WAIT でやり直しの間隔(整数の秒。既定 10)を変えられる。
 
 # クエリの `$` は gh が渡す変数の字句で、シェルに展開させない。
 # shellcheck disable=SC2016
@@ -86,11 +87,13 @@ log_result() {
 # @param $1 知らせる行。無ければ空
 # @param $2 この PR が閉じる Issue の件数
 comment_body_of() {
-  local message='前に知らせた重なりと閉じ済みの Issue は、いまは見つかりません。'
+  local message='解消しました。いまは、同じ Issue を閉じる別の open の PR も、既に閉じた Issue もありません。'
   [ "$2" != 0 ] || message='いまはこの PR が閉じる Issue が見えないため、重なりは確かめていません。'
-  [ -z "$1" ] || message=$'**閉じる Issue を確かめてください**\n\n'"$1"
+  local heading='**閉じる Issue を確かめてください**'
+  local next_step='同じ Issue を閉じる別の PR があれば、どちらを進めるかを決めてください。既に閉じた Issue なら、番号が正しいかと、この PR がまだ要るかを確かめてください。'
+  [ -z "$1" ] || message="$heading"$'\n\n'"$next_step"$'\n\n'"$1"
   printf '%s\n%s\n\n%s\n' "$marker" "$message" \
-    '相手の PR が閉じても、このコメントは自動では変わりません。本文を編集するか、このワークフローを再実行すると確かめ直します。'
+    '相手の PR や Issue の状態が後で変わっても、このコメントは自動では変わりません。push するか、PR の本文を編集するか、ワークフロー `pr-closing-issue` 全体を再実行すると確かめ直します。'
 }
 
 # 自分のコメントの id を 1 行に 1 つ書く。
@@ -100,15 +103,23 @@ own_comment_ids() {
 }
 
 # 重なりを確かめて、コメントを今の結果に揃える。確かめられない・書けないときは 1 を返す。
+# この PR が open でなければ何もしない。
 #
-# 呼び出しごとに `|| return 1` を付ける。`&&` の左で呼ぶので、`set -e` が中で効かない。
+# 失敗しうる呼び出しごとに `|| return 1` を付ける。`&&` の左で呼ぶので、`set -e` が中で効かない。
 #
 # @param $1 何回目か
 sync_comment() {
   local result state closing_count findings body comment_ids id
   result="$(fetch_pull_request)" || return 1
-  state="$(jq -er '.data.repository.pullRequest.state' <<<"$result")" || return 1
-  [ "$state" = OPEN ] || return 0
+  state="$(jq -r '.data.repository.pullRequest.state' <<<"$result")" || return 1
+  case "$state" in
+    OPEN) ;;
+    MERGED | CLOSED)
+      echo 'この PR が open でないので、重なりを確かめていない'
+      return 0
+      ;;
+    *) return 1 ;;
+  esac
 
   closing_count="$(jq -e '.data.repository.pullRequest.closingIssuesReferences.nodes | length' <<<"$result")" || return 1
   if [ "$closing_count" = 0 ]; then
@@ -135,4 +146,4 @@ for attempt in $(seq 1 "$max_attempts"); do
   sync_comment "$attempt" && exit 0
   [ "$attempt" = "$max_attempts" ] || sleep "$((attempt * retry_wait))"
 done
-echo '::warning::閉じる Issue の重なりを確かめられなかったか、コメントに書けなかった。見つけた重なりがあれば、このステップのログにある'
+echo '::warning::閉じる Issue の重なりを確かめられなかったか、コメントに書けなかった。見つけた重なりがあれば、このステップのログにある（フォークと Dependabot の PR では書けない）'

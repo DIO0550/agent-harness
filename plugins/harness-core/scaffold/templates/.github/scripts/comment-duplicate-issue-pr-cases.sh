@@ -20,7 +20,7 @@ trap 'rm -rf "${work:?}"' EXIT
 
 # 偽の `gh`。owner/repo の PR 10 以外への問い合わせと書き込みは失敗にする。
 # FAIL_KIND(QUERY / GET / POST / PATCH)の呼び出しを、最初の FAIL_TIMES 回だけ失敗させる。
-# FAILED_POST_LANDS=1 なら、失敗を返した POST も置き場に載せる。
+# FAILED_POST_LANDS=1 なら、失敗を返した POST も置き場に載せる。FAILED_QUERY_ANSWERS=1 なら、失敗を返した QUERY も応答を出す。
 mkdir "$work/bin"
 cat >"$work/bin/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -48,6 +48,7 @@ fails_now=false
 [ "$kind" = "${FAIL_KIND:-}" ] && [ "$count" -le "${FAIL_TIMES:-0}" ] && fails_now=true
 if [ "$fails_now" = true ]; then
   [ "${FAILED_POST_LANDS:-}" = 1 ] && append
+  [ "${FAILED_QUERY_ANSWERS:-}" = 1 ] && cat "$CASE_DIR/result-1.json"
   echo 'gh: HTTP 502' >&2
   exit 1
 fi
@@ -97,6 +98,13 @@ issue() {
     '{number: $number, state: $state, repository: {nameWithOwner: "owner/repo"}, closedByPullRequestsReferences: {nodes: $prs}}'
 }
 
+# Issue のリポジトリを other/repo に変えて書く。
+#
+# @param $1 Issue
+in_other_repo() {
+  jq -c '.repository.nameWithOwner = "other/repo"' <<<"$1"
+}
+
 # owner/repo の、この PR ではない PR を 1 件書く。
 #
 # @param $1 番号
@@ -130,7 +138,7 @@ new_case() {
 run() {
   status=0
   env CASE_DIR="$case_dir" PATH="$work/bin:$PATH" DUPLICATE_ISSUE_PR_RETRY_WAIT=0 \
-    FAIL_KIND='' FAIL_TIMES=0 FAILED_POST_LANDS='' GITHUB_REPOSITORY=owner/repo PR_NUMBER=10 "$@" \
+    FAIL_KIND='' FAIL_TIMES=0 FAILED_POST_LANDS='' FAILED_QUERY_ANSWERS='' GITHUB_REPOSITORY=owner/repo PR_NUMBER=10 "$@" \
     bash "$script" >"$case_dir/output" 2>&1 || status=$?
 }
 
@@ -140,7 +148,7 @@ comments() {
     def kind_of(phrase; kind): if contains(phrase) then kind else "" end;
     map("\(.id):" + (.body
       | ([split("\n")[] | select(startswith("- "))] | join(","))
-        + kind_of("いまは見つかりません"; "解消") + kind_of("確かめていません"; "未確認") + kind_of("元のまま"; "元のまま")))
+        + kind_of("解消しました"; "解消") + kind_of("確かめていません"; "未確認") + kind_of("元のまま"; "元のまま")))
     | join(" / ") | if . == "" then "コメント無し" else . end' "$case_dir/comments.json"
 }
 
@@ -191,9 +199,28 @@ new_case "$(result_json OPEN "[$(issue 1 CLOSED "[$self]")]")"
 run
 report 'exit=0 900:- owner/repo#1 は既に閉じています' "$(outcome)" '閉じる Issue が既に閉じていれば、相手がいなくても知らせる'
 
+new_case "$(result_json OPEN "[$(issue 1 CLOSED "[$self,$other]")]")"
+run
+report "exit=0 900:- owner/repo#1 は既に閉じています,$line" "$(outcome)" '既に閉じた Issue を open の PR も閉じるなら、両方を知らせる'
+
+issues_elsewhere="$(in_other_repo "$(issue 1 OPEN "[$self,$other]")"),$(in_other_repo "$(issue 2 CLOSED "[$self]")")"
+new_case "$(result_json OPEN "[$issues_elsewhere]")"
+run
+report 'exit=0 900:- other/repo#1 を owner/repo#11 も閉じます,- other/repo#2 は既に閉じています' "$(outcome)" \
+  '別のリポジトリの Issue は、そのリポジトリの名前で知らせる'
+
 new_case "$(result_json OPEN "[$(issue 1 OPEN "[$self,$same_number_elsewhere]")]")"
 run
 report 'exit=0 900:- owner/repo#1 を other/repo#10 も閉じます' "$(outcome)" '別のリポジトリの、同じ番号の PR も相手に数える'
+
+new_case "$duplicated"
+run
+# 文中のバッククォートは字句で、シェルに展開させない。
+# shellcheck disable=SC2016
+how_to_recheck='push するか、PR の本文を編集するか、ワークフロー `pr-closing-issue` 全体を再実行すると確かめ直します。'
+recheck_guide=absent
+jq -e --arg text "$how_to_recheck" '.[0].body | contains($text)' "$case_dir/comments.json" >/dev/null && recheck_guide=present
+report present "$recheck_guide" 'コメントに、確かめ直すきっかけを書く'
 
 new_case "$duplicated" "[$ours]"
 run
@@ -206,6 +233,11 @@ report 'exit=0 7:解消' "$(outcome)" '重なりが消えたら、前のコメ�
 new_case "$no_closing_issue" "[$ours]"
 run
 report 'exit=0 7:未確認' "$(outcome)" '閉じる Issue を外したら、前のコメントを、確かめていないと書き換える'
+
+new_case "$no_closing_issue"
+run
+report 'exit=0 コメント無し ログ=閉じる Issue が見えないので、重なりを確かめていない' "$(outcome) ログ=$(cat "$case_dir/output")" \
+  '閉じる Issue も前のコメントも無ければ、貼らずに、確かめていないとログに出す'
 
 new_case "$duplicated" "[$(comment_by 5 visitor)]"
 run
@@ -231,12 +263,16 @@ run
 report "exit=0 900:$line" "$(outcome)" '閉じる Issue がまだ見えなければ、待って取り直す'
 
 new_case "$duplicated"
-run FAIL_KIND=QUERY FAIL_TIMES=1
-report "exit=0 900:$line" "$(outcome)" '問い合わせが 1 度失敗しても、やり直して貼る'
+run FAIL_KIND=QUERY FAIL_TIMES=2
+report "exit=0 900:$line" "$(outcome)" '問い合わせが 2 度失敗しても、やり直して貼る'
 
 new_case "$duplicated" "[$ours]"
 run FAIL_KIND=QUERY FAIL_TIMES=9
 report 'exit=0 警告 7:元のまま' "$(outcome)" '問い合わせが何度やり直しても失敗したら、警告して赤にせず、前のコメントを残す'
+
+new_case "$not_duplicated" "[$ours]"
+run FAIL_KIND=QUERY FAIL_TIMES=9 FAILED_QUERY_ANSWERS=1
+report 'exit=0 警告 7:元のまま' "$(outcome)" '問い合わせが失敗しながら応答を返しても、解消に書き換えない'
 
 new_case '' "[$ours]"
 run
@@ -263,6 +299,10 @@ run FAIL_KIND=POST FAIL_TIMES=9
 report "exit=0 警告 コメント無し ログ=$line" "$(outcome) ログ=$(grep -m1 '^- ' "$case_dir/output")" \
   'コメントを書けないときは、警告して、見つけた行をログに残す'
 
+new_case "$duplicated" "[$ours]"
+run FAIL_KIND=PATCH FAIL_TIMES=9
+report 'exit=0 警告 7:元のまま' "$(outcome)" 'コメントを書き換えられないときは、警告して赤にしない'
+
 new_case "$duplicated"
 run FAIL_KIND=POST FAIL_TIMES=1 FAILED_POST_LANDS=1
 report "exit=0 900:$line" "$(outcome)" '失敗を返した投稿が実は載っていたら、2 件目を貼らない'
@@ -284,5 +324,14 @@ report 'exit=0 コメント無し' "$(outcome)" '重なりが無くコメント�
 new_case "$(result_json MERGED "[$(issue 1 CLOSED "[$self]")]")" "[$ours]"
 run
 report 'exit=0 7:元のまま' "$(outcome)" 'マージ後に本文を編集しても、前のコメントを変えない'
+
+new_case "$(result_json CLOSED "[$(issue 1 OPEN "[$self,$other]")]")"
+run
+report 'exit=0 コメント無し ログ=この PR が open でないので、重なりを確かめていない' "$(outcome) ログ=$(cat "$case_dir/output")" \
+  '閉じた PR では、貼らずに、確かめていないとログに出す'
+
+new_case "$(result_json DRAFT "[$(issue 1 OPEN "[$self]")]")" "[$ours]"
+run
+report 'exit=0 警告 7:元のまま' "$(outcome)" '知らない状態の PR は、警告して前のコメントを残す'
 
 exit "$failed"
