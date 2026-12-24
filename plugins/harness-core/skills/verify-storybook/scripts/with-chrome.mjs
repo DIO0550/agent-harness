@@ -11,7 +11,7 @@ import { Result } from "./result.mjs";
 /**
  * 専用のプロファイルで headless の Chrome / Chromium を起動し、CDP の origin を渡す。終わったら Chrome を止めて
  * プロファイルを消す。Chrome は `CHROME_BIN`・`google-chrome`・`google-chrome-stable`・`chromium`・`chromium-browser` の順に
- * `--version` が通るものを使う。`--no-sandbox` は足さない。
+ * `--version` が通るものを使う。`--no-sandbox` を足さないことは SKILL.md「前提」。
  *
  * @param verify CDP の origin（`http://127.0.0.1:<port>`）を受け取る処理
  * @returns `verify` の戻り値。node に `WebSocket` が無ければ Chrome を探す前に `websocket-unavailable`、Chrome が
@@ -58,7 +58,8 @@ export async function withChrome(verify) {
   const profile = await mkdtemp(join(tmpdir(), "verify-storybook-chrome-"));
   try {
     const chrome = spawn(binary, [
-      "--headless=new", "--disable-gpu", "--remote-debugging-port=0",
+      "--headless=new", "--disable-gpu", "--disable-background-networking", "--disable-component-update",
+      "--remote-debugging-port=0",
       `--user-data-dir=${profile}`, "about:blank",
     ], { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";

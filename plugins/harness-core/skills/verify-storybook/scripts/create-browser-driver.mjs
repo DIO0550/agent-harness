@@ -14,7 +14,8 @@ const ObservationTimeoutMs = 5_000;
  *
  * @param cdp story を開いたタブの CDP 接続
  * @param out 撮影した PNG を置くディレクトリ
- * @returns `perform(step)`（操作）・`observe(step)`（`expect-*` の観測値を期待に合うまで 5 秒待って読む）・
+ * @returns `perform(step)`（操作）・`observe(step, expected)`（`expect-*` の観測値を `expected` に合うまで
+ *          `ObservationTimeoutMs` 待って読む）・
  *          `capture(name)`（`<out>/<name>.png` に撮る）。どれも失敗は理由の文を持つ失敗で返す
  */
 export function createBrowserDriver(cdp, out) {
@@ -39,7 +40,6 @@ export function createBrowserDriver(cdp, out) {
       }
       element.focus();
       element.select();
-      // focus のハンドラーがマイクロタスクで入力先を変えることがある。
       await new Promise((resolve) => requestAnimationFrame(resolve));
       if (document.activeElement !== element) {
         return { kind: "not-focused" };
@@ -47,7 +47,6 @@ export function createBrowserDriver(cdp, out) {
       return { kind: "visible" };
     }
     if (action === "observe") {
-      // 要素自身の矩形ではなく、スクロール枠やビューポートでクリップされた後の矩形を使う。
       const hasVisibleArea = await new Promise((resolve) => {
         const observer = new IntersectionObserver(([entry]) => {
           observer.disconnect();
@@ -113,7 +112,6 @@ export function createBrowserDriver(cdp, out) {
     return Result.ok({ x: pointer.x + (step.dx ?? 0), y: pointer.y + (step.dy ?? 0) });
   };
   const pressAt = async (step, point, clickCount = 1) => {
-    // hover や直前のクリックで押下先が変わり得るため、現在の座標で押下のたびに確認する。
     if (step.selector) {
       const reachable = await selectorPoint(step.selector, point);
       if (!Result.isOk(reachable)) {
@@ -143,6 +141,7 @@ export function createBrowserDriver(cdp, out) {
     if (step.kind === "fill") {
       return fill(step);
     }
+
     const releasesWithoutPress = step.kind === "pointer-up" && !pointer.pressed;
     if (releasesWithoutPress) {
       return Result.err("押下していないポインターは解放できません");
@@ -151,11 +150,13 @@ export function createBrowserDriver(cdp, out) {
     if (interruptsPointerPress) {
       return Result.err("ポインターを押したまま別のクリックはできません");
     }
+
     const position = await pointFor(step);
     if (!Result.isOk(position)) {
       return position;
     }
     const point = position.value;
+
     switch (step.kind) {
       case "pointer-down":
         await dispatch("mouseMoved", point, { button: "none", pressed: false });
@@ -182,10 +183,9 @@ export function createBrowserDriver(cdp, out) {
     }
     return Result.ok(undefined);
   };
-  const observe = async (step) => {
+  const observe = async (step, expected) => {
     const deadline = Date.now() + ObservationTimeoutMs;
     const checksVisibility = step.kind === "expect-visible";
-    const expected = checksVisibility ? true : step.expected;
     let observed;
     do {
       const element = await elementState(step.selector, "observe");
@@ -202,7 +202,7 @@ export function createBrowserDriver(cdp, out) {
   };
   return {
     perform: (step) => perform(step).catch((error) => Result.err(errorMessage(error))),
-    observe: (step) => observe(step).catch((error) => Result.err(errorMessage(error))),
+    observe: (step, expected) => observe(step, expected).catch((error) => Result.err(errorMessage(error))),
     capture: (name) => captureFrame(cdp, join(out, `${name}.png`))
       .then(Result.ok, (error) => Result.err(errorMessage(error))),
   };

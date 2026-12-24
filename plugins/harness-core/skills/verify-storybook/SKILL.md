@@ -14,7 +14,7 @@ description: "Storybook を使うリポジトリで、静的ビルドした Stor
 - **Node 22 以降。** CDP を node 組み込みの `WebSocket` で話す(21 以前には無い)。npm の依存は無い
 - **Chrome / Chromium。** `CHROME_BIN`、無ければ PATH の `google-chrome`・`google-chrome-stable`・`chromium`・`chromium-browser` の順に、`--version` が通るものを使う
 - **root で走らせるなら、`--no-sandbox` を足して Chrome を起動するラッパを `CHROME_BIN` に渡す。** Chrome は root では `--no-sandbox` 無しに起動しない。スクリプトは `--no-sandbox` を自動では足さない(開くのは取り込み側のコードで、sandbox を外すかは環境の持ち主が選ぶ)。外していなければ `kind: browser-start` で止まる
-- **対象のコミットから作った静的 Storybook。** ビルドは取り込み側の `package.json` のスクリプト(例: `<pm> run build-storybook -- --output-dir <DIR>`)か、入れ済みの `storybook` で行う。`npx` などで取ってきて走らせない。既にある静的ビルドは、対象のコミットから作ったものと分かるときだけ使い回す
+- **対象のコミットから作った静的 Storybook。** ビルドは取り込み側の `package.json` のスクリプト(例: npm なら `npm run build-storybook -- --output-dir <DIR>`、pnpm なら `--` を渡すとそのままスクリプトへ届くので `pnpm run build-storybook --output-dir <DIR>`)か、入れ済みの `storybook` で行う。`npx` などで取ってきて走らせない。既にある静的ビルドは、対象のコミットから作ったものと分かるときだけ使い回す
 
 ## 走らせる
 
@@ -55,7 +55,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/verify-storybook/scripts/verify-storybook.mjs
 
 ## 結果の読み方
 
-終了コードは「確かめて通った」ときだけ 0。引数の誤りは報告を書かず、使い方を標準エラーに出して 1。それ以外の 1 は `report.json` の `kind` で読む。
+終了コードは、`--help` だけを渡したときを除き「確かめて通った」ときだけ 0。引数の誤りは報告を書かず、使い方を標準エラーに出して 1。`--out` に `report.json` が既にあるときも報告を書かず、理由を標準エラーに出して 1。それ以外の 1 は `report.json` の `kind` で読む。
 
 | `kind` | 何が起きたか | 呼んだ側がすること |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/verify-storybook/scripts/verify-storybook.mjs
 | `ambiguous` | title と name が 2 つ以上の story に当たる(`ids` に候補) | `--story` で 1 つを選ぶ |
 | `websocket-unavailable` | node に `WebSocket` が無い(Node 21 以前) | **確かめられなかった**として人に返す(確かめたことにしない)。Node 22 以降で走らせ直す |
 | `chrome-not-found` | Chrome / Chromium が見つからない | **確かめられなかった**として人に返す。入れるか `CHROME_BIN` で指す |
-| `browser-start` | Chrome が起動しない・CDP が開かない(`stderr` に理由。root で `--no-sandbox` が無いと `Running as root without --no-sandbox is not supported`) | **確かめられなかった**として人に返す。root なら前提のラッパを渡す |
+| `browser-start` | Chrome が起動しない・CDP が開かない(`message` と、Chrome が起動しなかったときは `stderr` に理由。root で `--no-sandbox` が無いと `Running as root without --no-sandbox is not supported`) | **確かめられなかった**として人に返す。root なら前提のラッパを渡す |
 | `runtime-error` | 上のどれでもない例外(`message`) | **確かめられなかった**として `message` を添えて人に返す |
 
 ## 何を確かめたか残す

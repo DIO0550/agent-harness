@@ -25,6 +25,7 @@ export async function verifyStorybook(args) {
     console.log(Usage);
     return 0;
   }
+
   const parsed = parseArguments(args);
   if (!Result.isOk(parsed)) {
     console.error(`${parsed.error.message}\n${Usage}`);
@@ -39,16 +40,19 @@ export async function verifyStorybook(args) {
       .then((contents) => parseSteps(JSON.parse(contents)))
       .catch((error) => invalidInput(`操作ファイルを読めません: ${errorMessage(error)}`));
   };
+
   const out = config.out ? resolve(config.out) : await mkdtemp(join(tmpdir(), "verify-storybook-proof-"));
   await mkdir(out, { recursive: true });
   const reportPath = join(out, "report.json");
   const reportFile = await open(reportPath, "wx");
+
   try {
     const steps = await readSteps();
     const result = Result.isOk(steps)
       ? await verifyStory(config, steps.value, out)
         .catch((error) => Result.err({ kind: FailureKinds.RuntimeError, message: errorMessage(error) }))
       : steps;
+
     const report = Result.isOk(result)
       ? { status: "passed", ...result.value, reportPath }
       : { status: "failed", selector: config.selector, ...result.error, reportPath };

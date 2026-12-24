@@ -18,6 +18,7 @@ const ContentTypes = {
  * @param root 配信するディレクトリ
  * @param useFiles 配信の origin（`http://127.0.0.1:<port>`）を受け取る処理
  * @returns `useFiles` の戻り値
+ * @throws `root` が無い・解決できない、loopback のポートで待ち受けられないとき
  */
 export async function withStaticFiles(root, useFiles) {
   const serveStatic = async () => {

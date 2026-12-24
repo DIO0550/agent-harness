@@ -5,7 +5,7 @@ import { Result } from "./result.mjs";
  * 手順を順に走らせ、期待の観測と途中の撮影を記録する。失敗した手順の後は走らせない。
  *
  * @param steps 走らせる手順
- * @param driver `perform(step)`・`observe(step)`・`capture(name)` を持つ操作先
+ * @param driver `perform(step)`・`observe(step, expected)`・`capture(name)` を持つ操作先
  * @returns 撮影と確認の記録。期待と違った・操作や撮影ができなかったときは、何番目の手順か・期待・観測値と、
  *          それまでの記録を持つ `step-failed` の失敗
  */
@@ -28,7 +28,7 @@ export async function runSteps(steps, driver) {
     const isExpectation = step.kind === "expect-text" || step.kind === "expect-visible";
     if (isExpectation) {
       const expected = step.kind === "expect-visible" ? true : step.expected;
-      const observation = await driver.observe(step);
+      const observation = await driver.observe(step, expected);
       if (!Result.isOk(observation)) {
         return failure(expected, observation.error);
       }

@@ -37,6 +37,21 @@ usage_line='verify-storybook[.]mjs.*--storybook-dir'
 node_only="$work/node-only"
 mkdir "$node_only" && ln -s "$(command -v node)" "$node_only/node" || exit 1
 
+# CDP を開かない偽の Chrome。`--version` には 0 で答え、起動されるとプロファイルの `DevToolsActivePort` に接続できない
+# ポートを書いて待つ。
+fake_chrome="$work/fake-chrome"
+cat >"$fake_chrome" <<'SH' || exit 1
+#!/bin/sh
+[ "$1" != --version ] || exit 0
+for argument; do
+  case "$argument" in
+    --user-data-dir=*) printf '1\n/devtools/browser/fake\n' >"${argument#--user-data-dir=}/DevToolsActivePort" ;;
+  esac
+done
+exec sleep 60
+SH
+chmod +x "$fake_chrome" || exit 1
+
 # 偽の静的 Storybook。どの story も同じ `iframe.html` を開き、`fixture.js` が URL の `id` で振る舞いを変える。
 fixture="$work/storybook"
 mkdir "$fixture" || exit 1
@@ -53,6 +68,11 @@ cat >"$fixture/index.json" <<'JSON' || exit 1
   }
 }
 JSON
+# `entries` を持たない(v3 の形の)`index.json` だけを置いた静的 Storybook。
+v3_fixture="$work/storybook-v3"
+mkdir "$v3_fixture" || exit 1
+printf '%s\n' '{"v":3,"stories":{"fixture--alternate":{"id":"fixture--alternate","title":"Fixture","name":"Alternate"}}}' \
+  >"$v3_fixture/index.json" || exit 1
 cat >"$fixture/iframe.html" <<'HTML' || exit 1
 <!doctype html>
 <meta charset="utf-8">
@@ -120,6 +140,7 @@ prepare_case() {
 
 # 表の引数の列を CLI の引数へ直し、配列 `cli_arguments` に入れる。`@F` は偽の Storybook、`@O` は `--out` の先、`@E` は空の
 # ディレクトリ、`@M` は無いディレクトリ。操作ファイルを置いたケースは `--steps` を足す。
+# `@V` は `entries` を持たない `index.json` の静的 Storybook。
 #
 # @param $1 ケースのディレクトリ
 # @param $2 表の引数の列(空白区切り)
@@ -134,6 +155,7 @@ set_cli_arguments() {
       @O) cli_arguments+=("$case_dir/out") ;;
       @E) cli_arguments+=("$case_dir/empty") ;;
       @M) cli_arguments+=("$case_dir/missing") ;;
+      @V) cli_arguments+=("$v3_fixture") ;;
       *) cli_arguments+=("$token") ;;
     esac
   done
@@ -144,6 +166,7 @@ set_cli_arguments() {
 #
 # @param $1 環境(`browser` はそのまま、`chrome-less` は node だけの PATH で `CHROME_BIN` を外す、`websocket-less` はそれに加えて
 #           node の `WebSocket` を外す)
+#           `fake-chrome` は CDP を開かない偽の Chrome を `CHROME_BIN` に渡す
 # @param $2 ケースのディレクトリ(作業ディレクトリにする)
 run_cli() {
   local environment="$1" case_dir="$2" launcher
@@ -151,6 +174,7 @@ run_cli() {
     browser) launcher=(node) ;;
     chrome-less) launcher=(env -u CHROME_BIN PATH="$node_only" node) ;;
     websocket-less) launcher=(env -u CHROME_BIN PATH="$node_only" node --no-experimental-websocket) ;;
+    fake-chrome) launcher=(env CHROME_BIN="$fake_chrome" node) ;;
     *) launcher=(false) ;;
   esac
   (cd "$case_dir" && "${launcher[@]}" "$script" "${cli_arguments[@]}" >"$case_dir/stdout" 2>"$case_dir/stderr")
@@ -307,6 +331,15 @@ exit=1 kind=step-failed step=2 observed=押下していないポインターは�
 exit=1 kind=step-failed step=2 expected=PNG を保存できる kept=yes shots=before|撮影先に同じ名前の PNG があれば撮影の失敗として止まり、上書きしない|exit kind step expected kept shots|browser|[{"kind":"capture","name":"before","description":"操作前"},{"kind":"capture","name":"dup","description":"同じ名前の撮影"},{"kind":"capture","name":"after","description":"操作後"}]|dup.png|--storybook-dir @F --story fixture--alternate --out @O
 exit=1 kind=render-error story=fixture--broken shots=none|描画エラーを出した story は `render-error` で止まる|exit kind story shots|browser|-|-|--storybook-dir @F --story fixture--broken --out @O
 exit=1 kind=render-timeout story=fixture--pending shots=none|描画が終わらない story は `render-timeout` で止まる(約 10 秒)|exit kind story shots|browser|-|-|--storybook-dir @F --story fixture--pending --out @O
+exit=1 kind=invalid-input|操作ファイルが JSON の配列でなければ `invalid-input` で止まる(Chrome 無しで走らせる)|exit kind|chrome-less|{"kind":"click","selector":"#a"}|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|未対応の `kind` の手順は `invalid-input` で止まる(Chrome 無しで走らせる)|exit kind|chrome-less|[{"kind":"hover","selector":"#a"}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=invalid-input|撮影名が重なると `invalid-input` で止まる(Chrome 無しで走らせる)|exit kind|chrome-less|[{"kind":"capture","name":"same","description":"1 枚目"},{"kind":"capture","name":"same","description":"2 枚目"}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=index-unreadable|`--storybook-dir` に `index.json` が無いと `index-unreadable` で止まる(Chrome 無しで走らせる)|exit kind|chrome-less|-|-|--storybook-dir @E --story fixture--alternate --out @O
+exit=1 kind=index-unreadable|`--storybook-dir` が無いディレクトリでも `index-unreadable` で止まる(Chrome 無しで走らせる)|exit kind|chrome-less|-|-|--storybook-dir @M --story fixture--alternate --out @O
+exit=1 kind=not-found|未知の ID は `not-found` で止まる(Chrome 無しで走らせる)|exit kind|chrome-less|-|-|--storybook-dir @F --story fixture--missing --out @O
+exit=1 kind=not-found|docs の ID を story として選ばない(Chrome 無しで走らせる)|exit kind|chrome-less|-|-|--storybook-dir @F --story fixture--docs --out @O
+exit=1 kind=index-unreadable|`index.json` が `entries` を持たなければ(v3 の形)`index-unreadable` で止まる|exit kind|chrome-less|-|-|--storybook-dir @V --story fixture--alternate --out @O
+exit=1 kind=runtime-error story=fixture--alternate|story を選んだ後の例外は `runtime-error` で止まり、選んだ story を報告に残す|exit kind story|fake-chrome|-|-|--storybook-dir @F --story fixture--alternate --out @O
 CASES
 report_cases_ran "Storybook の動作検証スクリプトの表" "$before"
 
