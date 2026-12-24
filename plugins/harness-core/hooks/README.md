@@ -47,11 +47,12 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 
 | ファイル | 使う側 | 内容 |
 | --- | --- | --- |
-| `lib/case-table.sh` | 下の `*-cases.sh` が表の走行部を使う（`hooks-wiring-cases.sh`・`wire-githooks-cases.sh`・`issue-flow-kind-real-gh-cases.sh`・`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh` は除く）。前の 3 つと `scaffold/lib/` の `*-cases.sh`・`.github/scripts/check-plugin-version-bump-cases.sh`・`../skills/implementation-flow/scripts/select-reviewers-cases.sh`・`../skills/arena/scripts/check-candidates-cases.sh` は `report_case` / `report_cases_ran` だけを使い、`unrunnable-cases.sh` と `stdio-encoding-report-cases.sh` は `report_case` / `report_cases_ran` / `report_stdio_encoding_cases` を使う(後者は `report_unrunnable` も) | 判定表の走行部。フックへ JSON を流し、`permissionDecision` が `deny` か・JSON として妥当か・フックが 0 で終わるかまで見る。**判定表は共有してよいが、フック本体は共有しない**（表は `source` の失敗がその場で落ちて分かるのに対し、フックは PreToolUse のフェイルオープンに吸われて黙って素通りするため）。`report_stdio_encoding_cases` は EUC-JP のロケールを使えなければ（python3 がそのロケールで EUC-JP として書けなければ）EUC-JP の行を飛ばす（`CI` が空でなければ NG。`report_unrunnable`） |
+| `lib/case-table.sh` | 下の `*-cases.sh` が表の走行部を使う（`hooks-wiring-cases.sh`・`wire-githooks-cases.sh`・`harness-init-wiring-steps-cases.sh`・`issue-flow-kind-real-gh-cases.sh`・`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh` は除く）。前の 4 つと `scaffold/lib/` の `*-cases.sh`・`.github/scripts/check-plugin-version-bump-cases.sh`・`../skills/implementation-flow/scripts/select-reviewers-cases.sh`・`../skills/arena/scripts/check-candidates-cases.sh` は `report_case` / `report_cases_ran` だけを使い、`unrunnable-cases.sh` と `stdio-encoding-report-cases.sh` は `report_case` / `report_cases_ran` / `report_stdio_encoding_cases` を使う(後者は `report_unrunnable` も) | 判定表の走行部。フックへ JSON を流し、`permissionDecision` が `deny` か・JSON として妥当か・フックが 0 で終わるかまで見る。**判定表は共有してよいが、フック本体は共有しない**（表は `source` の失敗がその場で落ちて分かるのに対し、フックは PreToolUse のフェイルオープンに吸われて黙って素通りするため）。`report_stdio_encoding_cases` は EUC-JP のロケールを使えなければ（python3 がそのロケールで EUC-JP として書けなければ）EUC-JP の行を飛ばす（`CI` が空でなければ NG。`report_unrunnable`） |
 | `lib/canary-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `hook-canary.sh` へ判定表を流す |
 | `lib/run-without-install-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `block-run-without-install.sh` へ判定表を流す。あわせて jq の無い経路（PATH を絞って狙って踏む）も検算する |
 | `lib/hooks-wiring-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `hooks.json` の配線の判定表。期待する (イベント; matcher; スクリプト) の組を表に持ち、`hooks.json` から取り出した組と過不足なく照合する。直下のスクリプトがすべて配線されていること・command の指すスクリプトの実在・command の形も見る（他の判定表は JSON を実物のフックへ直接流すので、配線が切れていても表だけは全件通る） |
 | `lib/wire-githooks-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `wire-githooks.sh` と、`harness-init` の Step 7 が配線に使うコマンド(`SKILL.md` から取り出す)の判定表。一時リポジトリの形(既存の `core.hooksPath`・既定の置き場のフック・worktree など)・起動する場所・環境(git が無い・git が所有者違いで拒む・`GIT_DIR` などが別のリポジトリを指す)を変えて走らせ、走らせた後の `core.hooksPath` か、通知の種類か、配線のスクリプトが走ったかを見る。一時ディレクトリが git リポジトリの中にあれば、何も書かずに NG で止まる |
+| `lib/harness-init-wiring-steps-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `harness-init` の `SKILL.md` が持つ配線の手順の判定表。Step 7 の `hooks-wired` を出すコマンドを取り出し、`core.hooksPath` と `pre-push` の実行権を変えた一時リポジトリで走らせて標準出力を見る。どの bash / sh のコードブロックにも `set-hooks-path.sh` を走らせる行が無いことも見る |
 | `lib/verification-agent-cases.sh` | `harness/githooks/run-case-tables.sh`（「動作確認」でも手で走らせる） | `track-verification-agent-activity.sh` と `block-git-during-verification-agent.sh` へ Task/Agent と git の呼び出しを順に流し、起動の拒否と git 操作の拒否が期待どおりかを報告する。確かめる項目は判定表の冒頭コメントと各ケースの名前が持つ |
 | `lib/parent-session-edit-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 本物の `record-firings.sh` に発火ログを書かせてから `block-parent-session-edit.sh` へ Edit / Write の呼び出しを流し、親の編集の拒否と素通りが期待どおりかを報告する。2 本は発火ログのパスを各自で組み立てるので、その綴りが揃っていることもここで守る。確かめる項目は各ケースの名前が持つ |
 | `lib/issue-flow-kind-violations.py` | `block-issue-without-flow-kind.sh` | Issue を作る呼び出しが作業の種類を決めているかを見る検出器。Bash は bash と同じ規則で字句に分けてから読む。種別の一覧と意味、行の書式は検出器の docstring と定数が持つ |
@@ -349,6 +350,9 @@ bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
 
 # push 前検査の配線の判定表(フックは `core.hooksPath` を書き換えるので、直接流して試すなら `CLAUDE_PROJECT_DIR` を一時リポジトリへ向ける)
 bash plugins/harness-core/hooks/lib/wire-githooks-cases.sh
+
+# harness-init の配線の手順の判定表(配線できたと出す条件と、置き場を上書きするコマンドがコードブロックに無いこと)
+bash plugins/harness-core/hooks/lib/harness-init-wiring-steps-cases.sh
 
 # カナリアの判定表（deny / pass / miss が期待どおりか）
 bash plugins/harness-core/hooks/lib/canary-cases.sh
