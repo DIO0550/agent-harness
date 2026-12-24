@@ -27,7 +27,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
 export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
 manifest=plugins/harness-core/.claude-plugin/plugin.json
@@ -37,7 +37,7 @@ manifest=plugins/harness-core/.claude-plugin/plugin.json
 # @param $1 base の plugin.json に書く版(既定は 0.1.0)
 init_repo() {
   local repo
-  repo="$(mktemp -d "$work/repo.XXXX")"
+  repo="$(mktemp -d "$work/repo.XXXX")" || exit 1
   cd "$repo" || exit 1
   git init -q -b main
   mkdir -p plugins/harness-core/.claude-plugin harness
@@ -280,7 +280,7 @@ echo x >>plugins/harness-core/a.md; write_version 0.1.1; commit_all plugin
 source_repo="$PWD"
 git checkout -q main
 for i in 1 2 3; do echo "$i" >>harness/h.md; commit_all "main-$i"; done
-shallow="$(mktemp -d "$work/shallow.XXXX")"
+shallow="$(mktemp -d "$work/shallow.XXXX")" || exit 1
 git clone -q --depth 1 --branch main "file://$source_repo" "$shallow/clone"
 cd "$shallow/clone" || exit 1
 git fetch -q --depth 1 origin br:br

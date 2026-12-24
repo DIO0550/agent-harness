@@ -32,7 +32,7 @@ run_case() {
   local expected="$1" closing="$2" total="$3" files="$4" label="$5"
   local json actual=0
 
-  json="$(mktemp)"
+  json="$(mktemp)" || exit 1
   result_json "$closing" "$total" "$files" >"$json"
   bash "$script" "$json" >/dev/null 2>&1 || actual=$?
   rm -f "$json"
@@ -73,7 +73,7 @@ run_fetch_case() {
   local expected="$1" fail_times="$2" expected_calls="$3" label="$4"
   local dir actual=0 calls
 
-  dir="$(mktemp -d)"
+  dir="$(mktemp -d)" || exit 1
   mkdir -p "$dir/bin"
   cat >"$dir/bin/gh" <<'STUB'
 #!/usr/bin/env bash

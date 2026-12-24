@@ -25,7 +25,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
 export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
 override=harness/flow/reviewer-conditions.txt
@@ -35,7 +35,7 @@ override=harness/flow/reviewer-conditions.txt
 # @param $1 main の commit に入れておく上書きの条件ファイルの中身(省くと上書きを置かない)
 init_repo() {
   local repo
-  repo="$(mktemp -d "$work/repo.XXXX")"
+  repo="$(mktemp -d "$work/repo.XXXX")" || exit 1
   cd "$repo" || exit 1
   git init -q -b main
   write_file base.txt

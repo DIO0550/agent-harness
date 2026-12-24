@@ -107,7 +107,7 @@ fi
 # **1 件目が deny なのが要点。** 反転する 2 件(引用符・改行)だけを並べると、生 JSON を
 # 読む枝を丸ごと壊しても取りこぼし側で通ってしまう。引用符を含まない形は jq 無しでも
 # 止まるので、この 1 件がその枝を守る。
-jq_absent_path="$(mktemp -d)"
+jq_absent_path="$(mktemp -d)" || exit 1
 ln -s "$(command -v bash)" "$jq_absent_path/bash"
 ln -s "$(command -v cat)" "$jq_absent_path/cat"
 

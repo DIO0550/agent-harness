@@ -6,9 +6,13 @@ set -e
 
 cd "$(git rev-parse --show-toplevel)"
 
-# 先頭に置くのは、判定表が渡されたリポジトリに触るようになったとき、他の表が走る前に止めるため。
+# 次の 2 本を他の表より前に置くのは、判定表が、渡されたリポジトリに触る・一時フォルダを作れないときに走らせた場所へ書くように
+# なったとき、その表が走る前に止めるため。
 echo "pre-push: 呼び出し元の git の環境変数が渡ったときの判定表"
 bash harness/githooks/inherited-git-env-cases.sh
+
+echo "pre-push: 一時フォルダを作れないときの判定表"
+bash harness/githooks/missing-temp-dir-cases.sh
 
 echo "pre-push: カナリアの判定表"
 bash plugins/harness-core/hooks/lib/canary-cases.sh
@@ -34,7 +38,7 @@ bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
 # 判定表が一時ディレクトリに置くファイルのパスに空白が入っても、判定が変わらないことを見る。
 # set -e で途中で落ちても一時ディレクトリを残さないよう、消すのは trap に任せる。
 echo "pre-push: Issue コメントの書式の判定表（空白を含む TMPDIR）"
-spaced_tmp_parent="$(mktemp -d)"
+spaced_tmp_parent="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "$spaced_tmp_parent"' EXIT
 mkdir "$spaced_tmp_parent/with space"
 TMPDIR="$spaced_tmp_parent/with space" bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh

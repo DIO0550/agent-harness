@@ -27,7 +27,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・harness-init・harness-sync・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・実装方式の試作を検査するスクリプト・呼び出し元の git の環境変数が渡ったときの判定表 / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・harness-init・harness-sync・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・実装方式の試作を検査するスクリプト・呼び出し元の git の環境変数が渡ったときの判定表・一時フォルダを作れないときの判定表 / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
@@ -35,6 +35,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 | `run-case-tables.sh` | `pre-push`（python3 と jq があるとき）と CI の `.github/workflows/case-tables.yml` | プラグイン・`.github/scripts/`・`harness/githooks/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びはスクリプトが持つ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる。コード規約の判定表は、その下の空白・`"`・`$` を含むディレクトリに python3 の symlink を置き、PATH の先頭にしてもう 1 回走らせる |
 | `lint-shell-scripts.sh` | `pre-push`（`--skip-missing-shellcheck`）と CI の `.github/workflows/lint.yml`（引数無し） | git が追跡する `*.sh` と `pre-push` の構文と shellcheck。辿る source は `.shellcheckrc`、外す指摘は各ファイルの先頭の指示が持つ |
 | `inherited-git-env-cases.sh` | `run-case-tables.sh`（最初に走らせる） | 判定表が、呼び出し元から渡った git の環境変数（linked worktree からの push の `GIT_DIR` など）の指すリポジトリに触らないことの判定表。`case-table.sh` を source しない（失敗しても止まらない形で source するものを含む）判定表と、source する前に git を打つ判定表が増えていないかも見る |
+| `missing-temp-dir-cases.sh` | `run-case-tables.sh`（2 番目に走らせる） | 一時フォルダを作れないとき、判定表が何も消さず・書き換えずに 0 以外で終わることの判定表。走らせるのは選んだ 5 本だけで、消す・書くコマンドは偽物に差し替える。どの判定表・`case-table.sh`・`run-case-tables.sh` にも、`mktemp` が失敗しても止まりも報告もしない行が無いかも、行の形で見る |
 | `lint-shell-scripts-cases.sh` | `run-case-tables.sh` | `lint-shell-scripts.sh` の終了コードの判定表。shellcheck の有るケースは、無い環境では `report_unrunnable` で報告する |
 
 **構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python

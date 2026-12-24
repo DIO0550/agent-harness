@@ -27,9 +27,9 @@ set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
 detector="${1:-$lib_dir/issue-flow-kind-violations.py}"
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work" "$server_dir"' EXIT
-server_dir="$(mktemp -d)"
+server_dir="$(mktemp -d)" || exit 1
 
 source "$lib_dir/case-table.sh" || exit 1
 source "$lib_dir/issue-flow-kind-fixtures.sh"

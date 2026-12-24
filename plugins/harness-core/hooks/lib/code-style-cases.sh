@@ -41,9 +41,10 @@ cell_text() {
   printf '%s' "${text//¦/|}"
 }
 
-# ケース 1 件ぶんの一時ディレクトリを作り、そのパスを書く。
+# ケース 1 件ぶんの一時ディレクトリを作り、そのパスを変数 `project_dir` に入れる。作れなければ、呼んだシェルを 1 で終える。
+# パスを標準出力へ書く形にはしない。`$(…)` で受けると止まるのがサブシェルだけになり、呼ぶ側が空のパスのまま続く。
 fresh_project() {
-  mktemp -d "$work_root/project.XXXXXX"
+  project_dir="$(mktemp -d "$work_root/project.XXXXXX")" || exit 1
 }
 
 # 入力の JSON をフックへ流し、判定を `report_case` で報告する。CLAUDE_PROJECT_DIR はファイルを置いたディレクトリ。
@@ -60,7 +61,8 @@ report_payload() {
 report_write_cases() {
   local expected label file_name content file_path
   while IFS='|' read -r expected label file_name content; do
-    file_path="$(fresh_project)/$file_name"
+    fresh_project
+    file_path="$project_dir/$file_name"
     mkdir -p "$(dirname "$file_path")"
     report_payload "$expected" "$label" "$(jq -n --arg f "$file_path" --arg c "$(cell_text "$content")" \
       '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}')"
@@ -71,7 +73,8 @@ report_write_cases() {
 report_edit_cases() {
   local expected label file_name original old_string new_string file_path
   while IFS='|' read -r expected label file_name original old_string new_string; do
-    file_path="$(fresh_project)/$file_name"
+    fresh_project
+    file_path="$project_dir/$file_name"
     cell_text "$original" >"$file_path"
     report_payload "$expected" "$label" "$(jq -n --arg f "$file_path" --arg o "$(cell_text "$old_string")" \
       --arg n "$(cell_text "$new_string")" '{tool_name: "Edit", tool_input: {file_path: $f, old_string: $o, new_string: $n}}')"
@@ -82,7 +85,8 @@ report_edit_cases() {
 report_multi_edit_cases() {
   local expected label file_name original edits_json file_path
   while IFS='|' read -r expected label file_name original edits_json; do
-    file_path="$(fresh_project)/$file_name"
+    fresh_project
+    file_path="$project_dir/$file_name"
     cell_text "$original" >"$file_path"
     report_payload "$expected" "$label" "$(jq -n --arg f "$file_path" --argjson e "$edits_json" \
       '{tool_name: "MultiEdit", tool_input: {file_path: $f, edits: $e}}')"
@@ -94,7 +98,8 @@ report_multi_edit_cases() {
 report_reason_cases() {
   local label file_name content tag line_tail file_path reason found
   while IFS='|' read -r label file_name content tag line_tail; do
-    file_path="$(fresh_project)/$file_name"
+    fresh_project
+    file_path="$project_dir/$file_name"
     reason="$(jq -n --arg f "$file_path" --arg c "$(cell_text "$content")" '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}' |
       CLAUDE_PROJECT_DIR="$(dirname "$file_path")" bash "$hook" | deny_reason)"
     found="載らない"
@@ -103,17 +108,17 @@ report_reason_cases() {
   done
 }
 
-# フックが使う bash・grep・dirname・cat と、引数のコマンドだけが居るディレクトリを作り、そのパスを書く。
+# フックが使う bash・grep・dirname・cat と、引数のコマンドだけが居るディレクトリを作り、そのパスを変数 `limited_path` に入れる。
 # node や python3 が無い環境の経路を、PATH にこのディレクトリだけを渡して狙って踏む。
 #
 # @param $1 足すコマンド(省略可)
 hook_only_path() {
-  local bin_dir command_name
-  bin_dir="$(fresh_project)"
+  local command_name
+  fresh_project
+  limited_path="$project_dir"
   for command_name in bash grep dirname cat ${1:-}; do
-    ln -s "$(command -v "$command_name")" "$bin_dir/$command_name"
+    ln -s "$(command -v "$command_name")" "$limited_path/$command_name"
   done
-  printf '%s' "$bin_dir"
 }
 
 cases_before=$cases_reported
@@ -259,18 +264,23 @@ fi
 
 # ast.parse は孤立サロゲートを含む文字列で UnicodeEncodeError(ValueError)を投げる。jq は孤立サロゲートの
 # エスケープを読めないので、入力の JSON を printf で組む。
-surrogate_path="$(fresh_project)/a.py"
+fresh_project
+surrogate_path="$project_dir/a.py"
 surrogate_payload="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s","content":"s = \\"\\ud800\\"\\nif a:\\n    pass\\nelif b:\\n    pass\\n"}}' "$surrogate_path")"
 report_case miss "$(expected_decision miss "$(judge_payload "$hook" "$surrogate_payload")")" "孤立サロゲートを含む内容は構文解析できないので見ない"
 
-python_chain_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a:\n    pass\nelif b:\n    pass\n"}}')"
-report_case pass "$(expected_decision pass "$(judge_payload "$hook" "$python_chain_payload" "$(hook_only_path)")")" "python3 が無ければ .py の編集を通す"
-report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_chain_payload" "$(hook_only_path python3)")")" "node が無くても .py の編集は見る"
+fresh_project
+python_chain_payload="$(jq -n --arg f "$project_dir/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a:\n    pass\nelif b:\n    pass\n"}}')"
+hook_only_path
+report_case pass "$(expected_decision pass "$(judge_payload "$hook" "$python_chain_payload" "$limited_path")")" "python3 が無ければ .py の編集を通す"
+hook_only_path python3
+report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_chain_payload" "$limited_path")")" "node が無くても .py の編集は見る"
 
 # 引数に検出器のパスがあるときだけ落ち、他の呼び出し(起動の確認・deny の JSON)は本物へ渡す python3 を PATH の先頭に置く。
 # 引数の位置で見ないのは、`-I` などの前置きの引数が付いても検出器の呼び出しだけを落とすため。
 # パスは本文へ埋めず環境変数で渡す(理由は `case-table.sh` の `place_encoding_pythons`)。
-failing_python_dir="$(fresh_project)"
+fresh_project
+failing_python_dir="$project_dir"
 CODE_STYLE_CASE_PYTHON="$(command -v python3)" || exit 1
 export CODE_STYLE_CASE_PYTHON
 cat >"$failing_python_dir/python3" <<'SH'
@@ -280,13 +290,15 @@ exec "${CODE_STYLE_CASE_PYTHON:?}" "$@"
 SH
 chmod +x "$failing_python_dir/python3"
 # 違反の無い内容で走らせる。違反があると、検出器が落ちなくても通常の違反で deny になり、このケースが落ちない。
-python_clean_payload="$(jq -n --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "x = 1\n"}}')"
+fresh_project
+python_clean_payload="$(jq -n --arg f "$project_dir/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "x = 1\n"}}')"
 report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_clean_payload" "$failing_python_dir:$PATH")")" "Python の検出器が異常終了したら止める"
 
 report_planted_python_cases "$hook" "$python_chain_payload"
 
+fresh_project
 report_stdio_encoding_cases "$hook" <<ENCODING_CASES
-deny|非 ASCII を含む elif の連鎖を、UTF-8 のときと同じ理由で止める|$(jq -nc --arg f "$(fresh_project)/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a == \"あ\":\n    pass\nelif b:\n    pass\n"}}')
+deny|非 ASCII を含む elif の連鎖を、UTF-8 のときと同じ理由で止める|$(jq -nc --arg f "$project_dir/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a == \"あ\":\n    pass\nelif b:\n    pass\n"}}')
 ENCODING_CASES
 
 if ! command -v node >/dev/null 2>&1; then
@@ -546,7 +558,8 @@ parser_case() {
   content='if (a && b) {}'
   [ "$expected" = "deny" ] && content='const x = 1;'
 
-  project="$(fresh_project)"
+  fresh_project
+  project="$project_dir"
   modules="$project/modules"
   mkdir -p "$modules"
   if [ -n "$module_body" ]; then
@@ -563,7 +576,9 @@ parser_case pass "コンパイラ API を持たない typescript(7 系の形)な
 parser_case deny "検出器が異常終了したら止める" "module.exports = { createSourceFile() { throw new Error('boom'); }, SyntaxKind: {}, ScriptKind: {}, ScriptTarget: {} };"
 
 # node が無い環境は通す。
-no_node_payload="$(jq -n --arg f "$(fresh_project)/a.ts" '{tool_name: "Write", tool_input: {file_path: $f, content: "if (a && b) {}"}}')"
-report_case pass "$(expected_decision pass "$(judge_payload "$hook" "$no_node_payload" "$(hook_only_path)")")" "node が無ければ通す"
+fresh_project
+no_node_payload="$(jq -n --arg f "$project_dir/a.ts" '{tool_name: "Write", tool_input: {file_path: $f, content: "if (a && b) {}"}}')"
+hook_only_path
+report_case pass "$(expected_decision pass "$(judge_payload "$hook" "$no_node_payload" "$limited_path")")" "node が無ければ通す"
 
 exit "$cases_failed"

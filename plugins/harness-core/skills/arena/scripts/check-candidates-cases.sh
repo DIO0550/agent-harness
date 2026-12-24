@@ -24,8 +24,9 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
 export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
 
-work="$(cd "$(mktemp -d)" && pwd -P)"
+work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
+work="$(cd "$work" && pwd -P)" || exit 1
 mkdir "$work/tmp"
 
 # `value` を標準出力へ、印を付けて標準エラーへ書き、`fail` なら 7 で終わる検査。
@@ -39,7 +40,7 @@ check=(-- bash "$work/check.sh")
 # `value` と `protected` を持つ一時リポジトリを作って cd する。
 init_repo() {
   local repo
-  repo="$(mktemp -d "$work/repo.XXXX")"
+  repo="$(mktemp -d "$work/repo.XXXX")" || exit 1
   cd "$repo" || exit 1
   git init -q -b main
   echo base >value
@@ -195,7 +196,7 @@ report_case "checked:0,checked:0 exit=0" \
 # --- どの環境で試すか ---
 
 init_repo
-other="$(mktemp -d "$work/other.XXXX")"
+other="$(mktemp -d "$work/other.XXXX")" || exit 1
 git init -q "$other"
 trial_env+=(GIT_DIR="$other/.git" GIT_WORK_TREE="$other" GIT_INDEX_FILE="$other/.git/index")
 report_case "checked:0,checked:0 exit=0" "$(two_candidates "${check[@]}")" "\`GIT_DIR\` などが別のリポジトリを指していても、作業ディレクトリのリポジトリで試す"

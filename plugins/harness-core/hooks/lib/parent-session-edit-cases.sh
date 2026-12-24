@@ -22,7 +22,7 @@ hook="$lib_dir/../block-parent-session-edit.sh"
 record_hook="$lib_dir/../record-firings.sh"
 plugin_root="$(cd "$lib_dir/../.." && pwd)"
 
-TMPDIR="$(mktemp -d)"
+TMPDIR="$(mktemp -d)" || exit 1
 export TMPDIR
 trap 'rm -rf "$TMPDIR"' EXIT
 
