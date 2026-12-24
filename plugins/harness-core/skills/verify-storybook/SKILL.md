@@ -55,7 +55,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/verify-storybook/scripts/verify-storybook.mjs
 
 ## 結果の読み方
 
-終了コードは、`--help` だけを渡したときを除き「確かめて通った」ときだけ 0。引数の誤りは報告を書かず、使い方を標準エラーに出して 1。`--out` に `report.json` が既にあるときも報告を書かず、理由を標準エラーに出して 1。それ以外の 1 は `report.json` の `kind` で読む。
+終了コードは、`--help` だけを渡したときを除き「確かめて通った」ときだけ 0。引数の誤りは報告を書かず、使い方を標準エラーに出して 1。`--out` に `report.json` が既にあるとき・`--out` や `report.json` を作れない・書けないときも報告を書かず、理由を標準エラーに出して 1。それ以外の 1 は `report.json` の `kind` で読む。
 
 | `kind` | 何が起きたか | 呼んだ側がすること |
 | --- | --- | --- |
@@ -64,12 +64,12 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/verify-storybook/scripts/verify-storybook.mjs
 | `render-error` | story が描画エラーを出した・ページを開けなかった(`message`) | 確かめた結果の NG として扱う |
 | `render-timeout` | 10 秒以内に描画が終わらなかった | 確かめた結果の NG として扱う(重い描画なら story を見直す) |
 | `invalid-input` | 操作ファイルが読めない・JSON の配列でない・未対応の操作か欠けた引数・撮影名の重複 | 操作ファイルを直して走らせ直す |
-| `index-unreadable` | `--storybook-dir` に `index.json` が無い・読めない(ディレクトリが無い場合も) | 静的 Storybook をビルドし直す・パスを確かめる |
+| `index-unreadable` | `--storybook-dir` に `index.json` が無い・読めない(ディレクトリが無い場合も)・`index.json` がオブジェクトの `entries` を持たない(古い形式の index) | 静的 Storybook をビルドし直す・パスを確かめる。`entries` が無いならビルドし直しても変わらないので、`entries` を書く版の Storybook でビルドする |
 | `not-found` | 指した ID / title と name の story が無い(docs は選ばない) | `index.json` で ID を確かめる |
 | `ambiguous` | title と name が 2 つ以上の story に当たる(`ids` に候補) | `--story` で 1 つを選ぶ |
 | `websocket-unavailable` | node に `WebSocket` が無い(Node 21 以前) | **確かめられなかった**として人に返す(確かめたことにしない)。Node 22 以降で走らせ直す |
 | `chrome-not-found` | Chrome / Chromium が見つからない | **確かめられなかった**として人に返す。入れるか `CHROME_BIN` で指す |
-| `browser-start` | Chrome が起動しない・CDP が開かない(`message` と、Chrome が起動しなかったときは `stderr` に理由。root で `--no-sandbox` が無いと `Running as root without --no-sandbox is not supported`) | **確かめられなかった**として人に返す。root なら前提のラッパを渡す |
+| `browser-start` | Chrome が起動しない・CDP のポートが 15 秒以内に開かない(`message` と、`stderr` に Chrome の標準エラーの末尾。root で `--no-sandbox` が無いと `Running as root without --no-sandbox is not supported`) | **確かめられなかった**として人に返す。root なら前提のラッパを渡す |
 | `runtime-error` | 上のどれでもない例外(`message`) | **確かめられなかった**として `message` を添えて人に返す |
 
 ## 何を確かめたか残す
