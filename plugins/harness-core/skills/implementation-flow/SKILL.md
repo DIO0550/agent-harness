@@ -384,6 +384,7 @@ Issue: #<番号>
 ```text
 ゴール: <ゴール>
 差分: <git diff の出力、または変更したファイルのパス一覧>
+差分の起点: <`test-reviewer` だけ。`git merge-base <比較の基準> HEAD` の出力。再検証でも同じ値>
 壊して確かめる主張: <`test-reviewer` だけ。`comment-reviewer` が返した一覧。無ければ「無し」>
 範囲: <差分全体 / 渡した主張だけ(`test-reviewer` だけ) / 再検証(前周で採用した指摘と観点を添え、差分は修正差分にする)>
 ```
