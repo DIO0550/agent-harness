@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 #
-# `wire-githooks.sh` の判定表。一時ディレクトリにリポジトリの形を作り、SessionStart の入力をフックへ流して、
-# 効いている `core.hooksPath` か通知のどちらかを 1 ケースにつき 1 つ見る。
+# push 前検査の配線の判定表。一時ディレクトリにリポジトリの形を作り、`wire-githooks.sh` へ SessionStart の入力を流すか、
+# `harness-init` の手順書が配線に使うコマンドを走らせて、`見るもの` の列が指すものを 1 ケースにつき 1 つ見る。
 #
 # 使い方: bash plugins/harness-core/hooks/lib/wire-githooks-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
-# 表の 1 行は `見るもの|期待|リポジトリの形|起動する場所|環境|ケース名`。
+# 表の 1 行は `見るもの|期待|リポジトリの形|起動する場所|走らせ方|ケース名`。
 #   見るもの: `path`(走らせた後の `repo` の値。無ければ `unset`、空なら `empty`)・`other-path`(環境変数が指す
 #             別のリポジトリの値)・`notice`(通知の種類。`notice_kind`)・`script`(配線のスクリプトが走ったか。
 #             `script_run_state`。`marking-script` の形でだけ使う)
 #   リポジトリの形: `prepare_repo`。配線のスクリプトは `scaffold/templates/` の写しを使う
 #   起動する場所: 一時ディレクトリからの相対パス。`.` は `repo` を直下に持つ、リポジトリでない親ディレクトリ。
 #             `@@` は改行に置き換わる
-#   環境: `run_hook`
+#   走らせ方: フックを走らせる環境(`run_hook`)か、フックの代わりに手順書のコマンドを走らせる `harness-init`
+#             (`run_init_wiring`。`path` でだけ使う)
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -21,6 +22,8 @@ source "$lib_dir/case-table.sh"
 
 hook="$lib_dir/../wire-githooks.sh"
 wiring_script="$lib_dir/../../scaffold/templates/harness/githooks/set-hooks-path.sh"
+plugin_root="$(cd "$lib_dir/../.." && pwd)"
+init_skill="$plugin_root/skills/harness-init/SKILL.md"
 
 # 呼び出し元の git の環境と、この環境の global / system の設定を外す(pre-push から走ると GIT_DIR が渡る)。
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_TEMPLATE_DIR
@@ -127,10 +130,46 @@ run_hook() {
   printf '{"hook_event_name":"SessionStart"}' | (cd "$work" && env "${assignments[@]}" bash "$hook" 2>/dev/null)
 }
 
+# `harness-init` の手順書の Step 7 にある bash のコードブロックから、push 前検査を走らせる行より前のコマンドをすべて書く。
+#
+# @returns 手順書を読めないか、push 前検査を走らせる行が無ければ 0 以外
+init_wiring_commands() {
+  awk '
+    /^## / { in_step = /^## Step 7:/; next }
+    !in_step { next }
+    /^ *```/ { in_bash = /^ *```bash$/; next }
+    !in_bash { next }
+    /^ *bash harness\/githooks\/pre-push/ { reached_pre_push = 1; exit }
+    { print }
+    END { exit !reached_pre_push }
+  ' "$init_skill"
+}
+
+# `init_wiring_commands` のコマンドを走らせる。`CLAUDE_PROJECT_DIR` には `other` を渡す(手順書のコマンドが、
+# セッションの値ではなくいまのリポジトリを見ることを確かめるため)。
+#
+# @param $1 走らせる場所のパス
+# @returns コマンドを取り出せないか空なら、何も走らせずに 64。走らせたら、コマンドの終了コードによらず 0
+run_init_wiring() {
+  local commands
+  commands="$(init_wiring_commands)" && [ -n "$commands" ] || return 64
+  (cd "$1" && env "CLAUDE_PROJECT_DIR=$work/other" "CLAUDE_PLUGIN_ROOT=$plugin_root" bash -c "$commands" </dev/null 2>/dev/null)
+  return 0
+}
+
+# 指定の走らせ方で走らせ、標準出力を書く。
+#
+# @param $1 走らせ方 / $2 起動する場所のパス
+# @returns `run_init_wiring` か `run_hook` の終了コード
+run_wiring() {
+  [ "$1" = harness-init ] && { run_init_wiring "$2"; return; }
+  run_hook "$1" "$2"
+}
+
 # 走らせた後に効いている `core.hooksPath` を書く。
 #
-# @param $1 リポジトリのパス / $2 フックの終了コード
-# @returns 値。無ければ `unset`、空なら `empty`、フックが 0 で終わっていなければ `error(...)`
+# @param $1 リポジトリのパス / $2 `run_wiring` の終了コード
+# @returns 値。無ければ `unset`、空なら `empty`、`run_wiring` が 0 で終わっていなければ `error(...)`
 effective_hooks_path() {
   local value
   [ "$2" -eq 0 ] || { printf 'error(exit=%s)' "$2"; return 0; }
@@ -175,9 +214,9 @@ print(matched[0] if is_known_notice else "error(event=%s kinds=%s)" % (event, le
 }
 
 cases_before=$cases_reported
-while IFS='|' read -r aspect expected shape start environment label; do
+while IFS='|' read -r aspect expected shape start runner label; do
   prepare_repo "$shape" || { report_case "$expected" "error(形を作れない: $shape)" "$label"; continue; }
-  output="$(run_hook "$environment" "$work/${start//@@/$'\n'}")"
+  output="$(run_wiring "$runner" "$work/${start//@@/$'\n'}")"
   status=$?
   case "$aspect" in
     path) got="$(effective_hooks_path "$work/repo" "$status")" ;;
@@ -227,6 +266,10 @@ notice|other-hooks|fresh|repo|env-hooks-path|別の値が環境変数で渡さ�
 path|harness/githooks|fresh|repo|foreign-work-tree|別のリポジトリを指す GIT_WORK_TREE だけが渡されても、開いたリポジトリを向ける
 path|harness/githooks|fresh|repo|foreign-config|別の設定ファイルを指す GIT_CONFIG があっても、開いたリポジトリを向ける
 path|unset|newline-child|repo/child@@|plain|名前の末尾が改行のリポジトリで起動しても、外側のリポジトリの設定は変えない
+path|.husky/_|local:.husky/_|repo|harness-init|harness-init は、別の値(husky)が local にあれば上書きしない
+path|unset|default-hook|repo|harness-init|harness-init は、既定の置き場に動くフックがあれば向けない
+path|/opt/hooks|global:/opt/hooks|repo|harness-init|harness-init は、別の値が global にあれば local に書いて隠さない
+path|harness/githooks|fresh|repo|harness-init|harness-init は、別のフックが無ければ harness/githooks へ向ける
 CASES
 report_cases_ran CASES "$cases_before"
 
