@@ -105,6 +105,7 @@ Step 3 を行わなかった・失敗したときは `--base-plugin` を外す�
 ## Step 5: 選んでもらう(1 回にまとめる)
 
 差分を貼り、`choices.json` のパスごとに選べるもの(Step 2 の表)から 1 つを 1 つのメッセージで聞く。
+差分がワークフローの `permissions:` を広げるなら、メッセージの先頭に、どのジョブに何の権限が増え、何に使うかを 1 行で書く。
 
 `keep` しか選べないパス(`both-changed` と `removed` の `local-changed`)は、次の 2 つを並べて聞く。
 
@@ -140,12 +141,18 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scaffold/scaffold.py" sync-apply . --choices .git
 次をすべて走らせ、終了コードと出力の末尾を控える。
 
 ```bash
+grep -rhoE '[A-Za-z0-9_./$}-]+\.sh' .github/workflows harness/githooks/pre-push | sed 's|^\./||' | grep -E '^(\.github|harness)/' | sort -u | xargs ls
 bash harness/githooks/pre-push
 bash harness/records/count.sh
 bash harness/records/count.sh --ratchet
 bash harness/records/count-cases.sh
-command -v jq >/dev/null && bash .github/scripts/check-pr-closing-issue-cases.sh
+if command -v jq >/dev/null && [ -f .github/scripts/check-pr-closing-issue-cases.sh ]; then bash .github/scripts/check-pr-closing-issue-cases.sh; fi
+if command -v jq >/dev/null && [ -f .github/scripts/comment-duplicate-issue-pr-cases.sh ]; then bash .github/scripts/comment-duplicate-issue-pr-cases.sh; fi
 ```
+
+1 行目は、ワークフローと `pre-push` が呼ぶスクリプトが対象にあるかを見る(手で合わせた分も含む)。無いと出たスクリプトは、
+`${CLAUDE_PLUGIN_ROOT}/scaffold/templates/` の同じパスから写すか、呼び出しを外すかを人に選んでもらう。
+スクリプトが 1 件も出なければ(代わりにカレントの一覧が出る)、確かめられていない。
 
 `--ratchet` が exit 1 で落ちたら、出力の `<行数> / <上限> 行` の大小で分ける。どちらでも `always-loaded-cap` は sync が書き換えない。
 exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude/rules` から読めない、など行数と上限が出ない)なら、標準エラーの理由をそのまま人に渡す。

@@ -137,6 +137,7 @@ bash harness/records/count.sh
 bash harness/records/count.sh --ratchet
 bash harness/records/count-cases.sh
 command -v jq >/dev/null && bash .github/scripts/check-pr-closing-issue-cases.sh
+command -v jq >/dev/null && bash .github/scripts/comment-duplicate-issue-pr-cases.sh
 echo hook-canary
 ```
 
@@ -155,7 +156,8 @@ echo hook-canary
 4. 人の作業
    - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
      ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する。`stack-checks.yml` を書き出したときは、
-     ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する
+     ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する。`pr-closing-issue` のもう 1 つのジョブ
+     「同じ Issue を閉じる PR の知らせ」は、重なりがあっても赤にならないので登録しない(PR にコメントを書くため、このジョブだけが `pull-requests: write` を持つ)
    - Step 3 で作ると答えたなら `flow:*` の 5 つのラベル(Step 3 の 4 に並べたもの)を作る。宛先は Step 2 の `detect.json` の `github`
      (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。
      `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く

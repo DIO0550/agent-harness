@@ -60,6 +60,9 @@ bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
 echo "pre-push: 閉じる Issue の検査の判定表"
 bash .github/scripts/check-pr-closing-issue-cases.sh
 
+echo "pre-push: 同じ Issue を閉じる PR の知らせの判定表"
+bash .github/scripts/comment-duplicate-issue-pr-cases.sh
+
 echo "pre-push: プラグインの版の上げ忘れの判定表"
 bash .github/scripts/check-plugin-version-bump-cases.sh
 

@@ -113,6 +113,8 @@ for path in \
   harness/githooks/set-hooks-path.sh \
   .github/scripts/check-pr-closing-issue.sh \
   .github/scripts/check-pr-closing-issue-cases.sh \
+  .github/scripts/comment-duplicate-issue-pr.sh \
+  .github/scripts/comment-duplicate-issue-pr-cases.sh \
   .github/workflows/pr-closing-issue.yml \
   .github/workflows/harness.yml \
   .github/ISSUE_TEMPLATE/bugfix.yml \

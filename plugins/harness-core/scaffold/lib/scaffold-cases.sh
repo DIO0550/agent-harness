@@ -503,6 +503,7 @@ print(json.dumps(sorted(sys.argv[1:]), ensure_ascii=False, separators=(",", ":")
   harness/githooks/pre-push harness/githooks/set-hooks-path.sh harness/githooks/README.md \
   .github/workflows/pr-closing-issue.yml .github/workflows/harness.yml \
   .github/scripts/check-pr-closing-issue.sh .github/scripts/check-pr-closing-issue-cases.sh \
+  .github/scripts/comment-duplicate-issue-pr.sh .github/scripts/comment-duplicate-issue-pr-cases.sh \
   .github/ISSUE_TEMPLATE/bugfix.yml .github/ISSUE_TEMPLATE/epic.yml .github/ISSUE_TEMPLATE/feature.yml \
   .github/ISSUE_TEMPLATE/investigation.yml .github/ISSUE_TEMPLATE/perf.yml .github/ISSUE_TEMPLATE/refactor.yml \
   .claude/settings.json harness/scaffold.json)"
@@ -650,6 +651,12 @@ if grep -qF 'count.sh --ratchet' "$repo/harness/githooks/pre-push" 2>/dev/null; 
   grep -qF 'count.sh --ratchet' "$repo/.github/workflows/harness.yml" 2>/dev/null && ratchet_wired=present
 fi
 report_case present "$ratchet_wired" "pre-push に --ratchet"
+
+new_repo
+run_scaffold apply >/dev/null
+overlap_cases_wired=absent
+grep -qE '^ *bash \.github/scripts/comment-duplicate-issue-pr-cases\.sh$' "$repo/harness/githooks/pre-push" 2>/dev/null && overlap_cases_wired=present
+report_case present "$overlap_cases_wired" "pre-push に、同じ Issue を閉じる PR の知らせの判定表"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","check_commands":["nosuchtool-s24 --check"]}' >"$answers_json"
