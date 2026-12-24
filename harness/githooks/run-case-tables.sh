@@ -65,6 +65,9 @@ bash plugins/harness-core/hooks/lib/wire-githooks-cases.sh
 echo "pre-push: harness-init の配線の手順の判定表"
 bash plugins/harness-core/hooks/lib/harness-init-wiring-steps-cases.sh
 
+echo "pre-push: Rust の編集の後に fmt と clippy を走らせるフックの判定表"
+bash plugins/harness-core/hooks/lib/post-edit-rust-cases.sh
+
 echo "pre-push: プラグインのフックの配線の判定表"
 bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
 

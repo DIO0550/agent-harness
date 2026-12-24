@@ -130,6 +130,16 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/track-verification-agent-activity.sh\""
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-edit-rust.sh\"",
+            "timeout": 300
+          }
+        ]
       }
     ]
   }

@@ -3,7 +3,7 @@
 # 判定表の走行部。フックへ JSON を流し、期待どおりの判定になるかを 1 行ずつ報告する。
 # 走行部を使う表と、`report_case` / `report_cases_ran` だけを使い期待の語を自前で持つ表がある
 # (下の 4 つの期待はフックの表の話)。どれがどちらかは `hooks/README.md`「配線」。走行部も `report_case` だけでもない表
-# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`)も、何を使うかは同じ「配線」が持つ。
+# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`post-edit-rust-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`)も、何を使うかは同じ「配線」が持つ。
 #
 # 使い方: `source "…/case-table.sh" || exit 1` のあとで次のどれかを呼ぶ。source した時点で、git がリポジトリに固有とする環境変数(`GIT_DIR` など)が外れる。
 #   run_case_table <フックのパス>              # 標準入力から `期待|コマンド` の表を読む
@@ -19,6 +19,7 @@
 #   report_stdio_encoding_cases <フックのパス>  # python3 の標準入出力が ASCII / EUC-JP でも、UTF-8 のときと同じ判定になるかを報告する
 #   report_unrunnable <期待> <理由> <ケース名>  # 道具やロケールが欠けて走らせられなかったケースを、CI が空なら skip、空でなければ NG で報告する
 #   deny_reason                                 # 標準入力の deny の JSON から理由を書く
+#   path_without <外すコマンド> <置き場>        # PATH から 1 つのコマンドを外した PATH を書く
 #
 # 食い違いは `report_case` の戻り値と、変数 `cases_failed`(1 件でもあれば 1)の両方で分かる。
 # 表をループで回す判定表は、最後の文を `exit "$cases_failed"` にする。
@@ -437,4 +438,25 @@ encoding_verdict() {
   baseline_reason="$(printf '%s' "${1#* }" | deny_reason)" || { printf 'error(理由を読めない)'; return 0; }
   [ "$reason" = "$baseline_reason" ] && { printf 'deny'; return 0; }
   printf '理由の違う deny'
+}
+
+# PATH から 1 つのコマンドを外した PATH を書く。そのコマンドを持つディレクトリは、他の項目への symlink を並べた
+# ディレクトリに差し替える(ディレクトリごと外すと、同じ場所にある python3 や bash まで消えるため)。
+#
+# @param $1 外すコマンド
+# @param $2 差し替えたディレクトリを作る置き場(呼び出し側が消す)
+path_without() {
+  local command_name="$1" dir farm new_path=""
+  local -a dirs
+  IFS=: read -ra dirs <<<"$PATH"
+  for dir in "${dirs[@]}"; do
+    farm="$dir"
+    if [ -e "$dir/$command_name" ]; then
+      farm="$(mktemp -d "$2/without-$command_name.XXXXXX")" || exit 1
+      ln -s "$dir"/* "$farm"/
+      rm -f -- "$farm/$command_name"
+    fi
+    new_path="${new_path:+$new_path:}$farm"
+  done
+  printf '%s' "$new_path"
 }
