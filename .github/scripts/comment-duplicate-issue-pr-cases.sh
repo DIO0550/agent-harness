@@ -127,7 +127,7 @@ comment_by() {
 # @param $1 問い合わせの応答
 # @param $2 (任意)前からあるコメントの配列
 new_case() {
-  case_dir="$(mktemp -d "$work/case.XXXXXX")"
+  case_dir="$(mktemp -d "$work/case.XXXXXX")" || exit 1
   printf '%s' "$1" >"$case_dir/result-1.json"
   printf '%s' "${2:-[]}" >"$case_dir/comments.json"
 }

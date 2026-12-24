@@ -48,7 +48,7 @@ set -uo pipefail
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
 plugin_root="$(cd "$lib_dir/../.." && pwd)"
 detector="$lib_dir/issue-flow-kind-violations.py"
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 
 source "$lib_dir/case-table.sh" || exit 1

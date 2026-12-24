@@ -289,22 +289,20 @@ library_rules_lines_with_numbers() {
 report_case 0 "$(library_rules_lines_with_numbers)" "library の rules に PR・Issue の番号が無い"
 
 # 規約 2 本（a は `## 甲`・`## 己`、b は `## 乙`・`### 丙`・`## 「丁」を数える`・`## 己`）と、名指しを書いた文書 1 本を
-# 一時ディレクトリに置き、そのディレクトリを書く。規約は `flat` なら `rules/a.md`・`rules/b.md`、`nested` なら観点フォルダの
-# 形の `rules/a/a.md`・`rules/b/b.md` に置く。
+# 一時ディレクトリに置き、そのディレクトリを変数 `moved_fixture` に入れる。規約は `flat` なら `rules/a.md`・`rules/b.md`、
+# `nested` なら観点フォルダの形の `rules/a/a.md`・`rules/b/b.md` に置く。一時ディレクトリを作れなければ、呼んだシェルを 1 で終える。
 #
 # @param $1 規約の置き方（`flat` / `nested`）
 # @param $2 文書のファイル名
 # @param $3 文書の中身
 moved_fixture_with_document() {
-  local fixture
   local a_rule=rules/a.md b_rule=rules/b.md
   [ "$1" = nested ] && a_rule=rules/a/a.md && b_rule=rules/b/b.md
-  fixture="$(mktemp -d "$work/moved.XXXXXX")"
-  mkdir -p "$(dirname "$fixture/$a_rule")" "$(dirname "$fixture/$b_rule")"
-  printf '%s\n' '# 規約 A' '' '## 甲' '' '## 己' >"$fixture/$a_rule"
-  printf '%s\n' '# 規約 B' '' '## 乙' '' '### 丙' '' '## 「丁」を数える' '' '## 己' >"$fixture/$b_rule"
-  printf '%s\n' "$3" >"$fixture/$2"
-  printf '%s' "$fixture"
+  moved_fixture="$(mktemp -d "$work/moved.XXXXXX")" || exit 1
+  mkdir -p "$(dirname "$moved_fixture/$a_rule")" "$(dirname "$moved_fixture/$b_rule")"
+  printf '%s\n' '# 規約 A' '' '## 甲' '' '## 己' >"$moved_fixture/$a_rule"
+  printf '%s\n' '# 規約 B' '' '## 乙' '' '### 丙' '' '## 「丁」を数える' '' '## 己' >"$moved_fixture/$b_rule"
+  printf '%s\n' "$3" >"$moved_fixture/$2"
 }
 
 # 規約を `rules/` の直下に置いたフィクスチャ（`moved_fixture_with_document` の `flat`）で、
@@ -314,10 +312,9 @@ moved_fixture_with_document() {
 # @param $2 文書の中身
 # @param $3 （任意）文書を指す symlink のファイル名
 moved_reference_count_in_fixture() {
-  local fixture
-  fixture="$(moved_fixture_with_document flat "$1" "$2")"
-  [ -z "${3:-}" ] || ln -s "$1" "$fixture/$3"
-  python3 "$moved_section_reference_count" "$fixture/rules" "$fixture" 2>&1
+  moved_fixture_with_document flat "$1" "$2"
+  [ -z "${3:-}" ] || ln -s "$1" "$moved_fixture/$3"
+  python3 "$moved_section_reference_count" "$moved_fixture/rules" "$moved_fixture" 2>&1
 }
 
 # 規約を観点フォルダに置いたフィクスチャ（`moved_fixture_with_document` の `nested`）で、
@@ -326,9 +323,8 @@ moved_reference_count_in_fixture() {
 # @param $1 文書のファイル名
 # @param $2 文書の中身
 moved_reference_count_in_nested_fixture() {
-  local fixture
-  fixture="$(moved_fixture_with_document nested "$1" "$2")"
-  python3 "$moved_section_reference_count" "$fixture/rules" "$fixture" 2>&1
+  moved_fixture_with_document nested "$1" "$2"
+  python3 "$moved_section_reference_count" "$moved_fixture/rules" "$moved_fixture" 2>&1
 }
 
 report_case 0 "$(moved_reference_count_in_nested_fixture doc.md 'rules/a/a.md「甲」を見る')" \

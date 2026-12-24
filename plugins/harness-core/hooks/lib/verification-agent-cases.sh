@@ -25,7 +25,7 @@ source "$lib_dir/case-table.sh" || exit 1
 track_hook="$lib_dir/../track-verification-agent-activity.sh"
 block_hook="$lib_dir/../block-git-during-verification-agent.sh"
 
-TMPDIR="$(mktemp -d)"
+TMPDIR="$(mktemp -d)" || exit 1
 export TMPDIR
 trap 'rm -rf "$TMPDIR"' EXIT
 

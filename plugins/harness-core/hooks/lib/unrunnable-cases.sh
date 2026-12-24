@@ -34,7 +34,7 @@ path_without() {
   for dir in "${dirs[@]}"; do
     farm="$dir"
     if [ -e "$dir/$command_name" ]; then
-      farm="$(mktemp -d "$work_root/without-$command_name.XXXXXX")"
+      farm="$(mktemp -d "$work_root/without-$command_name.XXXXXX")" || exit 1
       ln -s "$dir"/* "$farm"/
       rm -f -- "$farm/$command_name"
     fi

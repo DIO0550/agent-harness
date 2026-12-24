@@ -38,7 +38,7 @@ bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
 # 判定表が一時ディレクトリに置くファイルのパスに空白が入っても、判定が変わらないことを見る。
 # set -e で途中で落ちても一時ディレクトリを残さないよう、消すのは trap に任せる。
 echo "pre-push: Issue コメントの書式の判定表（空白を含む TMPDIR）"
-spaced_tmp_parent="$(mktemp -d)"
+spaced_tmp_parent="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "$spaced_tmp_parent"' EXIT
 mkdir "$spaced_tmp_parent/with space"
 TMPDIR="$spaced_tmp_parent/with space" bash plugins/harness-core/hooks/lib/issue-comment-format-cases.sh
