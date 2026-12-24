@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# `block-code-style-violation.sh`(と、それが呼ぶ `code-style-violations.cjs` / `python-code-style-violations.py`)の判定表。
-# PreToolUse の入力をフックへ流し、TypeScript / JavaScript と Python の編集の拒否と素通りが期待どおりかを 1 コマンドで確かめる。
+# `block-code-style-violation.sh`(と、それが呼ぶ `code-style-violations.cjs` / `python-code-style-violations.py` / `rust-code-style-violations.py`)の判定表。
+# PreToolUse の入力をフックへ流し、TypeScript / JavaScript・Python・Rust の編集の拒否と素通りが期待どおりかを 1 コマンドで確かめる。
 #
 # 使い方: bash plugins/harness-core/hooks/lib/code-style-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている(`CI` が空でなければ、道具の欠けで走らせられなかった表も `NG` で出る)。
@@ -10,7 +10,7 @@
 # MultiEdit の表は `期待|ケース名|ファイル名|元の内容|edits の JSON`。期待の種類は `case-table.sh` の `expected_decision`。
 # 内容の `@@` は改行、`␍` は CR、`¦` は `|` に戻してから渡す。ファイルはケースごとの一時ディレクトリに置き、そこを CLAUDE_PROJECT_DIR にする。
 #
-# Python の表を先に、TS / JS の表を後に走らせる。python3 が無い環境では、表を走らせず `report_unrunnable` で報告して終わる
+# Python と Rust の表を先に、TS / JS の表を後に走らせる。python3 が無い環境では、表を走らせず `report_unrunnable` で報告して終わる
 # (判定の読み取り `judge_output` も python3 を使うため)。python3 が 3.11 より古い(`ast.TryStar` が無い)なら、match / except* を含む
 # Python の表だけを走らせず `report_unrunnable` で報告する。TS / JS の構文解析器の `typescript` は、対象リポジトリの代わりに
 # `npm root -g` から読ませる(NODE_PATH)。node か typescript が無い環境では、TS / JS の表だけを走らせず `report_unrunnable` で報告する。
@@ -94,17 +94,17 @@ report_multi_edit_cases() {
 }
 
 # Write の表を 1 行ずつ走らせ、deny の理由に期待する違反の行が載るかを報告する。表は `ケース名|ファイル名|書く内容|タグ|違反の行のうちファイルのパスより後ろ`
-# (違反の行は `[<タグ>] <ファイルのパス><ファイルのパスより後ろ>`)。
+# と、任意の 6 列目の期待(`載る` / `載らない`。省けば `載る`)。違反の行は `[<タグ>] <ファイルのパス><ファイルのパスより後ろ>`。
 report_reason_cases() {
-  local label file_name content tag line_tail file_path reason found
-  while IFS='|' read -r label file_name content tag line_tail; do
+  local label file_name content tag line_tail expected file_path reason found
+  while IFS='|' read -r label file_name content tag line_tail expected; do
     fresh_project
     file_path="$project_dir/$file_name"
     reason="$(jq -n --arg f "$file_path" --arg c "$(cell_text "$content")" '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}' |
       CLAUDE_PROJECT_DIR="$(dirname "$file_path")" bash "$hook" | deny_reason)"
     found="載らない"
     [[ "$reason" == *"[$tag] $file_path$line_tail"* ]] && found="載る"
-    report_case "載る" "$found" "$label"
+    report_case "${expected:-載る}" "$found" "$label"
   done
 }
 
@@ -285,7 +285,7 @@ CODE_STYLE_CASE_PYTHON="$(command -v python3)" || exit 1
 export CODE_STYLE_CASE_PYTHON
 cat >"$failing_python_dir/python3" <<'SH'
 #!/bin/sh
-for arg in "$@"; do case "$arg" in *python-code-style-violations.py) exit 1 ;; esac; done
+for arg in "$@"; do case "$arg" in *python-code-style-violations.py | *rust-code-style-violations.py) exit 1 ;; esac; done
 exec "${CODE_STYLE_CASE_PYTHON:?}" "$@"
 SH
 chmod +x "$failing_python_dir/python3"
@@ -296,9 +296,101 @@ report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$python_cle
 
 report_planted_python_cases "$hook" "$python_chain_payload"
 
+cases_before=$cases_reported
+report_write_cases <<'CASES'
+deny|if の条件に && で組んだ式を置くのを止める(Rust)|a.rs|if a && b {}
+deny|¦¦ で組んだ条件も止める(Rust)|a.rs|if a ¦¦ b {}
+deny|条件の中の呼び出しの引数に置いた && も止める(Rust)|a.rs|if f(a && b) {}
+deny|文字とライフタイムを括弧と取り違えずに組んだ条件を止める(Rust)|a.rs|fn f<'a>(x: &'a str) {@@ let c = '{';@@ if a && b {}@@}
+pass|組んだ条件を名前の付いた変数へ入れてから if に置けば通す(Rust)|a.rs|let ok = a && b;@@if ok {}
+pass|参照の && は数えない(Rust)|a.rs|if a == &&b {}
+pass|条件の中のクロージャの本体の && は数えない(Rust)|a.rs|if v.iter().any(¦x¦ x.a && x.b) {}
+pass|本体をブロックで書いたクロージャの && は数えない(Rust)|a.rs|if v.iter().any(¦x¦ { x.a && x.b }) {}
+pass|引数の無いクロージャの ¦¦ を数えない(Rust)|a.rs|if run(¦¦ a && b) {}
+pass|move を付けたクロージャの本体の && は数えない(Rust)|a.rs|if f(move ¦x¦ x.a && x.b) {}
+pass|ビット演算の & は数えない(Rust)|a.rs|if a & b {}
+pass|文字列・raw 文字列・コメントの中は数えない(Rust)|a.rs|let s = "if a && b {}";@@// if a && b {}@@/* if a && b {} */@@let r = r#"if a && b {}"#;
+pass|r#if をキーワードの if と読まない(Rust)|a.rs|let v = r#if(a && b);
+miss|while の条件は見ない(Rust)|a.rs|while a && b {}
+miss|let chain の条件は見ない(Rust)|a.rs|if let Some(x) = o && x > 0 {}
+miss|match のガードは見ない(Rust)|a.rs|match o { Some(x) if x > 0 && y => x, _ => 0 };
+miss|型引数の閉じの直後の && は単項と読んで数えない(Rust)|a.rs|if v == Foo::<A> && y {}
+deny|else if の 2 段を止める(Rust)|a.rs|if a {@@} else if b {@@}
+deny|else if で 3 つ目の分岐を足すのを止める(Rust)|a.rs|if a {} else if b {} else if c {} else {}
+deny|if だけを包んだ else { if … } も止める(Rust)|a.rs|if a {@@} else {@@ if b {@@ }@@}
+deny|値として使う if の else if の連鎖も止める(Rust)|a.rs|let x = if a { 1 } else if b { 2 } else { 3 };
+deny|値として使う if の else { if … } も止める(Rust)|a.rs|let x = if a { 1 } else {@@ if b { 2 } else { 3 }@@};
+deny|if let のパターンの波括弧を本体と取り違えない(Rust)|a.rs|if let S { a } = s {@@} else if c {@@}
+pass|if と else の 2 分岐は通す(Rust)|a.rs|if a {} else {}
+pass|else のブロックで if の前に文があれば連鎖に数えない(Rust)|a.rs|if a {} else { log(); if b {} }
+pass|else のブロックで if の後に文があれば連鎖に数えない(Rust)|a.rs|if a {} else { if b {} log(); }
+pass|早期 return で並べた if は通す(Rust)|a.rs|if a { return 1; }@@if b { return 2; }
+deny|値として使う if の枝の値に置いた if を止める(Rust)|a.rs|let x = if a { if b { 1 } else { 2 } } else { 3 };
+deny|値として使う if の条件に置いた if を止める(Rust)|a.rs|let x = if (if a { b } else { c }) { 1 } else { 2 };
+deny|枝の中で変数に入れた値として使う if も止める(Rust)|a.rs|let x = if a {@@ let y = if b { 1 } else { 2 };@@ y@@} else { 3 };
+deny|枝の中のクロージャが返す値として使う if も止める(Rust)|a.rs|let x = if a { v.map(¦y¦ if y { 1 } else { 2 }) } else { w };
+overdeny|クロージャの本体に直接書いた unit の if の入れ子も止まる(Rust)|a.rs|v.iter().for_each(¦x¦ if a { if b { h(); } else { i(); } } else { g(); });
+pass|本体を { … } で包んだクロージャの unit の if の入れ子は通す(Rust)|a.rs|v.iter().for_each(¦x¦ { if a { if b { h(); } else { i(); } } else { g(); } });
+deny|match の腕の値として使う if の中の if も止める(Rust)|a.rs|let r = match v { 0 => if a { if b { 1 } else { 2 } } else { 3 }, _ => 0 };
+overdeny|match の腕に直接書いた unit の if の入れ子も止まる(Rust)|a.rs|match v {@@ 0 => if a { if b { h(); } else { i(); } } else { g(); },@@ _ => {}@@}
+pass|腕の本体を { … } で包んだ unit の if の入れ子は通す(Rust)|a.rs|match v {@@ 0 => { if a { if b { h(); } else { i(); } } else { g(); } },@@ _ => {}@@}
+pass|枝の中の値を選ばない if は通す(Rust)|a.rs|let x = if a {@@ if b {@@ log();@@ }@@ 1@@} else { 2 };
+pass|match の腕の if の中の else の無い if は通す(Rust)|a.rs|match v { 0 => if a { if b { h(); } } else { g(); }, _ => {} }
+pass|並べた 2 つの値として使う if は入れ子に数えない(Rust)|a.rs|let x = (if a { 1 } else { 2 }) + if b { 3 } else { 4 };
+pass|文の if の枝の中の値として使う if は通す(Rust)|a.rs|if a {@@ let y = if b { 1 } else { 2 };@@ use_it(y);@@}
+miss|ブロック末尾の値として使う if の入れ子は見ない(Rust)|a.rs|fn f() -> u8 {@@ if a { if b { 1 } else { 2 } } else { 3 }@@}
+overdeny|マクロの呼び出しの中の if も数える(Rust)|a.rs|let t = quote! {@@ if a && b {}@@};
+miss|閉じない文字列を含む内容は、その手前の違反も見ない(Rust)|a.rs|if a && b {}@@let s = "x;
+miss|対にならない括弧を含む内容は見ない(Rust)|a.rs|fn f() {@@ if a && b {}
+CASES
+report_cases_ran "Rust の Write の表" "$cases_before"
+
+cases_before=$cases_reported
+report_edit_cases <<'CASES'
+deny|既存の if の後ろへ else if を足して連鎖を作る編集を止める(Rust)|a.rs|fn f() {@@    if a {@@        x();@@    }@@}@@|        x();@@    }|        x();@@    } else if b {@@        y();@@    }
+deny|既存の組んだ条件と同じ綴りの 2 つ目を足す編集を止める(Rust)|a.rs|fn f() {@@    if a && b {}@@    let x = 1;@@}@@|    let x = 1;|    if a && b {}
+pass|既存の連鎖の枝の中身だけを書き換える編集は通す(Rust)|a.rs|fn f() {@@    if a {@@        x();@@    } else if b {@@        y();@@    }@@}@@|x();|z();
+pass|組んだ条件を抱えたファイルへの無関係な編集は通す(Rust)|a.rs|fn f() {@@    if a && b {}@@    let x = 1;@@}@@|let x = 1;|let x = 2;
+pass|既存の値として使う if の入れ子の枝の値だけを書き換える編集は通す(Rust)|a.rs|fn f() {@@    let x = if a { if b { 1 } else { 2 } } else { 3 };@@}@@|{ 1 }|{ 4 }
+miss|既存の連鎖の末尾に else if を足す編集は止めない(Rust)|a.rs|fn f() {@@    if a {@@    } else if b {@@    }@@}@@|    } else if b {@@    }|    } else if b {@@    } else if c {@@    }
+miss|書き換え前が字句に分けられないなら書き換え後を見ない(Rust)|a.rs|fn f() {@@    let s = "x;@@}@@|let s = "x;|let s = "x";@@    if a && b {}
+overdeny|既存の連鎖の先頭の条件を書き換える編集は止まる(Rust)|a.rs|fn f() {@@    if a {@@    } else if b {@@    }@@}@@|if a {|if ready {
+CASES
+report_cases_ran "Rust の Edit の表" "$cases_before"
+
+cases_before=$cases_reported
+report_multi_edit_cases <<'CASES'
+deny|2 つ目の置き換えで連鎖を作る MultiEdit を止める(Rust)|a.rs|fn f() {@@    if a {@@        x();@@    }@@}@@|[{"old_string":"x();","new_string":"y();"},{"old_string":"y();\n    }","new_string":"y();\n    } else if b {\n    }"}]
+CASES
+report_cases_ran "Rust の MultiEdit の表" "$cases_before"
+
+cases_before=$cases_reported
+report_reason_cases <<'CASES'
+deny の理由に、タグ・条件の行・条件を載せる(Rust)|a.rs|fn f() {@@ if a && b {}@@}|combined-if-condition|:2: if a && b — 条件を名前の付いた変数へ入れる
+deny の理由に、改行をまたぐ条件を空白を詰めて載せる(Rust)|a.rs|fn f() {@@ if a@@    && b {}@@}|combined-if-condition|:2: if a && b — 条件を名前の付いた変数へ入れる
+deny の理由に、else if の条件の組んだ条件をその行で載せる(Rust)|a.rs|fn f() {@@ if a {@@ } else if b && c {}@@}|combined-if-condition|:3: if b && c — 条件を名前の付いた変数へ入れる
+deny の理由に、連鎖の先頭の条件を載せる(Rust)|a.rs|fn f() {@@ if a {@@ } else if b {}@@}|else-if-chain|:2: if a … else if — else if を連ねない
+deny の理由に、内側の if の行と条件を載せる(Rust)|a.rs|fn f() {@@let x = if a {@@ if b { 1 } else { 2 } } else { 3 };}|combined-ternary|:3: if b … else — 値として使う if の中に値として使う if を置かない
+deny の理由に、呼び出し・メソッド・文字列を含む条件をソースの綴りのまま載せる(Rust)|a.rs|fn f() {@@ if f(x).y && s == "a" {}@@}|combined-if-condition|:2: if f(x).y && s == "a" — 条件を名前の付いた変数へ入れる
+値として使う if の else { if … } は else-if-chain の 1 件だけで、deny の理由の combined-ternary に載せない(Rust)|a.rs|let x = if a { 1 } else {@@ if b { 2 } else { 3 }@@};|combined-ternary|:|載らない
+CASES
+report_cases_ran "Rust の deny の理由の表" "$cases_before"
+
+fresh_project
+rust_chain_payload="$(jq -n --arg f "$project_dir/a.rs" '{tool_name: "Write", tool_input: {file_path: $f, content: "fn f() {\n    if a {\n    } else if b {\n    }\n}\n"}}')"
+hook_only_path
+report_case pass "$(expected_decision pass "$(judge_payload "$hook" "$rust_chain_payload" "$limited_path")")" "python3 が無ければ .rs の編集を通す"
+
+fresh_project
+rust_clean_payload="$(jq -n --arg f "$project_dir/a.rs" '{tool_name: "Write", tool_input: {file_path: $f, content: "fn f() {}\n"}}')"
+report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$rust_clean_payload" "$failing_python_dir:$PATH")")" "Rust の検出器が異常終了したら止める"
+
+report_planted_python_cases "$hook" "$rust_chain_payload" "" "Rust: "
+
 fresh_project
 report_stdio_encoding_cases "$hook" <<ENCODING_CASES
 deny|非 ASCII を含む elif の連鎖を、UTF-8 のときと同じ理由で止める|$(jq -nc --arg f "$project_dir/a.py" '{tool_name: "Write", tool_input: {file_path: $f, content: "if a == \"あ\":\n    pass\nelif b:\n    pass\n"}}')
+deny|非 ASCII を含む else if の連鎖を、UTF-8 のときと同じ理由で止める(Rust)|$(jq -nc --arg f "$project_dir/a.rs" '{tool_name: "Write", tool_input: {file_path: $f, content: "fn f() {\n    if a == \"あ\" {\n    } else if b {\n    }\n}\n"}}')
 ENCODING_CASES
 
 if ! command -v node >/dev/null 2>&1; then

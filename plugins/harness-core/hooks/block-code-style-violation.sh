@@ -25,6 +25,8 @@ set -uo pipefail
 hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script_detector="$hook_dir/lib/code-style-violations.cjs"
 python_detector="$hook_dir/lib/python-code-style-violations.py"
+rust_detector="$hook_dir/lib/rust-code-style-violations.py"
+rust_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.rs"'
 python_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.py"'
 # 綴りの一覧は検出器の `ScriptKindByExtension` より広くてよい(検出器が絞る)。
 script_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?[jt]s|[jt]sx)"'
@@ -32,21 +34,23 @@ script_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?[jt]s|[jt
 # 入力のパスの拡張子から、検出器を走らせる処理系を書く。
 #
 # @param $1 PreToolUse の入力
-# @returns `python3` / `node`。対象の拡張子でなければ何も書かない
+# @returns `python3`(Python・Rust) / `node`。対象の拡張子でなければ何も書かない
 runtime_of() {
   [[ "$1" =~ $python_path_pattern ]] && printf 'python3'
+  [[ "$1" =~ $rust_path_pattern ]] && printf 'python3'
   [[ "$1" =~ $script_path_pattern ]] && printf 'node'
   return 0
 }
 
-# 処理系が走らせる検出器のパスを書く。
+# 入力のパスの拡張子から、走らせる検出器のパスを書く。
 #
-# @param $1 `runtime_of` が書いた処理系
+# @param $1 PreToolUse の入力
+# @returns 検出器のパス。対象の拡張子でなければ何も書かない
 detector_of() {
-  case "$1" in
-    python3) printf '%s' "$python_detector" ;;
-    node) printf '%s' "$script_detector" ;;
-  esac
+  [[ "$1" =~ $python_path_pattern ]] && printf '%s' "$python_detector"
+  [[ "$1" =~ $rust_path_pattern ]] && printf '%s' "$rust_detector"
+  [[ "$1" =~ $script_path_pattern ]] && printf '%s' "$script_detector"
+  return 0
 }
 
 # 処理系が検出器を走らせるときに付ける引数を書く。
@@ -108,7 +112,7 @@ input="$(cat)"
 runtime="$(runtime_of "$input")"
 [ -n "$runtime" ] || exit 0
 "$runtime" --version >/dev/null 2>&1 || exit 0
-detector="$(detector_of "$runtime")"
+detector="$(detector_of "$input")"
 flags="$(runtime_flags "$runtime")"
 
 status=0
