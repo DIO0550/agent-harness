@@ -18,15 +18,15 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 
 hook="$lib_dir/../wire-githooks.sh"
 wiring_script="$lib_dir/../../scaffold/templates/harness/githooks/set-hooks-path.sh"
 plugin_root="$(cd "$lib_dir/../.." && pwd)"
 init_skill="$plugin_root/skills/harness-init/SKILL.md"
 
-# 呼び出し元の git の環境と、この環境の global / system の設定を外す(pre-push から走ると GIT_DIR が渡る)。
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_TEMPLATE_DIR
+# 一時リポジトリの組み方が変わらないよう、テンプレートの指定とこの環境の global / system の設定を外す。
+unset GIT_TEMPLATE_DIR
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 

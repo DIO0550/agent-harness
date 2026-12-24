@@ -21,7 +21,7 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/../../hooks/lib/case-table.sh"
+source "$lib_dir/../../hooks/lib/case-table.sh" || exit 1
 plugin_root="$(cd "$lib_dir/../.." && pwd)"
 scaffold="$plugin_root/scaffold/scaffold.py"
 detect="$plugin_root/scaffold/detect.py"

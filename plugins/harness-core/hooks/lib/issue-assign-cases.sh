@@ -18,7 +18,7 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 
 hook="$lib_dir/../block-issue-assign.sh"
 self_repo="acme/widgets"

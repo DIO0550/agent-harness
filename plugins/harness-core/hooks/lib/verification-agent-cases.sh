@@ -21,7 +21,7 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 track_hook="$lib_dir/../track-verification-agent-activity.sh"
 block_hook="$lib_dir/../block-git-during-verification-agent.sh"
 

@@ -16,10 +16,10 @@ set -uo pipefail
 scripts_dir="$(cd "$(dirname "$0")" && pwd)"
 script="$scripts_dir/check-candidates.py"
 # shellcheck source=../../../hooks/lib/case-table.sh
-source "$scripts_dir/../../../hooks/lib/case-table.sh"
+source "$scripts_dir/../../../hooks/lib/case-table.sh" || exit 1
 
-# 呼び出し元から渡った git の環境(pre-push の GIT_DIR など)が、一時リポジトリへの git の操作に効かないよう外す。
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_TEMPLATE_DIR
+# 一時リポジトリの組み方が変わらないよう、テンプレートの指定とこの環境の global / system の設定を外す。
+unset GIT_TEMPLATE_DIR
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
 export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid

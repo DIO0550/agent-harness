@@ -18,10 +18,8 @@ set -uo pipefail
 scripts_dir="$(cd "$(dirname "$0")" && pwd)"
 script="$scripts_dir/select-reviewers.sh"
 # shellcheck source=../../../hooks/lib/case-table.sh
-source "$scripts_dir/../../../hooks/lib/case-table.sh"
+source "$scripts_dir/../../../hooks/lib/case-table.sh" || exit 1
 
-# 呼び出し元(pre-push)から渡った GIT_DIR などが、一時リポジトリへの git の操作に効かないよう外す。
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 # 走らせる人の global 設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid

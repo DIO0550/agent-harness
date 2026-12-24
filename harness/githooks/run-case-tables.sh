@@ -6,6 +6,10 @@ set -e
 
 cd "$(git rev-parse --show-toplevel)"
 
+# 先頭に置くのは、判定表が渡されたリポジトリに触るようになったとき、他の表が走る前に止めるため。
+echo "pre-push: 呼び出し元の git の環境変数が渡ったときの判定表"
+bash harness/githooks/inherited-git-env-cases.sh
+
 echo "pre-push: カナリアの判定表"
 bash plugins/harness-core/hooks/lib/canary-cases.sh
 
@@ -100,6 +104,3 @@ spaced_python_dir="$spaced_tmp_parent/with space/\"quoted\" \$dollar"
 mkdir "$spaced_python_dir"
 ln -s "$(command -v python3)" "$spaced_python_dir/python3"
 PATH="$spaced_python_dir:$PATH" bash plugins/harness-core/hooks/lib/code-style-cases.sh
-
-echo "pre-push: 呼び出し元の git の環境変数が渡ったときの判定表"
-bash harness/githooks/inherited-git-env-cases.sh

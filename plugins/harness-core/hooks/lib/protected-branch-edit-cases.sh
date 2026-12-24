@@ -22,15 +22,12 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-. "$lib_dir/case-table.sh"
+. "$lib_dir/case-table.sh" || exit 1
 
 hook="$lib_dir/../block-protected-branch-edit.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/outside"
-
-# 呼び出し元から渡った GIT_DIR などが、一時リポジトリへの git の操作に効かないよう外す。
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 # 一時リポジトリで git を走らせる。
 #

@@ -16,7 +16,7 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 
 self_repo="acme/widgets"
 origin_url="https://github.com/$self_repo.git"
@@ -26,7 +26,6 @@ valid_body="## 着手"$'\n'"セッション: $url"
 
 fixture_dir="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "$fixture_dir"' EXIT
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG GIT_CONFIG_PARAMETERS
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=0
 export HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9 NO_PROXY='' no_proxy=''
 hook_dir="$fixture_dir/hook"

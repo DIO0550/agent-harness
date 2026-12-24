@@ -13,15 +13,13 @@ set -uo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=../../plugins/harness-core/hooks/lib/case-table.sh
-. "$repo_root/plugins/harness-core/hooks/lib/case-table.sh"
+. "$repo_root/plugins/harness-core/hooks/lib/case-table.sh" || exit 1
 
 lint="$repo_root/harness/githooks/lint-shell-scripts.sh"
 bash_path="$(command -v bash)"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "$work"' EXIT
 
-# 呼び出し元(pre-push)から渡った GIT_DIR などが、一時リポジトリへの git の操作に効かないよう外す。
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 without_shellcheck="$work/bin"

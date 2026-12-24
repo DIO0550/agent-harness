@@ -13,7 +13,7 @@
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
-source "$lib_dir/case-table.sh"
+source "$lib_dir/case-table.sh" || exit 1
 
 work_root="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "$work_root"' EXIT
