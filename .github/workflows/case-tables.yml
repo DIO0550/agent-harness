@@ -50,6 +50,7 @@ jobs:
           python3 --version
           jq --version
           node --version
+          google-chrome --version
           tsc --version
           gh --version
           openssl version

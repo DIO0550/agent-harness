@@ -3,7 +3,7 @@
 # 判定表の走行部。フックへ JSON を流し、期待どおりの判定になるかを 1 行ずつ報告する。
 # 走行部を使う表と、`report_case` / `report_cases_ran` だけを使い期待の語を自前で持つ表がある
 # (下の 4 つの期待はフックの表の話)。どれがどちらかは `hooks/README.md`「配線」。走行部も `report_case` だけでもない表
-# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`post-edit-rust-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`)も、何を使うかは同じ「配線」が持つ。
+# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`post-edit-rust-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`・`../skills/verify-storybook/scripts/verify-storybook-cases.sh`)も、何を使うかは同じ「配線」が持つ。
 #
 # 使い方: `source "…/case-table.sh" || exit 1` のあとで次のどれかを呼ぶ。source した時点で、git がリポジトリに固有とする環境変数(`GIT_DIR` など)が外れる。
 #   run_case_table <フックのパス>              # 標準入力から `期待|コマンド` の表を読む

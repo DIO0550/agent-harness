@@ -27,7 +27,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・Rust の編集の後に走らせるフック・harness-init・harness-sync・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・実装方式の試作を検査するスクリプト・呼び出し元の git の環境変数が渡ったときの判定表・一時フォルダを作れないときの判定表 / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・Rust の編集の後に走らせるフック・harness-init・harness-sync・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・実装方式の試作を検査するスクリプト・Storybook の動作検証スクリプト・呼び出し元の git の環境変数が渡ったときの判定表・一時フォルダを作れないときの判定表 / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 
 **構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
 （`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`、
-`plugins/harness-core/skills/arena/scripts/check-candidates.py`）は
+`plugins/harness-core/skills/arena/scripts/check-candidates.py`）と Node（`plugins/harness-core/skills/verify-storybook/scripts/*.mjs`）は
 判定表を通して振る舞いを見るだけで、構文・lint は見ていない。アプリケーションのソースが
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
 （`rules/coding/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
@@ -52,7 +52,7 @@ CI（`.github/workflows/lint.yml`）は shellcheck を飛ばさない。shellche
 手元の POSIX ロケール（`LC_ALL=C` など）では、日本語を含む行に指摘があると shellcheck が `commitBuffer` の誤りで exit 2 になり、指摘の中身が出ない。中身は `LC_ALL=C.UTF-8` を付けて走らせ直すと出る（lint.yml はこのロケールで走らせる）。スクリプト側でロケールを固定しないのは、`C.UTF-8` が無い環境があるため。
 
 CI（`.github/workflows/case-tables.yml`）は判定表（`run-case-tables.sh` が走らせるものと `issue-flow-kind-real-gh-cases.sh`）を飛ばさない。
-道具が無ければ「道具の版」のステップで落ち、判定表が道具やロケールの欠けで飛ばす行（作れなかったロケールの行・code-style の表・`post-edit-rust-cases.sh` の表（cargo・clippy・rustfmt・jq が無いとき）・`lint-shell-scripts-cases.sh` の shellcheck の有るケース）は `CI` が空でなければ skip ではなく NG になる（`case-table.sh` の `report_unrunnable`）。
+道具が無ければ「道具の版」のステップで落ち、判定表が道具やロケールの欠けで飛ばす行（作れなかったロケールの行・code-style の表・`post-edit-rust-cases.sh` の表（cargo・clippy・rustfmt・jq が無いとき）・`lint-shell-scripts-cases.sh` の shellcheck の有るケース・`verify-storybook-cases.sh` の Chrome・`WebSocket` を要る行と root で Chrome が起動しない行と表全体（node が無いとき））は `CI` が空でなければ skip ではなく NG になる（`case-table.sh` の `report_unrunnable`）。
 
 版の上げ忘れの検査は `jq` だけを見て飛ばす（判定表とは別の文言で出る）。比べる相手の `origin/main` がこの環境に無いときも飛ばす。
 `origin/main` はあるが浅い clone で共通の祖先が見えないときは止める（相手はあり、履歴が足りないだけで `git fetch --unshallow` の 1 コマンドで直るため）。
