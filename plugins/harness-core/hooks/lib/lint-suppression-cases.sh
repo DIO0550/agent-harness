@@ -87,6 +87,8 @@ pass|TS Edit: 1 行に 2 つある抑制の片方を消す編集は通す|a.ts|f
 deny|TS Edit: 既存の抑制の行と同じ行をもう 1 つ足す編集を止める|a.ts|// eslint-disable-next-line no-console@@console.log(1);@@|console.log(1);|console.log(1);@@// eslint-disable-next-line no-console@@console.log(2);
 deny|TS Edit: 既存の抑制の行の対象の規則を書き換える編集を止める|a.ts|// eslint-disable-next-line no-console@@console.log(1);@@|no-console|no-debugger
 deny|TS Edit: 抑制を持つ行に 2 つ目の抑制を足す編集を止める|a.ts|foo(); /* eslint-disable-line no-console */@@|foo();|foo(); /* oxlint-disable-line no-debugger */
+deny|TS Edit: 抑制を持つ行の後ろに 2 つ目の抑制を足す編集を止める|a.ts|foo(); /* eslint-disable-line no-console */@@|no-console */|no-console */ /* oxlint-disable-line no-debugger */
+pass|TS Edit: 抑制の */ の手前の空白だけを変える編集は通す|a.ts|foo(); /* eslint-disable-line no-console */@@|no-console */|no-console  */
 overdeny|TS Edit: 既存の抑制の -- 以降の理由だけを書き換える編集も止める|a.ts|// eslint-disable-next-line no-console -- 理由 a@@console.log(1);@@|理由 a|理由 b
 miss|TS Edit: 既存の抑制を消して同じ綴りの抑制を別のコードの前に足す編集は通してしまう|a.ts|/* eslint-disable-next-line no-console */ console.log(1);@@foo();@@|/* eslint-disable-next-line no-console */ console.log(1);@@foo();|console.log(1);@@/* eslint-disable-next-line no-console */ foo();
 pass|TS Edit: old_string が見つからない編集は（抑制を含んでも）通す|a.ts|const a = 1;@@|nothing|// eslint-disable-next-line no-console@@console.log(1);
@@ -107,6 +109,7 @@ cases_before=$cases_reported
 report_rewrite_cases <<'CASES'
 pass|TS Write: 既存の抑制の行を残したまま既存のファイルを書き直すのは通す|a.ts|// eslint-disable-next-line no-console@@console.log(1);@@|const b = 1;@@// eslint-disable-next-line no-console@@console.log(1);@@
 deny|TS Write: 既存のファイルを書き直して抑制を 1 行足すのは止める|a.ts|// eslint-disable-next-line no-console@@console.log(1);@@|// eslint-disable-next-line no-console@@console.log(1);@@// oxlint-disable-next-line no-debugger@@debugger;@@
+pass|TS Write: CRLF の既存ファイルを LF で書き直しても既存の抑制は数えない|a.ts|// eslint-disable-next-line no-console␍@@console.log(1);␍@@|// eslint-disable-next-line no-console@@console.log(1);@@
 CASES
 report_cases_ran "TS の既存のファイルへの Write の表" "$cases_before"
 
@@ -140,6 +143,13 @@ deny|Rust Edit: 外側の #[allow] を内側の #![allow] に書き換える編�
 miss|Rust Edit: 複数行の属性の 2 行目の lint を書き換える編集は通してしまう|a.rs|#[allow(@@    dead_code,@@)]@@fn f() {}@@|dead_code|unused
 miss|Rust Edit: cfg_attr の条件を広げる編集は通してしまう|a.rs|#[cfg_attr(test, allow(dead_code))]@@fn f() {}@@|cfg_attr(test,|cfg_attr(any(test, feature = "x"),
 deny|Rust Edit: 文字列の中に ) を持つ属性に lint を足す編集を止める|a.rs|#[allow(dead_code, reason = "a)b")]@@fn f() {}@@|")]|", unused)]
+deny|Rust Edit: 文字列の中に ) を持つ内側の属性に lint を足す編集を止める|a.rs|#![allow(dead_code, reason = "a)b")]@@fn f() {}@@|")]|", unused)]
+deny|Rust Edit: #[ の後ろに空白を置いた外側の属性を内側に書き換える編集を止める|a.rs|#[ allow(dead_code)]@@fn f() {}@@|#[ allow|#![ allow
+deny|Rust Edit: 語と ( の間にコメントを挟む属性の lint を書き換える編集を止める|a.rs|#[allow /* c */ (dead_code)]@@fn f() {}@@|dead_code|unused
+pass|Rust Edit: 語と ( の間に空白を挟む属性と同じ行の関数の名前だけを書き換える編集は通す|a.rs|#[allow (dead_code)] fn f() {}@@|fn f()|fn g()
+deny|Rust Edit: 複数行の属性の 1 行目の lint を書き換える編集を止める|a.rs|#[allow(dead_code,@@)]@@fn f() {}@@|allow(dead_code,|allow(unused,
+pass|Rust Edit: ) と ] の間に空白を挟む属性と同じ行の関数の名前だけを書き換える編集は通す|a.rs|#[allow(dead_code) ] fn f() {}@@|fn f()|fn g()
+miss|Rust Edit: 文字列の中に )] を持つ属性に lint を足す編集は通してしまう|a.rs|#[allow(dead_code, reason = "a)]b")]@@fn f() {}@@|")]|", unused)]
 CASES
 report_cases_ran "Rust の Edit の表" "$cases_before"
 
@@ -183,6 +193,13 @@ collation_sample_lines=(
   "/// see \`allow\` here"
   'let a = allow // c'
   '/// call allow(x) here'
+  # 語の直前の識別子の字(英大文字・英小文字・数字)で拾わない対照と、rustc の空白の字を 1 つずつ挟む行。U+00A0 は rustc の空白ではないので拾わない。
+  'disallow(x)'
+  'v2allow(x)'
+  'Xallow(x)'
+  "#[allow"$'\t\v\f\342\200\216\342\200\217\342\200\250\342\200\251'"(x)]"
+  "let a = allow"$'\r'
+  "#[allow"$'\302\240'"(x)]"
 )
 collation_label="Rust の拾う行の集合が、層 2 の lint-level-attributes.sh と同じサンプルで一致する"
 
@@ -238,6 +255,17 @@ place_failing_python lint-suppression-violations.py
 fresh_project
 clean_payload="$(jq -n --arg f "$project_dir/a.ts" '{tool_name: "Write", tool_input: {file_path: $f, content: "const a = 1;\n"}}')"
 report_case deny "$(expected_decision deny "$(judge_payload "$hook" "$clean_payload" "$failing_python_dir:$PATH")")" "検出器が異常終了したら止める"
+crash_reason="$(printf '%s' "$clean_payload" | PATH="$failing_python_dir:$PATH" bash "$hook" | deny_reason)"
+crash_found="載らない"
+[[ "$crash_reason" == *"異常終了"* ]] && crash_found="載る"
+report_case 載る "$crash_found" "検出器が異常終了したときの deny の理由に「異常終了」を載せる"
+# 拡張子で絞る前に検出器を起動すると、落ちる検出器が deny を出す。`README.rst` は `.rs` で始まる拡張子。
+for outside_name in a.js README.rst a.md; do
+  fresh_project
+  outside_payload="$(jq -n --arg f "$project_dir/$outside_name" '{tool_name: "Write", tool_input: {file_path: $f, content: "const a = 1;\n"}}')"
+  report_case pass "$(expected_decision pass "$(judge_payload "$hook" "$outside_payload" "$failing_python_dir:$PATH")")" \
+    "検出器が落ちる環境でも対象外の拡張子（${outside_name}）は通す"
+done
 
 report_planted_python_cases "$hook" "$suppression_payload"
 

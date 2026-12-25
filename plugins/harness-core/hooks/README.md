@@ -1,9 +1,8 @@
 # hooks — セッション中に効くフック
 
-Claude Code のセッション中に走るフックスクリプトの置き場。移植元（design-composer）から、
-**言語・スタックに依らないものだけ**を持ってきている。移植したもののうち言語・スタックに依るのは、Rust のファイルを編集したときだけ
-働く `post-edit-rust.sh`（移植元は tightrope）だけ。足し直したもののうち言語・スタックに依るのは、TS / JSX と Rust の拡張子だけを見る
-`block-lint-suppression.sh`（この段落の後半）。git 操作の 3 本（`block-git-add-all.sh` /
+Claude Code のセッション中に走るフックスクリプトの置き場。移植元（design-composer）からは、
+**言語・スタックに依らないものだけ**を持ってきている。例外は、tightrope から移植した `post-edit-rust.sh`（Rust のファイルを編集したときだけ
+働く）と、綴りを写して足し直した `block-lint-suppression.sh`（TS / JSX と Rust の拡張子だけを見る。この段落の後半）。git 操作の 3 本（`block-git-add-all.sh` /
 `block-commit-md-heading.sh` / `block-protected-branch-edit.sh`）は、移植元が
 [d-market-git](https://github.com/DIO0550/d-market-git) の git-workflow-plugin（`1135a0d`）から取り込み、
 止めすぎる形を直したもの。`block-code-style-violation.sh` の Rust の検出器(`lib/rust-code-style-violations.py`)は、字句の分け方を tightrope の
