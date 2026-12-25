@@ -16,7 +16,7 @@ set -uo pipefail
 
 hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 detector="$hook_dir/lib/lint-suppression-violations.py"
-# 綴りの一覧は検出器の `SCRIPT_EXTENSIONS` / `RUST_EXTENSIONS` と同じ。広げると無関係な編集で python3 を起動し、狭めると取りこぼす。
+# 拡張子の一覧は検出器の `SCRIPT_EXTENSIONS` / `RUST_EXTENSIONS` と同じ。広げると無関係な編集で python3 を起動し、狭めると取りこぼす。
 path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?ts|tsx|jsx|rs)"'
 
 # python3 が実際に起動できるか。`command -v` は、PATH に居るが起動すると落ちる python3 も見つけてしまう。

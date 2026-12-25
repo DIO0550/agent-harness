@@ -17,13 +17,15 @@
 行全体にしないのは、抑制と同じ行のコードだけを書き換える編集を通すため。1 行に抑制が 2 つあれば 2 件と数える。
 - TS / JSX: 照合した位置から、同じ行の最初の `*/` の手前まで(無ければ行末まで)。規則の一覧と `--` 以降の理由を含む
 - Rust: 語の直前に `#[` / `#![`(間に rustc の空白を挟んでよい)があればそこから、無ければ語から。語の後ろに `(` が続けば対応する
-  `)` まで(属性の始まりから取ったときは続く `]` まで)、`(` が続かないか同じ行で閉じなければ行末まで
+  `)` まで(属性の始まりから取ったときは続く `]` まで)、`(` が続かないか同じ行で閉じなければ行末まで。属性の始まりから取ったのに
+  対応する `)` の後に `]` が続かない(文字列の中の `)` を対応する `)` と読んだ)ときも行末まで
 
 漏れの倒れる向き
 - 綴りの一覧(TS / JSX の語・Rust の `allow` / `expect` / `warn`): 漏れると取りこぼす
 - Rust の語の直前で除く字(`.` / `:` / 識別子の字): 漏れると止めすぎる
 - `key` の切り出し: 狭めると(規則の一覧や `#[` を落とす)変えた抑制を既存と読んで取りこぼし、広げると(行全体を取る)同じ行のコードの
-  書き換えを止めすぎる。取り出せない形(同じ行で閉じない括弧)は行末まで取り、止めすぎの側に倒す
+  書き換えを止めすぎる。取り出せない形(同じ行で閉じない括弧・属性の `)` の後に `]` が
+  続かない形)は行末まで取り、止めすぎの側に倒す
 
 見ない形(取りこぼす)
 - 対象外の拡張子(`.js` `.mjs` `.cjs`・Python・シェルなど)と、上の一覧に無い綴り(インラインの設定 `/* eslint x: "off" */`・
@@ -33,15 +35,18 @@
 - 複数行に割った属性の 2 行目以降の lint を書き換える編集(2 行目以降は拾う行に入らず、1 行目の `key`(`#[allow(`)も変わらない)
 - `#[cfg_attr(<条件>, allow(x))]` の条件を書き換える編集(`key` は `allow(x)` のまま)。条件ごと外して `#[allow(x)]` にすると
   `key` が変わるので止める
+- TS / JSX の複数行に割ったブロックコメント(`/* eslint-disable` の次の行に `no-console` を書く形)の 2 行目以降に規則を足す編集
+  (2 行目以降は拾う行に入らず、1 行目の `key` も変わらない)
+- 範囲の終わりの印(`eslint-enable` / `oxlint-enable` / `biome-ignore-end`)を消す・動かして範囲を広げる編集(終わりの印は数えない)
 
 止めすぎる形
 - 文字列・コメント・doc の中の綴りも拾う(Rust は層 2 と同じく `allow` などの名前の関数の定義と修飾しない呼び出しも拾う)
-- 既存の抑制の理由(`--` 以降)や対象の規則だけを書き換える編集も、`key` が変わるので止める
+- 既存の抑制の理由(`--` 以降)だけを書き換える編集も、`key` が変わるので止める
 
 TS / JSX の綴りは design-composer(4e4680a)の `.claude/hooks/lib/lint-suppressions.py` の `SUPPRESSION` の写しで、
 `biome-ignore-end` を除いた点だけが違う(許可する例外と `@lint-suppress-ok` は持ってこない)。Rust の式は
 `library/rust/githooks/lint-level-attributes.sh`(層 2)の `lint_level_pattern` の写しで、拾う行を層 2 とずらさない。
-片方を直したら両方を直す。一致は lint-suppression-cases.sh の照合の行が見る。
+層 2 とこの式は、片方を直したら両方を直す。一致は lint-suppression-cases.sh の照合の行が見る。
 """
 import importlib.util
 import json
@@ -95,18 +100,25 @@ def lint_suppression_violations(hook_input):
         return (rest if comment_end < 0 else rest[:comment_end]).strip()
 
     def rust_key(line, found):
-        """@returns 属性の始まり(無ければ語)から、語に続く `(` に対応する `)`(属性なら続く `]`)まで。閉じなければ行末まで"""
+        """@returns 属性の始まり(無ければ語)から、語に続く `(` に対応する `)`(属性なら続く `]`)まで。閉じない・属性なのに
+        `)` の後に `]` が続かなければ行末まで"""
         attribute_open = ATTRIBUTE_OPEN.search(line, 0, found.start())
         start = found.start() if attribute_open is None else attribute_open.start()
         paren = WHITESPACE_RUN.match(line, found.end()).end()
         if line[paren:paren + 1] != "(":
             return line[start:].strip()
+
         end = closing_paren_end(line, paren)
         if end is None:
             return line[start:].strip()
-        if attribute_open is not None:
-            end = attribute_end(line, end)
-        return line[start:end].strip()
+
+        if attribute_open is None:
+            return line[start:end].strip()
+
+        bracket_end = attribute_end(line, end)
+        if bracket_end is None:
+            return line[start:].strip()
+        return line[start:bracket_end].strip()
 
     def closing_paren_end(line, open_index):
         """@returns `open_index` の `(` に対応する `)` の直後の位置。同じ行で閉じなければ None"""
@@ -118,9 +130,9 @@ def lint_suppression_violations(hook_input):
         return None
 
     def attribute_end(line, paren_end):
-        """@returns `paren_end` の後に(rustc の空白を挟んで)`]` が続けばその直後の位置、続かなければ `paren_end`"""
+        """@returns `paren_end` の後に(rustc の空白を挟んで)`]` が続けばその直後の位置、続かなければ None"""
         bracket = WHITESPACE_RUN.match(line, paren_end).end()
-        return bracket + 1 if line[bracket:bracket + 1] == "]" else paren_end
+        return bracket + 1 if line[bracket:bracket + 1] == "]" else None
 
     if extension in SCRIPT_EXTENSIONS:
         return code_style_report(hook_input, extension, violations_with(SCRIPT_SUPPRESSION, script_key))

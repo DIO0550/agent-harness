@@ -91,6 +91,8 @@ overdeny|TS Edit: 既存の抑制の -- 以降の理由だけを書き換える�
 miss|TS Edit: 既存の抑制を消して同じ綴りの抑制を別のコードの前に足す編集は通してしまう|a.ts|/* eslint-disable-next-line no-console */ console.log(1);@@foo();@@|/* eslint-disable-next-line no-console */ console.log(1);@@foo();|console.log(1);@@/* eslint-disable-next-line no-console */ foo();
 pass|TS Edit: old_string が見つからない編集は（抑制を含んでも）通す|a.ts|const a = 1;@@|nothing|// eslint-disable-next-line no-console@@console.log(1);
 pass|TS Edit: CRLF のファイルで既存の抑制の行を残す編集は通す|a.ts|// eslint-disable-next-line no-console␍@@console.log(1);␍@@const b = 1;␍@@|const b = 1;|const b = 2;
+miss|TS Edit: 複数行のブロックコメントの /* eslint-disable の 2 行目に規則を足す編集は通してしまう|a.ts|/* eslint-disable@@  no-console@@*/@@const a = 1;@@|  no-console|  no-console,@@  no-debugger
+miss|TS Edit: 範囲の終わりの /* eslint-enable */ を消して範囲を広げる編集は通してしまう|a.ts|/* eslint-disable no-console */@@console.log(1);@@/* eslint-enable no-console */@@console.log(2);@@|/* eslint-enable no-console */@@|
 CASES
 report_cases_ran "TS の Edit の表" "$cases_before"
 
@@ -121,6 +123,7 @@ pass|Rust: .expect("msg") は通す|a.rs|fn f(r: Option<u8>) -> u8 { r.expect("m
 pass|Rust: Result::expect( は通す|a.rs|fn f(r: Result<u8, ()>) -> u8 { Result::expect(r, "msg") }@@
 overdeny|Rust: allow という名前の関数の定義も止める（層 2 と同じ）|a.rs|fn allow() {}@@
 overdeny|Rust: doc の中の allow( も止める（層 2 と同じ）|a.rs|/// call allow(x) here@@fn f() {}@@
+overdeny|Rust: 修飾しない呼び出し allow(x) も止める（層 2 と同じ）|a.rs|fn f() { allow(1); }@@
 miss|Rust: 属性名をマクロの変数で渡す #[$l(dead_code)] は見ない|a.rs|macro_rules! m { ($l:ident) => { #[$l(dead_code)] fn f() {} }; }@@
 miss|Rust: Cargo.toml の [lints] で切る形は見ない|Cargo.toml|[lints.rust]@@dead_code = "allow"@@
 CASES
@@ -136,6 +139,7 @@ deny|Rust Edit: 既存の属性の対象の lint を書き換える編集を止�
 deny|Rust Edit: 外側の #[allow] を内側の #![allow] に書き換える編集を止める|a.rs|#[allow(dead_code)]@@fn f() {}@@|#[allow|#![allow
 miss|Rust Edit: 複数行の属性の 2 行目の lint を書き換える編集は通してしまう|a.rs|#[allow(@@    dead_code,@@)]@@fn f() {}@@|dead_code|unused
 miss|Rust Edit: cfg_attr の条件を広げる編集は通してしまう|a.rs|#[cfg_attr(test, allow(dead_code))]@@fn f() {}@@|cfg_attr(test,|cfg_attr(any(test, feature = "x"),
+deny|Rust Edit: 文字列の中に ) を持つ属性に lint を足す編集を止める|a.rs|#[allow(dead_code, reason = "a)b")]@@fn f() {}@@|")]|", unused)]
 CASES
 report_cases_ran "Rust の Edit の表" "$cases_before"
 
