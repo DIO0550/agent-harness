@@ -69,7 +69,8 @@ Rust の規範。共通の規範（`rules/coding/coding.md` ほか）に足す�
 
 ## 禁止事項
 
-- `#[allow]` などで lint を抑えない。抑えたくなったら設計を変える（`dead_code` なら lib と bin に分ける）
+- `#[allow]` などで lint を抑えない。deny / forbid 以外の水準（`allow` / `expect` / `warn`）を付けた lint の属性を書かない（水準を上げる `warn` も含む）。
+  抑えたくなったら設計を変える（`dead_code` なら lib と bin に分ける）
 - `unsafe` を使わない
 
 ## 外部プロセスを要するテスト

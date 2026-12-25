@@ -6,7 +6,7 @@
 # 使い方: bash harness/githooks/rust/lints-inheritance.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 受けていない crate が無ければ何も出さずに exit 0。
 # あれば、見出しの下に受けていない crate の package の名前を 1 行ずつ出して exit 1。
-# 検査できなかったとき(jq が無い / cargo metadata からメンバーを読めない / メンバーの Cargo.toml を読めない /
+# 検査できなかったとき(根を 2 つ以上渡した / jq が無い / cargo metadata からメンバーを読めない / メンバーの Cargo.toml を読めない /
 # メンバーの Cargo.toml に 3 重引用符がある)は、理由を `lints-inheritance: <理由>` で標準エラーへ出して exit 2。
 #
 # 手続きのスクリプトで、関数は cargo metadata の読み取りと Cargo.toml の 1 本の読み分けの補助。ファイル名は手続きの名前にする。
@@ -34,6 +34,11 @@
 # macOS の /bin/bash(3.2)でも走るよう、連想配列・`mapfile` など bash 4 以降の機能は使わない。
 
 set -uo pipefail
+
+if [ "$#" -gt 1 ]; then
+  printf 'lints-inheritance: 根は 1 つまでです(使い方: bash harness/githooks/rust/lints-inheritance.sh [<workspace の根>]、受け取った根の数: %s)\n' "$#" >&2
+  exit 2
+fi
 
 root="${1:-.}"
 

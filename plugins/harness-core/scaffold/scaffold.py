@@ -292,7 +292,7 @@ def placeholder_values(values, imported_rule_names):
     }
 
 
-def pre_push_checks(check_commands):
+def pre_push_check_command_lines(check_commands):
     """pre-push の末尾に置く、検査コマンドを 1 つずつ走らせる行を返す。"""
     if not check_commands:
         return NoCheckCommands
@@ -358,7 +358,7 @@ def generated_files(library, values, templates=Templates):
         if path == PrePushPath:
             own = {
                 **placeholders,
-                "check_commands": pre_push_checks(values["check_commands"]),
+                "check_commands": pre_push_check_command_lines(values["check_commands"]),
                 "stack_githooks": pre_push_stack_githooks(library, values["stacks"]),
             }
         if path == StackChecksPath:

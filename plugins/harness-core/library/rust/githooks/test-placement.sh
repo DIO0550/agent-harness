@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 単体テストが実装と同じファイルに書かれていないかの検査(`rules/rust.md`「共通の規範の読み替え」の testing の行)。
+# 単体テストが実装と同じファイルに書かれていないかの検査(`rules/rust.md`「共通の規範の読み替え」の `rules/testing/testing.md`「配置と命名」の行)。
 #
 # 使い方: bash harness/githooks/rust/test-placement.sh <根>   (<根> は crate の src のディレクトリ)
 # 置き場所を外れたテストを見出しの下に `<根>/<ファイル>:<行>: <行の中身>` で並べて exit 1。

@@ -5,13 +5,13 @@
 # 使い方: bash harness/githooks/rust/lint-level-attributes.sh   (引数は取らない)
 # リポジトリの根の git が追跡する `.rs` を読む。違反が無ければ何も出さずに exit 0。
 # 違反があれば、見出しの下に `<ファイル>:<行>: <行の中身>` を並べ替えて出し、exit 1。<ファイル> は根からのパス。
-# 検査できないとき(引数を渡した / git の作業ツリーの外 / 走査に失敗した)は、理由を `lint-level-attributes: <理由>` で
+# 検査できないとき(引数を渡した / git の作業ツリーの外 / 追跡するファイルを並べられない / 走査に失敗した)は、理由を `lint-level-attributes: <理由>` で
 # 標準エラーへ出して exit 2。
 #
 # 手続きのスクリプトで、関数は検査できなかったときに終える補助。ファイル名は手続きの名前にする。
 #
 # 拾う行
-# - 追跡するすべての `.rs`(`tests/` の下のフィクスチャも含む)で、語 `allow` / `expect` / `warn` の後に、
+# - 作業ツリーに通常ファイルとしてある追跡した `.rs`(`tests/` の下のフィクスチャも含む)で、語 `allow` / `expect` / `warn` の後に、
 #   空白を挟んでよいとして `(`・`//`・`/*`・行末のどれかが続く行。外側の `#[..]`・内側の `#![..]`・
 #   `cfg_attr` の中・生の識別子(`r#allow`)を区別せずに拾う
 # - 語と後ろのあいだの空白は、rustc が空白とみなす字(下の `rustc_whitespace_pattern`)で数える
@@ -85,18 +85,31 @@ $0 ~ ENVIRON["LINT_LEVEL_PATTERN"] {
 }
 '
 
-# 作業ツリーに通常ファイルとしてある追跡した `.rs` を、NUL 区切りで一時ファイルへ並べる(bash の変数は NUL を持てない)。
-regular_files="$(mktemp)" || exit_unavailable '追跡するファイルの一覧を置く一時ファイルを作れません'
-trap 'rm -f -- "$regular_files"' EXIT
+# 追跡する `.rs` と、そのうち作業ツリーに通常ファイルとしてあるものを、NUL 区切りで一時ファイルへ並べる
+# (bash の変数は NUL を持てない)。
+tracked_files="$(mktemp)" || exit_unavailable '追跡するファイルの一覧を置く一時ファイルを作れません'
+regular_files="$(mktemp)" || {
+  rm -f -- "$tracked_files"
+  exit_unavailable '追跡するファイルの一覧を置く一時ファイルを作れません'
+}
+trap 'rm -f -- "$tracked_files" "$regular_files"' EXIT
+
+git ls-files -z -- '*.rs' >"$tracked_files"
+ls_files_status=$?
+if [ "$ls_files_status" -ne 0 ]; then
+  exit_unavailable "git ls-files で追跡するファイルを並べられません(終了コード $ls_files_status)"
+fi
+
 regular_count=0
 while IFS= read -r -d '' path; do
   [ -f "$path" ] || continue
   [ -L "$path" ] && continue
   printf '%s\0' "$path" >>"$regular_files"
   regular_count=$((regular_count + 1))
-done < <(git ls-files -z -- '*.rs')
+done <"$tracked_files"
 
-# 0 件で awk を呼ぶと、awk が標準入力(pre-push なら push する ref の一覧)を読むので呼ばない。
+# 一覧を awk の引数で直に渡す形にすると、0 件のとき awk が標準入力(pre-push なら push する ref の一覧)を読む。
+# その書き換えでも崩れないよう、件数で先に抜ける。
 if [ "$regular_count" -eq 0 ]; then
   exit 0
 fi

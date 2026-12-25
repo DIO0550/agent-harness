@@ -5,14 +5,16 @@
 # 使い方: bash harness/githooks/rust/pre-push-checks.sh
 # リポジトリの根の追跡する Cargo.toml から crate を並べ、test-placement.sh・lint-level-attributes.sh・lints-inheritance.sh を
 # 呼ぶ。どれかが 0 以外で終わっても残りを走らせ、1 つでも 0 以外なら exit 1。どれも通れば exit 0。
-# cargo か jq が無ければ、lints-inheritance.sh だけを飛ばしたことを出す。
+# 追跡する Cargo.toml を並べられなければ、理由を `pre-push: <理由>` で標準エラーへ出し、検査を呼ばずに exit 2。
+# workspace の根があり、cargo か jq が無ければ、その根ごとに lints-inheritance.sh を飛ばしたことを出す。
 #
 # 手続きのスクリプトで、関数は検査を 1 つ呼ぶ補助と Cargo.toml の読み分けの補助。ファイル名は手続きの名前にする。
 #
 # 照らす Cargo.toml は、`git ls-files` が出すもののうち、作業ツリーに通常ファイルとしてあり、パスに `tests` という段を
 # 持たないもの。そのうち
 # - `<ディレクトリ>/src` がディレクトリなら、test-placement.sh を `<ディレクトリ>/src` で呼ぶ
-# - workspace の根と読めば、lints-inheritance.sh を `<ディレクトリ>` で呼ぶ(cargo と jq が両方あるときだけ)。workspace の根と
+# - workspace の根と読めば、lints-inheritance.sh を `<ディレクトリ>` で呼ぶ(cargo と jq が両方あるときだけ。無ければその根について
+#   飛ばしたことを出す)。workspace の根と
 #   読むのは、`[workspace]` か `[workspace.` で始まる見出しを持つものと、最初の見出しより前に `workspace =` / `workspace.` の
 #   キーを持つもの
 # lint-level-attributes.sh は Cargo.toml に依らず、引数なしで 1 回呼ぶ(リポジトリの根の追跡する `.rs` を読む)。
@@ -68,23 +70,39 @@ is_workspace_root() {
 has_lints_tools=no
 command -v cargo >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && has_lints_tools=yes
 
+# 追跡する Cargo.toml を NUL 区切りで一時ファイルへ並べる(bash の変数は NUL を持てない)。
+manifests="$(mktemp)" || {
+  echo "pre-push: 追跡する Cargo.toml の一覧を置く一時ファイルを作れません" >&2
+  exit 2
+}
+trap 'rm -f -- "$manifests"' EXIT
+
+git ls-files -z -- Cargo.toml '*/Cargo.toml' >"$manifests"
+ls_files_status=$?
+if [ "$ls_files_status" -ne 0 ]; then
+  echo "pre-push: git ls-files で追跡する Cargo.toml を並べられないため、rust の検査ができません(終了コード $ls_files_status)" >&2
+  exit 2
+fi
+
 while IFS= read -r -d '' manifest; do
   [ -f "$manifest" ] || continue
   [ -L "$manifest" ] && continue
   case "/$manifest" in
     */tests/*) continue ;;
   esac
+
   crate_dir="$(dirname -- "$manifest")"
   src_dir="src"
   [ "$crate_dir" = . ] || src_dir="$crate_dir/src"
   [ -d "$src_dir" ] && run_rust_check test-placement "$src_dir"
+
   is_workspace_root "$manifest" || continue
   if [ "$has_lints_tools" = no ]; then
     echo "pre-push: cargo か jq が無いため、workspace の lints の継承の検査を飛ばします($crate_dir)"
     continue
   fi
   run_rust_check lints-inheritance "$crate_dir"
-done < <(git ls-files -z -- Cargo.toml '*/Cargo.toml')
+done <"$manifests"
 
 run_rust_check lint-level-attributes
 
