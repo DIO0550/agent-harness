@@ -1,4 +1,4 @@
-"""`block-code-style-violation.sh` の Python と Rust の検出器が共有する、報告の組み立て。
+"""`block-code-style-violation.sh` の Python と Rust の検出器と `block-lint-suppression.sh` の検出器が共有する、報告の組み立て。
 
 PreToolUse の入力(Edit / Write / MultiEdit)から書き換え前と書き換え後の内容を組み、検出器が渡す違反の一覧を両方に当てて、
 書き換えで増えた違反だけを 1 件 1 行の報告にする。検出器は `-I` で走るのでこのファイルを import できず、`importlib` で読む。
@@ -13,10 +13,10 @@ import os
 def code_style_report(hook_input, extension, violations_in):
     """1 ファイルの書き換えで増えた違反を、報告の本文と終了コードにして返す。
 
-    違反は `key`(規則と報告の本文。行番号を含めない)で突き合わせ、書き換え前に同じ `key` の違反が残っていない分を増えたとみなす。
+    違反は検出器が決める `key`(行番号を含めない)で突き合わせ、書き換え前に同じ `key` の違反が残っていない分を増えたとみなす。
 
     @param hook_input PreToolUse の入力
-    @param extension 検出器が見る拡張子(`.py` / `.rs`)
+    @param extension 検出器が見る拡張子(`.py` / `.rs` / `.ts` など)
     @param violations_in ファイルの内容を受け取り、違反の一覧(`rule` / `line` / `message` / `key` を持つ辞書)を返す関数。
         読めない内容なら None を返す
     @returns (報告の本文, 終了コード)。報告の行は `[<規則>] <ファイルの絶対パス>:<行>: <本文>`。増えた違反が無い・拡張子が

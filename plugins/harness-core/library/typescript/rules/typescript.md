@@ -60,3 +60,4 @@ TypeScript の規範。共通の規範（`rules/coding/coding.md` ほか）に�
   値が id や union の値そのもの（キーが値の別名）のときだけ
 - フォルダを 1 つのモジュールにするなら `index.ts` を入口にし、外から内部のファイルを直接 import しない。
   `index.ts` から export するのは外に要るものだけ
+- lint を抑えるコメント（`biome-ignore`・`eslint-disable`・`oxlint-disable` の類）を書かない。抑えたくなったらコードを直す
