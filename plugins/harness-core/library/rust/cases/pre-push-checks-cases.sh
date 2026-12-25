@@ -214,6 +214,37 @@ track shared/Cargo.toml crates/l/Cargo.toml crates/l/src/lib.rs || exit 1
 report_case "$root_crate_calls" "$(calls_of . "$path_with_cargo" '')" \
   "辿れるシンボリックリンクの crates/l/Cargo.toml は、crates/l/src/ が実在しても照らさない"
 
+place_repo || exit 1
+place_root_crate || exit 1
+printf 'not an index' >"$repo/.git/index" || exit 1
+report_case 'calls=(無し) exit=2' "$(calls_of . "$path_with_cargo" '')" \
+  "git ls-files が落ちれば（壊れた index）、検査を 1 つも呼ばずに exit 2"
+
+place_repo || exit 1
+put Cargo.toml $'[workspace]\nmembers = ["crates/*"]\n' && track Cargo.toml || exit 1
+put crates/a/Cargo.toml $'[package]\nname = "a"\nworkspace = "../.."\nversion = "0.1.0"\nedition = "2024"\n' &&
+  put crates/a/src/lib.rs '' && track crates/a/Cargo.toml crates/a/src/lib.rs || exit 1
+report_case "$member_a_calls" "$(calls_of . "$path_with_cargo" '')" \
+  "[package] の下の workspace = \"../..\" を持つメンバーは workspace の根と読まない"
+
+place_repo || exit 1
+put Cargo.toml $'workspace.members = ["crates/a"]\n' && track Cargo.toml || exit 1
+place_member_crates a || exit 1
+report_case "$member_a_calls" "$(calls_of . "$path_with_cargo" '')" \
+  "最初の見出しより前の workspace.members = [..] を持つ根でも lints-inheritance を呼ぶ"
+
+place_repo || exit 1
+put Cargo.toml "${package_toml}description = \"see [workspace]\""$'\n' && put src/lib.rs '' && track Cargo.toml src/lib.rs || exit 1
+report_case "$root_crate_calls" "$(calls_of . "$path_with_cargo" '')" \
+  "値の文字列の中の [workspace] は見出しと読まない"
+
+place_repo || exit 1
+place_root_crate || exit 1
+put crates/x/old-Cargo.toml "$package_toml" && put crates/x/src/lib.rs '' || exit 1
+track crates/x/old-Cargo.toml crates/x/src/lib.rs || exit 1
+report_case "$root_crate_calls" "$(calls_of . "$path_with_cargo" '')" \
+  "名前が Cargo.toml で終わるだけのファイル（crates/x/old-Cargo.toml）は照らさない"
+
 report_cases_ran pre-push-checks "$cases_before"
 
 exit "$cases_failed"

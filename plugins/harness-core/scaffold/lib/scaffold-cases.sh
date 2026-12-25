@@ -2344,6 +2344,29 @@ run_scaffold apply "$real_library" >/dev/null
 report_case 'exit=0 置き場所=無 水準=無' "$(pre_push_result Cargo.toml "$rust_package_toml" src/lib.rs "$inline_tests_lib")" \
   "rust を選ばなければ、テストを実装のファイルに持つ crate でも pre-push は通る"
 
+# 入口を呼ぶ行の見出し・検査が無いときのコメント・ディレクトリの入口（フィクスチャのライブラリ）
+
+new_repo
+write_detected_stacks '["hooked-alpha"]'
+run_scaffold apply "$hooked_library" >/dev/null
+report_case 'echo "pre-push: hooked-alpha の検査（harness/githooks/hooked-alpha/pre-push-checks.sh）"' \
+  "$(awk '$0 == "bash harness/githooks/hooked-alpha/pre-push-checks.sh </dev/null" { print previous; exit } { previous = $0 }' \
+    "$repo/harness/githooks/pre-push" 2>/dev/null)" \
+  "pre-push は入口を呼ぶ行の直前に、どのスタックの検査かを echo で出す"
+
+new_repo
+write_detected_stacks '["fixture-stack"]'
+run_scaffold apply "$hooked_library" >/dev/null
+report_case 1 "$(grep -c '^# library のスタックの検査は無い' "$repo/harness/githooks/pre-push" 2>/dev/null)" \
+  "githooks を持つスタックを選ばなければ、pre-push の置き場には検査が無いことを書いたコメントを 1 行だけ置く"
+
+directory_entry_library="$work/directory-entry-library"
+rm -rf "${directory_entry_library:?}"
+cp -R "$fixture_library" "$directory_entry_library" || exit 1
+add_githooks_stack "$directory_entry_library" directory-entry pre-push-checks.sh/inner.sh || exit 1
+report_case missing-githooks-entry "$(problem_kinds_of "$directory_entry_library")" \
+  "githooks/pre-push-checks.sh がディレクトリなら、入口が無いとして check-library は missing-githooks-entry"
+
 report_cases_ran scaffold "$cases_before"
 
 exit "$cases_failed"

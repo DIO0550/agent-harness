@@ -5,8 +5,9 @@
 # 使い方: bash harness/githooks/rust/pre-push-checks.sh
 # リポジトリの根の追跡する Cargo.toml から crate を並べ、test-placement.sh・lint-level-attributes.sh・lints-inheritance.sh を
 # 呼ぶ。どれかが 0 以外で終わっても残りを走らせ、1 つでも 0 以外なら exit 1。どれも通れば exit 0。
-# 追跡する Cargo.toml を並べられなければ、理由を `pre-push: <理由>` で標準エラーへ出し、検査を呼ばずに exit 2。
-# workspace の根があり、cargo か jq が無ければ、その根ごとに lints-inheritance.sh を飛ばしたことを出す。
+# 検査できないとき(検査の置き場へ移れない / git の作業ツリーの外 / 根へ移れない / 追跡する Cargo.toml を並べられない)は、
+# 理由を `pre-push: <理由>` で標準エラーへ出し、検査を呼ばずに exit 2。
+# cargo か jq が無いときの lints-inheritance.sh の扱いは下の一覧の 2 つ目。
 #
 # 手続きのスクリプトで、関数は検査を 1 つ呼ぶ補助と Cargo.toml の読み分けの補助。ファイル名は手続きの名前にする。
 #
@@ -14,9 +15,8 @@
 # 持たないもの。そのうち
 # - `<ディレクトリ>/src` がディレクトリなら、test-placement.sh を `<ディレクトリ>/src` で呼ぶ
 # - workspace の根と読めば、lints-inheritance.sh を `<ディレクトリ>` で呼ぶ(cargo と jq が両方あるときだけ。無ければその根について
-#   飛ばしたことを出す)。workspace の根と
-#   読むのは、`[workspace]` か `[workspace.` で始まる見出しを持つものと、最初の見出しより前に `workspace =` / `workspace.` の
-#   キーを持つもの
+#   飛ばしたことを出す)。workspace の根と読むのは、`[workspace]` か `[workspace.` で始まる見出しを持つものと、
+#   最初の見出しより前に `workspace =` / `workspace.` のキーを持つもの
 # lint-level-attributes.sh は Cargo.toml に依らず、引数なしで 1 回呼ぶ(リポジトリの根の追跡する `.rs` を読む)。
 #
 # 見ない形
@@ -36,10 +36,16 @@ set -uo pipefail
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || {
   echo "pre-push: rust の検査の置き場へ移れません" >&2
-  exit 1
+  exit 2
 }
-top="$(git rev-parse --show-toplevel)" || exit 1
-CDPATH='' cd -- "$top" || exit 1
+top="$(git rev-parse --show-toplevel)" || {
+  echo "pre-push: git の作業ツリーの外では rust の検査ができません" >&2
+  exit 2
+}
+CDPATH='' cd -- "$top" || {
+  echo "pre-push: $top へ移れないため、rust の検査ができません" >&2
+  exit 2
+}
 
 failed=0
 
@@ -51,7 +57,7 @@ run_rust_check() {
   local name="$1"
   shift
   echo "pre-push: rust の $name${*:+ $*}"
-  bash "$here/$name.sh" "$@" || failed=1
+  bash "$here/$name.sh" "$@" </dev/null || failed=1
 }
 
 # Cargo.toml が workspace の根か。`[workspace]` か `[workspace.` で始まる見出しと、最初の見出しより前の

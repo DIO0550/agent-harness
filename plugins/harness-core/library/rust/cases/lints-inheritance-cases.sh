@@ -2,6 +2,7 @@
 #
 # workspace の lints の継承の検査(`library/rust/githooks/lints-inheritance.sh`)の判定表。移植元は lints-inheritance-cases.sh(0f37039)。
 # ケース名の頭の ID は移植元のもの。E9 は足した。
+# E10・E11 も足した。
 #
 # ケースごとに使い捨ての workspace を組み直し(根は `$work/ws`)、根を引数に渡して、本物の cargo と jq で検査を走らせる。
 # P1〜P5・D1〜D17・E1・E2・E5〜E7 は基準の workspace(中身は `place_inheriting_workspace`)に手を入れて組む。多くは presentation の
@@ -229,6 +230,18 @@ replace_presentation || exit 1
 path_lacking_jq="$(path_without jq "$work")" || exit 1
 report_case unavailable "$(check_verdict "$heading" '^lints-inheritance: jq が無いので検査できません' \
   env PATH="$path_lacking_jq" bash "$script" "$workspace")" 'E9 jq が無ければ検査できない'
+
+place_inheriting_workspace || exit 1
+report_case unavailable "$(check_verdict "$heading" '^lints-inheritance: 根は 1 つまでです.*受け取った根の数: 2' \
+  bash "$script" "$workspace" "$workspace")" 'E10 根を 2 つ渡すと、どちらも受けていても検査できない'
+
+place_inheriting_workspace || exit 1
+mkdir -p "$work/not-json-cargo" || exit 1
+printf '#!/bin/sh\necho "not json"\n' >"$work/not-json-cargo/cargo" || exit 1
+chmod +x "$work/not-json-cargo/cargo" || exit 1
+report_case unavailable "$(check_verdict "$heading" '^lints-inheritance: jq が .*cargo metadata の出力を読めません' \
+  env PATH="$work/not-json-cargo:$PATH" bash "$script" "$workspace")" \
+  'E11 cargo metadata の出力が JSON でなければ、jq が読めないことを出して検査できない'
 
 report_cases_ran lints-inheritance "$cases_before"
 

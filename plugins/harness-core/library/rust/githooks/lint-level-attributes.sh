@@ -4,7 +4,8 @@
 #
 # 使い方: bash harness/githooks/rust/lint-level-attributes.sh   (引数は取らない)
 # リポジトリの根の git が追跡する `.rs` を読む。違反が無ければ何も出さずに exit 0。
-# 違反があれば、見出しの下に `<ファイル>:<行>: <行の中身>` を並べ替えて出し、exit 1。<ファイル> は根からのパス。
+# 違反があれば、見出しの下に `<ファイル>:<行>: <行の中身>` を、<ファイル> のバイト順、同じファイルの中は行の順に並べて出し、
+# exit 1。<ファイル> は根からのパス。
 # 検査できないとき(引数を渡した / git の作業ツリーの外 / 追跡するファイルを並べられない / 走査に失敗した)は、理由を `lint-level-attributes: <理由>` で
 # 標準エラーへ出して exit 2。
 #
@@ -108,7 +109,7 @@ while IFS= read -r -d '' path; do
   regular_count=$((regular_count + 1))
 done <"$tracked_files"
 
-# 一覧を awk の引数で直に渡す形にすると、0 件のとき awk が標準入力(pre-push なら push する ref の一覧)を読む。
+# 一覧を awk の引数で直に渡す形にすると、0 件のとき awk が呼び出し元から受け継いだ標準入力を読む。
 # その書き換えでも崩れないよう、件数で先に抜ける。
 if [ "$regular_count" -eq 0 ]; then
   exit 0
@@ -125,5 +126,6 @@ if [ -z "$found" ]; then
 fi
 
 printf 'deny / forbid 以外の lint の水準(allow / expect / warn)を付けた属性があります:\n'
-printf '%s\n' "$found" | LC_ALL=C sort
+# `-s` は、`:` を含むパスで行の欄が数に読めなくても、awk が出した行の順(ファイルの中の行の順)を保つため。
+printf '%s\n' "$found" | LC_ALL=C sort -s -t: -k1,1 -k2,2n
 exit 1

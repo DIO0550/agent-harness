@@ -130,6 +130,22 @@ report_case unavailable "$(check_verdict "$heading" '^test-placement: .+/scan-fa
   env PATH="$work/failing-awk:$PATH" bash "$script" "$scan_fails")" \
   "走査（awk）に失敗したら、失敗したことを出して検査できない"
 
+# 根の外を指すシンボリックリンクの .rs。対照に根の中の a.rs に違反を 1 件置く。
+symlinked="$(root_with symlinked a.rs "$test_fn")" || exit 1
+mkdir -p "$work/outside" && printf '%s' "$test_fn" >"$work/outside/linked.rs" || exit 1
+ln -s "$work/outside/linked.rs" "$symlinked/linked.rs" || exit 1
+report_case deny "$(check_verdict "$heading" "$symlinked/a.rs:1: #[test]" bash "$script" "$symlinked")" \
+  "根の外のファイルを指すシンボリックリンクの .rs は、指す先に #[test] があっても照らさない"
+
+trailing_slash="$(root_with trailing-slash a.rs "$test_fn")" || exit 1
+report_case deny "$(check_verdict "$heading" "$trailing_slash/a.rs:1: #[test]" bash "$script" "$trailing_slash/")" \
+  "根を末尾の / 付きで渡しても、違反の行は <根>/<パス> を / 1 つで繋いで出す"
+
+# 末尾の #[cfg(test)] を次のファイルへ持ち越すと、find が並べた順に応じて b.rs の 1 行目か a.rs の 1 行目を拾う。
+report_case deny "$(verdict_of 'a.rs:2: #[test]' cfg-test-at-end \
+  a.rs $'mod first_a {}\n#[test]\n#[cfg(test)]\n' b.rs $'mod first_b {}\n#[cfg(test)]\n')" \
+  "ファイルの末尾の #[cfg(test)] は、次に読むファイルの最初のモジュールに掛けない"
+
 report_cases_ran test-placement "$cases_before"
 
 exit "$cases_failed"

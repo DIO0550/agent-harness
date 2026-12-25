@@ -2,6 +2,7 @@
 #
 # lint の水準の属性の検査(`library/rust/githooks/lint-level-attributes.sh`)の判定表。移植元は lint-level-attributes-cases.sh(c7ede07)。
 # ケース名の頭の ID は移植元のもの。D1・E1・P7 は引数を取らない形に合わせて置き換え、L22〜L24・P10〜P13・E3 は足した。
+# E4・O1 も足した(O1 は出す順を見るので、check_verdict を通さずに出力を直に比べる)。
 #
 # ケースごとに使い捨ての git リポジトリ(`$work/tree`)を組み直し、`place_tree` が置く crate(`crates/a/src/lib.rs` と、空の
 # `crates/a/src/m`・`crates/a/tests/fixtures`)に、決まったパス(多くは `crates/a/src/x.rs`)へ中身を直に書いて `git add` する。
@@ -362,6 +363,22 @@ run_at_root=(bash -c 'cd "$1" && bash "$2" "${@:3}"' _ "$tree" "$script")
 report_case unavailable "$(check_verdict "$heading" '^lint-level-attributes: 引数は取りません' \
   "${run_at_root[@]}" .)" \
   'E3 引数を渡すと、違反があっても何も読まずに使い方を出して検査できない'
+
+place_tree || exit 1
+printf '#[allow(dead_code)]\nfn g() {}\n' >"$x_rs" || exit 1
+track_tree || exit 1
+printf 'not an index' >"$tree/.git/index" || exit 1
+report_case unavailable "$(check_verdict "$heading" '^lint-level-attributes: git ls-files で追跡するファイルを並べられません' \
+  bash -c 'cd "$1" && bash "$2"' _ "$tree" "$script")" \
+  'E4 git ls-files が落ちれば（壊れた index）、違反があっても検査できない'
+
+# check_verdict は違反の行を整列してから比べるので、出した順はここで直に見る。
+place_tree || exit 1
+printf '#[allow(dead_code)]\nfn g() {}\n\n\n\n\n\n\n\n#[allow(unused)]\nfn h() {}\n' >"$x_rs" || exit 1
+track_tree || exit 1
+report_case 'crates/a/src/x.rs:1: #[allow(dead_code)] / crates/a/src/x.rs:10: #[allow(unused)]' \
+  "$(cd "$tree" && bash "$script" | grep -v "$heading" | awk 'NR > 1 { printf " / " } { printf "%s", $0 }')" \
+  'O1 同じファイルの違反は行の順に出す（1 行目が 10 行目より前）'
 
 report_cases_ran lint-level-attributes "$cases_before"
 
