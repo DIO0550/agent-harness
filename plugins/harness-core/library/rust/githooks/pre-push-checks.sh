@@ -6,5 +6,86 @@
 # リポジトリの根の追跡する Cargo.toml から crate を並べ、test-placement.sh・lint-level-attributes.sh・lints-inheritance.sh を
 # 呼ぶ。どれかが 0 以外で終わっても残りを走らせ、1 つでも 0 以外なら exit 1。どれも通れば exit 0。
 # cargo か jq が無ければ、lints-inheritance.sh だけを飛ばしたことを出す。
+#
+# 手続きのスクリプトで、関数は検査を 1 つ呼ぶ補助と Cargo.toml の読み分けの補助。ファイル名は手続きの名前にする。
+#
+# 照らす Cargo.toml は、`git ls-files` が出すもののうち、作業ツリーに通常ファイルとしてあり、パスに `tests` という段を
+# 持たないもの。そのうち
+# - `<ディレクトリ>/src` がディレクトリなら、test-placement.sh を `<ディレクトリ>/src` で呼ぶ
+# - workspace の根と読めば、lints-inheritance.sh を `<ディレクトリ>` で呼ぶ(cargo と jq が両方あるときだけ)。workspace の根と
+#   読むのは、`[workspace]` か `[workspace.` で始まる見出しを持つものと、最初の見出しより前に `workspace =` / `workspace.` の
+#   キーを持つもの
+# lint-level-attributes.sh は Cargo.toml に依らず、引数なしで 1 回呼ぶ(リポジトリの根の追跡する `.rs` を読む)。
+#
+# 見ない形
+# - パスに `tests` という段を持つ Cargo.toml(`tests/fixtures/<x>/` のような、統合テストの下に置いたフィクスチャの crate は
+#   このリポジトリのビルドに入らない)。`tests/` という名前のディレクトリに置いたメンバーの crate も test-placement.sh で
+#   照らさない(そのメンバーの lints の継承は根の lints-inheritance.sh が照らす。その下の `.rs` の属性は
+#   lint-level-attributes.sh が読む)
+# - シンボリックリンクの Cargo.toml(辿れるものも)と、追跡しているが作業ツリーに通常ファイルとして無いもの
+# - 追跡していない Cargo.toml
+# - 上の 3 形で書かない workspace(引用符で囲んだ `["workspace"]`・複数行に割った見出しなど)。lints-inheritance.sh を
+#   呼ばない側へ倒れる
+# - `GIT_DIR` を渡してサブディレクトリから呼ぶ形(`git rev-parse --show-toplevel` がサブディレクトリを返す)
+#
+# macOS の /bin/bash(3.2)でも走るよう、連想配列・`mapfile` など bash 4 以降の機能は使わない。
 
-exit 0
+set -uo pipefail
+
+here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || {
+  echo "pre-push: rust の検査の置き場へ移れません" >&2
+  exit 1
+}
+top="$(git rev-parse --show-toplevel)" || exit 1
+CDPATH='' cd -- "$top" || exit 1
+
+failed=0
+
+# 隣の検査を 1 つ呼び、見出しを出す。0 以外で終われば `failed` を立てる。
+#
+# @param $1 検査の名前(隣の `<名前>.sh`)
+# @param $2 以降 検査へ渡す引数
+run_rust_check() {
+  local name="$1"
+  shift
+  echo "pre-push: rust の $name${*:+ $*}"
+  bash "$here/$name.sh" "$@" || failed=1
+}
+
+# Cargo.toml が workspace の根か。`[workspace]` か `[workspace.` で始まる見出しと、最初の見出しより前の
+# `workspace =` / `workspace.` のキーを見る。
+#
+# @param $1 Cargo.toml のパス
+is_workspace_root() {
+  awk '
+    /^[ \t]*\[[ \t]*workspace[ \t]*[].]/ { found = 1; exit }
+    /^[ \t]*\[/ { headed = 1; next }
+    !headed && /^[ \t]*workspace[ \t]*[=.]/ { found = 1; exit }
+    END { exit !found }
+  ' "$1"
+}
+
+has_lints_tools=no
+command -v cargo >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && has_lints_tools=yes
+
+while IFS= read -r -d '' manifest; do
+  [ -f "$manifest" ] || continue
+  [ -L "$manifest" ] && continue
+  case "/$manifest" in
+    */tests/*) continue ;;
+  esac
+  crate_dir="$(dirname -- "$manifest")"
+  src_dir="src"
+  [ "$crate_dir" = . ] || src_dir="$crate_dir/src"
+  [ -d "$src_dir" ] && run_rust_check test-placement "$src_dir"
+  is_workspace_root "$manifest" || continue
+  if [ "$has_lints_tools" = no ]; then
+    echo "pre-push: cargo か jq が無いため、workspace の lints の継承の検査を飛ばします($crate_dir)"
+    continue
+  fi
+  run_rust_check lints-inheritance "$crate_dir"
+done < <(git ls-files -z -- Cargo.toml '*/Cargo.toml')
+
+run_rust_check lint-level-attributes
+
+exit "$failed"

@@ -357,6 +357,8 @@ report_case unavailable "$(check_verdict "$heading" '^lint-level-attributes: .*�
 place_tree || exit 1
 printf '#[allow(dead_code)]\nfn g() {}\n' >"$x_rs" || exit 1
 track_tree || exit 1
+# 上の run_at_root は bash -c の後ろに足した引数を検査へ渡さないので、渡す形に置き直す(このケースが最後)。
+run_at_root=(bash -c 'cd "$1" && bash "$2" "${@:3}"' _ "$tree" "$script")
 report_case unavailable "$(check_verdict "$heading" '^lint-level-attributes: 引数は取りません' \
   "${run_at_root[@]}" .)" \
   'E3 引数を渡すと、違反があっても何も読まずに使い方を出して検査できない'

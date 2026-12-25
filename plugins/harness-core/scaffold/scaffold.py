@@ -13,6 +13,7 @@ harness-sync が書き出した後のライブラリとテンプレートの変�
 plan / apply は `{"actions": [{"path", "action", "reason"}]}` を書く（action は create / same / conflict /
 merge / unsupported-stack / ci-unprepared）。apply が書くのは create と merge だけで、既存のファイルを上書きしない。
 `.claude/rules` は `rules/` への symlink として書き、`paths:` を持つ規約は AGENTS.md の `@rules/` に並べずここから読み込ませる。
+選んだスタックが `githooks/` を持てば、その中身を `harness/githooks/<スタック>/` へ写し、pre-push からその入口 `pre-push-checks.sh` を呼ぶ。
 diff は conflict の各パスについて、既存（a/）と生成したもの（b/）の unified diff を書く。
 check-library はライブラリの誤りを `<種別>: <場所>` で 1 行ずつ書いて exit 1、無ければ何も書かず exit 0。
 answers の誤り・detect の ambiguous を answers が解いていない（`unresolved: <kind>`）・ライブラリの誤り・
@@ -155,8 +156,8 @@ def library_problems(library):
         if present != listed:
             problems.append(f"rules-list-mismatch: {stack_dir.name}/stack.json の rules {listed} と rules/ の {present}")
         githooks_dir = stack_dir / StackGithooksDir
-        if githooks_dir.is_dir():
-            pass
+        if githooks_dir.is_dir() and not (githooks_dir / StackGithooksEntry).is_file():
+            problems.append(f"missing-githooks-entry: {stack_dir.name}/{StackGithooksDir}/{StackGithooksEntry}")
     for name, stacks in sorted(owners.items()):
         if len(stacks) > 1:
             problems.append(f"duplicate-rule-file: rules/{name}（{', '.join(stacks)}）")
@@ -300,12 +301,26 @@ def pre_push_checks(check_commands):
 
 def stack_githooks_files(library, stacks):
     """選んだスタックの `githooks/` の下のファイルを、書き出し先 `harness/githooks/<スタック>/<相対パス>` → 中身(bytes) で返す。"""
-    return {}
+    files = {}
+    for stack_dir in selected_stacks(library, stacks):
+        githooks_dir = stack_dir / StackGithooksDir
+        if not githooks_dir.is_dir():
+            continue
+        for path in sorted(item for item in githooks_dir.rglob("*") if item.is_file()):
+            files[f"harness/githooks/{stack_dir.name}/{path.relative_to(githooks_dir).as_posix()}"] = path.read_bytes()
+    return files
 
 
 def pre_push_stack_githooks(library, stacks):
     """pre-push に置く、`githooks/` の入口を持つスタックごとにその入口を呼ぶ行を返す（スタックの順。無ければ `NoStackGithooks`）。"""
-    return NoStackGithooks
+    lines = []
+    for stack_dir in selected_stacks(library, stacks):
+        if not (stack_dir / StackGithooksDir / StackGithooksEntry).is_file():
+            continue
+        entry = f"harness/githooks/{stack_dir.name}/{StackGithooksEntry}"
+        lines.append(f'echo "pre-push: {stack_dir.name} の検査（{entry}）"')
+        lines.append(f"bash {shlex.quote(entry)} </dev/null")
+    return "\n".join(lines) or NoStackGithooks
 
 
 def render(text, values):
