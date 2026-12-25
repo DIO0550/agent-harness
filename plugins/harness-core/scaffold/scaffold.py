@@ -59,6 +59,9 @@ StackChecksPath = ".github/workflows/stack-checks.yml"
 CiStepKeys = {"name", "run"}
 ActionsExpressionOpener = "${{"
 NoCheckCommands = "# 検査コマンドは無い（harness-init で検出・指定されなかった）"
+StackGithooksDir = "githooks"
+StackGithooksEntry = "pre-push-checks.sh"
+NoStackGithooks = "# library のスタックの検査は無い（選んだスタックのうち、library が検査を持つものが無い）"
 MarketplaceName = "agent-harness"
 PluginKey = "harness-core@agent-harness"
 MarketplaceSource = {"source": "github", "repo": "DIO0550/agent-harness"}
@@ -151,6 +154,9 @@ def library_problems(library):
         listed = sorted(stack.get("rules", []))
         if present != listed:
             problems.append(f"rules-list-mismatch: {stack_dir.name}/stack.json の rules {listed} と rules/ の {present}")
+        githooks_dir = stack_dir / StackGithooksDir
+        if githooks_dir.is_dir():
+            pass
     for name, stacks in sorted(owners.items()):
         if len(stacks) > 1:
             problems.append(f"duplicate-rule-file: rules/{name}（{', '.join(stacks)}）")
@@ -292,6 +298,16 @@ def pre_push_checks(check_commands):
     return "\n".join(f"run_check {shlex.quote(command)}" for command in check_commands)
 
 
+def stack_githooks_files(library, stacks):
+    """選んだスタックの `githooks/` の下のファイルを、書き出し先 `harness/githooks/<スタック>/<相対パス>` → 中身(bytes) で返す。"""
+    return {}
+
+
+def pre_push_stack_githooks(library, stacks):
+    """pre-push に置く、`githooks/` の入口を持つスタックごとにその入口を呼ぶ行を返す（スタックの順。無ければ `NoStackGithooks`）。"""
+    return NoStackGithooks
+
+
 def render(text, values):
     """`{{名前}}` を値で置き換える。"""
     for name, value in values.items():
@@ -314,6 +330,7 @@ def generated_files(library, values, templates=Templates):
             files[f"rules/{name}"] = content
             if not is_path_scoped(content):
                 imported_rule_names.append(name)
+    files.update(stack_githooks_files(library, values["stacks"]))
     placeholders = placeholder_values(values, imported_rule_names)
     ci = ci_checks(library, values)
     for template in sorted(path for path in templates.rglob("*") if path.is_file()):
@@ -324,7 +341,11 @@ def generated_files(library, values, templates=Templates):
         path = relative[: -len(TemplateSuffix)]
         own = placeholders
         if path == PrePushPath:
-            own = {**placeholders, "check_commands": pre_push_checks(values["check_commands"])}
+            own = {
+                **placeholders,
+                "check_commands": pre_push_checks(values["check_commands"]),
+                "stack_githooks": pre_push_stack_githooks(library, values["stacks"]),
+            }
         if path == StackChecksPath:
             if not ci.commands:
                 continue

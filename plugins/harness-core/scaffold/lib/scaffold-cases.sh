@@ -48,6 +48,7 @@ base_answers='{"summary":"テスト用のリポジトリ"}'
 # - `unsupported-stacks`: unsupported-stack のパス（`library/<スタック>`）から取り出したスタック名を整列した一覧
 # - `ci-unprepared-paths`: ci-unprepared のパスを plan に出た順に並べた一覧
 # - `paths`: action の付いたパスを整列した一覧
+# - `paths-under <接頭辞>`: action の付いたパスのうち、接頭辞で始まるものを整列した一覧
 # - `top <キー>`: 出力の最上位の値（文字列はそのまま、他は JSON。キーが無ければ `absent`）
 # - `action-of <パス>`: そのパスの `<action>`、reason が空でなければ `<action>:<reason>`（無ければ `absent`）
 # - `generated-of <パス>`: choices_template のそのパスの generated（無ければ `absent`）
@@ -109,6 +110,10 @@ def paths():
     return compact(sorted(entry["path"] for entry in actions))
 
 
+def paths_under(prefix):
+    return compact(sorted(entry["path"] for entry in actions if entry["path"].startswith(prefix)))
+
+
 def top(key):
     value = output.get(key, "absent")
     return value if isinstance(value, str) else compact(value)
@@ -134,6 +139,7 @@ modes = {
     "unsupported-stacks": unsupported_stacks,
     "ci-unprepared-paths": ci_unprepared_paths,
     "paths": paths,
+    "paths-under": paths_under,
     "top": top,
     "action-of": action_and_reason,
     "generated-of": generated_of,
@@ -2131,6 +2137,212 @@ apply_choices rules/coding/coding.md=take
 report_case "$unsynced_before" \
   "$(record_value 'record["files"][".claude/settings.json"]'):$(record_value 'record["files"]["harness/records/always-loaded-cap"]')" \
   "sync-apply の後も、files の .claude/settings.json と always-loaded-cap の記録は init のまま残る"
+
+# ---- library のスタックの githooks（層 2 の検査の書き出しと、pre-push からの呼び出し） ----
+
+hooked_library="$work/hooked-library"
+entryless_library="$work/entryless-library"
+
+# ライブラリに githooks/ を持つスタックを足す。規約は `<スタック>.md` を 1 本持ち、githooks/ の下のファイルの中身はそのパスを書いた 1 行。
+#
+# @param $1 ライブラリ
+# @param $2 スタック
+# @param $@ 残りは githooks/ からの相対パス
+add_githooks_stack() {
+  local library="$1" stack="$2" path
+  shift 2
+  mkdir -p "$library/$stack/rules" || return 1
+  printf '{"name":"%s","rules":["%s.md"]}\n' "$stack" "$stack" >"$library/$stack/stack.json"
+  printf '# %s の規約（フィクスチャ）\n' "$stack" >"$library/$stack/rules/$stack.md"
+  for path in "$@"; do
+    mkdir -p "$(dirname "$library/$stack/githooks/$path")" || return 1
+    printf '# %s/githooks/%s（フィクスチャ）\n' "$stack" "$path" >"$library/$stack/githooks/$path"
+  done
+}
+
+# フィクスチャのライブラリを写し、githooks/ を持つスタックを足したライブラリを作る。`hooked_library` は入口と入れ子の補助を持つ
+# `hooked-alpha`・`hooked-beta`、`entryless_library` は入口を持たない `entryless`（githooks/helper.sh だけ）を足す。
+build_githooks_libraries() {
+  rm -rf "${hooked_library:?}" "${entryless_library:?}"
+  cp -R "$fixture_library" "$hooked_library" && cp -R "$fixture_library" "$entryless_library" || return 1
+  add_githooks_stack "$hooked_library" hooked-alpha pre-push-checks.sh sub/helper.sh &&
+    add_githooks_stack "$hooked_library" hooked-beta pre-push-checks.sh sub/helper.sh &&
+    add_githooks_stack "$entryless_library" entryless helper.sh
+}
+
+# detect の stacks を書く。
+#
+# @param $1 stacks の JSON
+write_detected_stacks() {
+  printf '{"stacks":%s,"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}\n' "$1" >"$detect_json"
+}
+
+# 対象リポジトリの harness/githooks/ の下にあるディレクトリを、harness/githooks/ からの相対パスを整列した JSON で書く。
+stack_githooks_dirs() {
+  python3 -c '
+import json, os, sys
+root = sys.argv[1]
+found = sorted(name for name in os.listdir(root) if os.path.isdir(os.path.join(root, name))) if os.path.isdir(root) else []
+print(json.dumps(found, separators=(",", ":")))
+' "$repo/harness/githooks"
+}
+
+# 生成した pre-push が呼ぶスタックの入口（`bash <パス>/pre-push-checks.sh` で始まる行のパス）を、出てくる順に JSON で書く。
+pre_push_entry_calls() {
+  python3 -c '
+import json, re, sys
+try:
+    text = open(sys.argv[1], encoding="utf-8").read()
+except OSError:
+    text = ""
+print(json.dumps(re.findall(r"^ *bash (\S+/pre-push-checks\.sh)", text, re.M), separators=(",", ":")))
+' "$repo/harness/githooks/pre-push"
+}
+
+# 対象リポジトリの 2 つのファイルが、ライブラリの 2 つのファイルとバイト単位で同じかを書く。どちらかが無ければ `absent`、違えば `differs`。
+#
+# @param $1 ライブラリのスタックの githooks/ のディレクトリ
+# @param $2 対象リポジトリの書き出し先のディレクトリ（対象リポジトリからの相対パス）
+# @param $@ 残りは githooks/ からの相対パス
+same_githooks_files() {
+  local source_dir="$1" target_dir="$repo/$2" path
+  shift 2
+  for path in "$@"; do
+    [ -f "$target_dir/$path" ] || { printf 'absent'; return 0; }
+  done
+  for path in "$@"; do
+    cmp -s "$source_dir/$path" "$target_dir/$path" || { printf 'differs'; return 0; }
+  done
+  printf 'same'
+}
+
+# 対象リポジトリにファイルを置き（親のディレクトリも作る）、追跡に入れる。
+#
+# @param $1 対象リポジトリからの相対パス
+# @param $2 中身
+place_tracked_file() {
+  mkdir -p "$(dirname "$repo/$1")" && printf '%s' "$2" >"$repo/$1" && git -C "$repo" add -- "$1"
+}
+
+# 生成した pre-push を、git init して crate を追跡した対象リポジトリで標準入力を空にして走らせ、`exit=<N> 置き場所=<有|無> 水準=<有|無>` を書く。
+# 置き場所はテストの置き場所の検査の見出し、水準は lint の水準の検査の見出しが出力にあるか。pre-push が無ければ `absent`。
+#
+# @param $@ 対象リポジトリからの相対パスと中身を交互に並べた、crate のファイル
+pre_push_result() {
+  local output status placement=無 level=無
+  [ -f "$repo/harness/githooks/pre-push" ] || { printf 'absent'; return 0; }
+  git -C "$repo" init -q || { printf 'error(git init)'; return 0; }
+  while [ "$#" -ge 2 ]; do
+    if ! place_tracked_file "$1" "$2"; then
+      printf 'error(crate を置けない)'
+      return 0
+    fi
+    shift 2
+  done
+  output="$(cd "$repo" && bash harness/githooks/pre-push </dev/null 2>&1)"
+  status=$?
+  grep -qF 'テストが実装と同じファイルにあります' <<<"$output" && placement=有
+  grep -qF 'deny / forbid 以外の lint の水準' <<<"$output" && level=有
+  printf 'exit=%s 置き場所=%s 水準=%s' "$status" "$placement" "$level"
+}
+
+build_githooks_libraries || exit 1
+rust_package_toml=$'[package]\nname = "a"\nversion = "0.1.0"\nedition = "2024"\n'
+inline_tests_lib=$'pub fn f() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn f_is_one() {}\n}\n'
+out_of_line_lib=$'pub fn f() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests;\n'
+level_attribute_lib=$'#[allow(dead_code)]\nfn g() {}\n\n#[cfg(test)]\nmod tests;\n'
+split_tests=$'#[test]\nfn f_is_one() {}\n'
+
+# A: scaffold.py の形式（フィクスチャのライブラリ）
+
+new_repo
+write_detected_stacks '["hooked-alpha"]'
+report_case '["harness/githooks/hooked-alpha/pre-push-checks.sh","harness/githooks/hooked-alpha/sub/helper.sh"]' \
+  "$(run_scaffold plan "$hooked_library" | python3 -c "$projector" paths-under harness/githooks/hooked-alpha/ 2>/dev/null || printf 'error(json)')" \
+  "githooks を持つスタックを選ぶと、入れ子も含めて harness/githooks/<スタック>/ の同じ相対パスへ書き出す"
+
+new_repo
+write_detected_stacks '["hooked-alpha"]'
+run_scaffold apply "$hooked_library" >/dev/null
+report_case same \
+  "$(same_githooks_files "$hooked_library/hooked-alpha/githooks" harness/githooks/hooked-alpha pre-push-checks.sh sub/helper.sh)" \
+  "書き出した githooks のファイルは library の中身とバイト単位で同じ"
+
+new_repo
+write_detected_stacks '["fixture-stack"]'
+run_scaffold apply "$hooked_library" >/dev/null
+report_case 'paths=[] calls=0' "paths=$(stack_githooks_dirs) calls=$(grep -c 'pre-push-checks\.sh' "$repo/harness/githooks/pre-push" 2>/dev/null)" \
+  "githooks を持たないスタックだけを選ぶと、harness/githooks/ にスタックのフォルダを書き出さず、pre-push はスタックの入口を呼ばない"
+
+new_repo
+write_detected_stacks '["hooked-alpha"]'
+run_scaffold apply "$hooked_library" >/dev/null
+entry_line_wired=absent
+grep -qxF 'bash harness/githooks/hooked-alpha/pre-push-checks.sh </dev/null' "$repo/harness/githooks/pre-push" 2>/dev/null &&
+  entry_line_wired=present
+report_case present "$entry_line_wired" \
+  "githooks を持つスタックを選ぶと、pre-push がその入口を bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null の 1 行で呼ぶ"
+
+new_repo
+write_detected_stacks '["hooked-beta","hooked-alpha"]'
+run_scaffold apply "$hooked_library" >/dev/null
+report_case '["harness/githooks/hooked-beta/pre-push-checks.sh","harness/githooks/hooked-alpha/pre-push-checks.sh"]' \
+  "$(pre_push_entry_calls)" "2 つのスタックが githooks を持てば、pre-push は stacks の順に両方の入口を呼ぶ"
+
+report_case missing-githooks-entry "$(problem_kinds_of "$entryless_library")" \
+  "githooks/ を持つのに pre-push-checks.sh が無いスタックがあれば check-library は missing-githooks-entry"
+
+new_repo
+report_case 2 "$(plan_exit_code "$entryless_library")" "入口の無い githooks を持つライブラリでは plan が exit 2"
+
+applied_repo '["fixture-stack"]'
+copy_library
+mkdir -p "$changed_library_dir/fixture-stack/githooks" || exit 1
+printf '%s\n' '# 足した入口（フィクスチャ）' >"$changed_library_dir/fixture-stack/githooks/pre-push-checks.sh"
+report_case added "$(synced action-of harness/githooks/fixture-stack/pre-push-checks.sh)" \
+  "githooks の無い版で apply した対象に、ライブラリが githooks を足すと、sync-plan は入口を added で出す"
+report_case upstream-changed "$(synced action-of harness/githooks/pre-push)" \
+  "githooks の無い版で apply した対象に、ライブラリが githooks を足すと、sync-plan は pre-push を upstream-changed で出す"
+
+# B: 実ライブラリの rust の書き出し
+
+new_repo
+write_detected_stacks '["rust"]'
+report_case '["harness/githooks/rust/lint-level-attributes.sh","harness/githooks/rust/lints-inheritance.sh","harness/githooks/rust/pre-push-checks.sh","harness/githooks/rust/test-placement.sh"]' \
+  "$(run_scaffold plan "$real_library" | python3 -c "$projector" paths-under harness/githooks/rust/ 2>/dev/null || printf 'error(json)')" \
+  "実ライブラリで rust を選ぶと、rust の 4 本の検査スクリプトを書き出す"
+
+new_repo
+write_detected_stacks '["swift"]'
+run_scaffold apply "$real_library" >/dev/null
+report_case '[]' "$(stack_githooks_dirs)" "実ライブラリで swift を選ぶと、harness/githooks/ の下にスタックのフォルダを書き出さない"
+
+# H: 生成した pre-push を実際に走らせる（実ライブラリで rust を選んで apply した対象。workspace を置かないので cargo は要らない）
+
+new_repo
+write_detected_stacks '["rust"]'
+run_scaffold apply "$real_library" >/dev/null
+report_case 'exit=1 置き場所=有 水準=無' "$(pre_push_result Cargo.toml "$rust_package_toml" src/lib.rs "$inline_tests_lib")" \
+  "実装のファイルに mod tests { #[test] … } を持つ crate では、テストの置き場所で落ち、lint の水準の見出しは出ない"
+
+new_repo
+write_detected_stacks '["rust"]'
+run_scaffold apply "$real_library" >/dev/null
+report_case 'exit=1 置き場所=無 水準=有' \
+  "$(pre_push_result Cargo.toml "$rust_package_toml" src/lib.rs "$level_attribute_lib" src/tests.rs "$split_tests")" \
+  "#[allow(dead_code)] を持つ（テストは tests.rs に分けた）crate では lint の水準で落ち、置き場所の見出しは出ない"
+
+new_repo
+write_detected_stacks '["rust"]'
+run_scaffold apply "$real_library" >/dev/null
+report_case 'exit=0 置き場所=無 水準=無' \
+  "$(pre_push_result Cargo.toml "$rust_package_toml" src/lib.rs "$out_of_line_lib" src/tests.rs "$split_tests")" \
+  "テストを tests.rs に分けて属性の無い crate なら pre-push は通る"
+
+new_repo
+run_scaffold apply "$real_library" >/dev/null
+report_case 'exit=0 置き場所=無 水準=無' "$(pre_push_result Cargo.toml "$rust_package_toml" src/lib.rs "$inline_tests_lib")" \
+  "rust を選ばなければ、テストを実装のファイルに持つ crate でも pre-push は通る"
 
 report_cases_ran scaffold "$cases_before"
 

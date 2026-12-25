@@ -89,6 +89,18 @@ bash plugins/harness-core/scaffold/lib/scaffold-cases.sh
 echo "pre-push: harness-init の写しと原本の照合の判定表"
 bash plugins/harness-core/scaffold/lib/drift-cases.sh
 
+echo "pre-push: library の rust のテストの置き場所の検査の判定表"
+bash plugins/harness-core/library/rust/cases/test-placement-cases.sh
+
+echo "pre-push: library の rust の lint の水準の属性の検査の判定表"
+bash plugins/harness-core/library/rust/cases/lint-level-attributes-cases.sh
+
+echo "pre-push: library の rust の workspace の lints の継承の検査の判定表"
+bash plugins/harness-core/library/rust/cases/lints-inheritance-cases.sh
+
+echo "pre-push: library の rust の push 前の検査の入口の判定表"
+bash plugins/harness-core/library/rust/cases/pre-push-checks-cases.sh
+
 echo "pre-push: 道具やロケールが欠けて走らせられない行の判定表"
 bash plugins/harness-core/hooks/lib/unrunnable-cases.sh
 
