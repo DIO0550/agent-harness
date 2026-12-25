@@ -31,7 +31,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 
 規約を観点フォルダに分ける前の版で書き出したリポジトリでは `harness-sync` が古いパスを removed として出すので、そこで育てた判例は同じ観点のフォルダの `case-law.md` へ手で移す。
 
-このほか、検査コマンドに library の CI の準備手順があれば `.github/workflows/stack-checks.yml` も書き出す（スキル・エージェント・フックはどれも読まない）。
+このほか、検査コマンドに library の CI の準備手順があれば `.github/workflows/stack-checks.yml` も書き出し、選んだスタックが library に検査を持てば `harness/githooks/<スタック>/` も書き出して `harness/githooks/pre-push` から呼ぶ（どちらもスキル・エージェント・フックは読まない）。
 
 リポジトリのルート・origin・ブランチを要るフック（`block-parent-session-edit.sh` / `block-issue-without-flow-kind.sh` /
 `session-url-notice.sh` / `wire-githooks.sh` / `post-edit-rust.sh`）は、対象リポジトリを `CLAUDE_PROJECT_DIR` で見る（プラグインのフォルダはマーケットプレイスの

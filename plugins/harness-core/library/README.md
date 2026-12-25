@@ -1,6 +1,6 @@
 # library
 
-`harness-init` が対象リポジトリの `rules/` へ書き出す規範の集まり。1 つのフォルダが 1 つのスタックを持つ。
+`harness-init` が対象リポジトリの `rules/` へ書き出す規範（と、スタックによっては `harness/githooks/<スタック>/` へ書き出す push 前の検査）の集まり。1 つのフォルダが 1 つのスタックを持つ。
 書き出した後のライブラリの変更は、`harness-sync` が差分として対象リポジトリへ出す（取り込むかは人が選ぶ）。
 
 ## 形式
@@ -9,6 +9,10 @@
 library/<スタック>/
   stack.json            # {"name":"<スタック>","rules":["<スタック>.md"]}
   rules/<スタック>.md
+  githooks/             # 任意。対象リポジトリの harness/githooks/<スタック>/ へそのまま書き出す層 2 の検査
+    pre-push-checks.sh  # githooks/ を持つなら必須の入口。生成する pre-push がこれを 1 回呼ぶ
+    <検査>.sh
+  cases/                # 任意。githooks/ の判定表。書き出さず、agent-harness の run-case-tables.sh から走らせる
 ```
 
 - `name` はフォルダ名と同じにする
@@ -19,6 +23,8 @@ library/<スタック>/
 - 準備手順と検査コマンドの `run` は Actions の既定のシェル（`bash -e`）で走り、途中の行が失敗すればそこで止まる。pre-push は同じ検査コマンドを `-e` 無しの `bash -c` で走らせるので、`;` でコマンドをつないだ検査コマンドは、途中の失敗が pre-push では最後のコマンドの結果に隠れ、CI では落ちる、と動きが分かれうる
 - `common` だけは `rules/` を観点フォルダ `rules/<観点>/` に分け、規範の `.md` と判例の空の枠 `case-law.md`（自分だけを `paths:` に持つ）を並べる
 - スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）・`rule-upkeep.md`（規約・判例・記録）・`structure.md`（ソース・層・機能のフォルダらしい名前。モジュールの境界と置き場所の規範は、そこに置くコードを書くときだけ要る）は言語に依らない glob で、`dependencies.md`（依存の宣言と、取り込みの設定）は道具ごとのファイル名で絞り、`coding.md`・`comments.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
+- `githooks/` は任意。持つなら入口 `githooks/pre-push-checks.sh` を必ず置く（無ければ `scaffold.py check-library` が `missing-githooks-entry` を出す。書き出したのに誰も呼ばないファイルを作らないため）。中身は入れ子も含めて `harness/githooks/<スタック>/<相対パス>` へバイト単位で同じに書き出す。生成する pre-push は `bash <パス>` で呼ぶので実行権は要らない。検査が使う道具（cargo・jq など）が無ければ、入口が「飛ばします」を出して通す（pre-push の「ツールが無い環境では飛ばす」と同じ方針）
+- `cases/` は任意で、`githooks/` の判定表を置く。対象リポジトリへは書き出さず、agent-harness の `harness/githooks/run-case-tables.sh` へ 1 本ずつ足して走らせる
 
 ## 選ばれ方
 
@@ -31,9 +37,13 @@ library/<スタック>/
 `.github/workflows/stack-checks.yml` で走る。準備手順の無いツールの検査コマンドは CI に入れず、ツールごとに `ci_setup/<ツール>` の `ci-unprepared` として
 plan に出る（pre-push では今まで通り走る）。CI に入る検査コマンドが 1 つも無ければ `stack-checks.yml` は書き出さない。
 
+選んだスタックが `githooks/` を持てば、その中身を `harness/githooks/<スタック>/` へ書き出し、生成する pre-push が検査コマンドより前に、
+入口を持つスタックごとにスタックの順（`common`、`stacks` の順）で `bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null` を呼ぶ
+（標準入力の push する ref の一覧を検査へ渡さない）。入口が 0 以外で終われば push は止まる。入口を持つスタックが無ければ、その置き場はコメント 1 行になる。
+
 ## 判断の軸
 
-スタックの rules を書く・足すときに従う。
+スタックの rules と githooks を書く・足すときに従う。
 
 1. **言語に依らない核は書かず、そのスタックでの表し方だけを書く。** 核（その規則は誰の性質か・不正な状態を作れなくする・
    既定値で埋めない・生成時に検証する・語彙を閉じる・`rules/structure/structure.md` の構造の規範）を各スタックに書くと、複数のスタックを選んだ生成先で二重に載る
@@ -47,3 +57,6 @@ plan に出る（pre-push では今まで通り走る）。CI に入る検査コ
 6. **javascript はフォルダを置かない。** 元にできる JavaScript の規範が無い（detect が返しても `unsupported-stack` になる）
 7. **スタックの規約は `paths:` でそのスタックのファイル（設定ファイルを含む）に絞る。** 設定ファイルは本文が名指すものだけを入れる
 8. **CI の準備手順はツールごとに `run:` だけで書く。** `uses:` を許すと、公式以外のアクションの hash 固定と更新を library のスタックごとに持つことになる
+9. **`githooks/` に置く検査は、`rules/<スタック>.md` に規範があるものだけにする。** 検査の冒頭の doc はその規範の節を名指す。規範の無い検査を配ると、
+   生成先で何を守らせているのかを読む先が無い
+10. **`githooks/` にも 4 を広げ、判例・リポジトリ・移植元の名前を書かない。** 書き出した先で、指す先の無い名前になる

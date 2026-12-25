@@ -382,12 +382,19 @@ report_case 0 "$(plugin_inline_script_names_missing_count)" \
 
 # 対象リポジトリへ書き出す範囲で、綴りを含む行の数
 #
+# 実在するディレクトリだけを渡す。グロブが当たらないと grep が存在しないパスで落ち、`wc -l` が 0 を返して見落とすため。
+#
 # @param $@ grep に渡す綴りと追加のオプション
 written_lines_with() {
-  grep -r "$@" "$templates" "$plugin_root"/library/*/rules | wc -l | tr -d ' '
+  local dir
+  local written_dirs=("$templates")
+  for dir in "$plugin_root"/library/*/rules "$plugin_root"/library/*/githooks; do
+    [ -d "$dir" ] && written_dirs+=("$dir")
+  done
+  grep -r "$@" "${written_dirs[@]}" | wc -l | tr -d ' '
 }
 
-written_range="書き出す範囲（templates・各スタックの rules）"
+written_range="書き出す範囲（templates・各スタックの rules と githooks）"
 report_case 0 "$(written_lines_with -F 'plugins/harness-core')" "${written_range}に plugins/harness-core が無い"
 report_case 0 "$(written_lines_with -i -F 'design-composer')" "${written_range}に design-composer が無い"
 report_case 0 "$(written_lines_with -i -F 'tightrope')" "${written_range}に tightrope が無い"

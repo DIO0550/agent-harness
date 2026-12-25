@@ -13,6 +13,7 @@ harness-sync が書き出した後のライブラリとテンプレートの変�
 plan / apply は `{"actions": [{"path", "action", "reason"}]}` を書く（action は create / same / conflict /
 merge / unsupported-stack / ci-unprepared）。apply が書くのは create と merge だけで、既存のファイルを上書きしない。
 `.claude/rules` は `rules/` への symlink として書き、`paths:` を持つ規約は AGENTS.md の `@rules/` に並べずここから読み込ませる。
+選んだスタックが `githooks/` を持てば、その中身を `harness/githooks/<スタック>/` へ写し、pre-push からその入口 `pre-push-checks.sh` を呼ぶ。
 diff は conflict の各パスについて、既存（a/）と生成したもの（b/）の unified diff を書く。
 check-library はライブラリの誤りを `<種別>: <場所>` で 1 行ずつ書いて exit 1、無ければ何も書かず exit 0。
 answers の誤り・detect の ambiguous を answers が解いていない（`unresolved: <kind>`）・ライブラリの誤り・
@@ -59,6 +60,9 @@ StackChecksPath = ".github/workflows/stack-checks.yml"
 CiStepKeys = {"name", "run"}
 ActionsExpressionOpener = "${{"
 NoCheckCommands = "# 検査コマンドは無い（harness-init で検出・指定されなかった）"
+StackGithooksDir = "githooks"
+StackGithooksEntry = "pre-push-checks.sh"
+NoStackGithooks = "# library のスタックの検査は無い（選んだスタックのうち、library が検査を持つものが無い）"
 MarketplaceName = "agent-harness"
 PluginKey = "harness-core@agent-harness"
 MarketplaceSource = {"source": "github", "repo": "DIO0550/agent-harness"}
@@ -151,6 +155,9 @@ def library_problems(library):
         listed = sorted(stack.get("rules", []))
         if present != listed:
             problems.append(f"rules-list-mismatch: {stack_dir.name}/stack.json の rules {listed} と rules/ の {present}")
+        githooks_dir = stack_dir / StackGithooksDir
+        if githooks_dir.is_dir() and not (githooks_dir / StackGithooksEntry).is_file():
+            problems.append(f"missing-githooks-entry: {stack_dir.name}/{StackGithooksDir}/{StackGithooksEntry}")
     for name, stacks in sorted(owners.items()):
         if len(stacks) > 1:
             problems.append(f"duplicate-rule-file: rules/{name}（{', '.join(stacks)}）")
@@ -285,11 +292,35 @@ def placeholder_values(values, imported_rule_names):
     }
 
 
-def pre_push_checks(check_commands):
+def pre_push_check_command_lines(check_commands):
     """pre-push の末尾に置く、検査コマンドを 1 つずつ走らせる行を返す。"""
     if not check_commands:
         return NoCheckCommands
     return "\n".join(f"run_check {shlex.quote(command)}" for command in check_commands)
+
+
+def stack_githooks_files(library, stacks):
+    """選んだスタックの `githooks/` の下のファイルを、書き出し先 `harness/githooks/<スタック>/<相対パス>` → 中身(bytes) で返す。"""
+    files = {}
+    for stack_dir in selected_stacks(library, stacks):
+        githooks_dir = stack_dir / StackGithooksDir
+        if not githooks_dir.is_dir():
+            continue
+        for path in sorted(item for item in githooks_dir.rglob("*") if item.is_file()):
+            files[f"harness/githooks/{stack_dir.name}/{path.relative_to(githooks_dir).as_posix()}"] = path.read_bytes()
+    return files
+
+
+def pre_push_stack_githooks(library, stacks):
+    """pre-push に置く、`githooks/` の入口を持つスタックごとにその入口を呼ぶ行を返す（スタックの順。無ければ `NoStackGithooks`）。"""
+    lines = []
+    for stack_dir in selected_stacks(library, stacks):
+        if not (stack_dir / StackGithooksDir / StackGithooksEntry).is_file():
+            continue
+        entry = f"harness/githooks/{stack_dir.name}/{StackGithooksEntry}"
+        lines.append(f'echo "pre-push: {stack_dir.name} の検査（{entry}）"')
+        lines.append(f"bash {shlex.quote(entry)} </dev/null")
+    return "\n".join(lines) or NoStackGithooks
 
 
 def render(text, values):
@@ -314,6 +345,7 @@ def generated_files(library, values, templates=Templates):
             files[f"rules/{name}"] = content
             if not is_path_scoped(content):
                 imported_rule_names.append(name)
+    files.update(stack_githooks_files(library, values["stacks"]))
     placeholders = placeholder_values(values, imported_rule_names)
     ci = ci_checks(library, values)
     for template in sorted(path for path in templates.rglob("*") if path.is_file()):
@@ -324,7 +356,11 @@ def generated_files(library, values, templates=Templates):
         path = relative[: -len(TemplateSuffix)]
         own = placeholders
         if path == PrePushPath:
-            own = {**placeholders, "check_commands": pre_push_checks(values["check_commands"])}
+            own = {
+                **placeholders,
+                "check_commands": pre_push_check_command_lines(values["check_commands"]),
+                "stack_githooks": pre_push_stack_githooks(library, values["stacks"]),
+            }
         if path == StackChecksPath:
             if not ci.commands:
                 continue

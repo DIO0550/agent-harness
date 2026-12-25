@@ -46,5 +46,8 @@ else
   echo "pre-push: jq が無いため、閉じる Issue の検査と、同じ Issue を閉じる PR の知らせの判定表は飛ばします"
 fi
 
+# library のスタックが持つ検査（harness-init が選んだスタックのうち、library が検査を持つもの）
+{{stack_githooks}}
+
 # このリポジトリのスタックの検査（harness-init が検出し、人が確かめたもの）
 {{check_commands}}

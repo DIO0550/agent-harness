@@ -184,6 +184,12 @@ echo hook-canary
 ```
 
 - `pre-push` の「<コマンド> が無いため飛ばします」は、その検査が走らなかったことを示す。渡すときに書く
+- `pre-push` の library のスタックの検査（`harness/githooks/<スタック>/pre-push-checks.sh`）が落ちたら、そのスタックの規範
+  （`rules/<スタック>.md`）に合わない箇所が既存のコードにある。直すか、`harness/githooks/pre-push` からそのスタックの 2 行
+  （`echo "pre-push: <スタック> の検査…"` と `bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null`）を外すかを人に渡す
+  （勝手に直さない・外さない）。外すとそのスタックの検査がすべて走らなくなる。外した後、`harness-sync` がテンプレートの変更か、
+  入口を持つスタックの顔ぶれの変更で `pre-push` を `both-changed` として出すと（検査のスクリプトの中身の変更では出ない）、新しい生成物の側にはこの 2 行が戻った形で出る（外したままにするなら、
+  手で取り込むときに 2 行を入れない）
 - `echo hook-canary` は、プラグインのフックが発火するセッションなら拒否される。拒否されなければ、
   プラグインがまだ効いていない(Step 8 の「新しいセッション」)
 - [依存の公開からの期間](release-age.md)の手順で、道具ごとの判定を控える
@@ -193,7 +199,7 @@ echo hook-canary
 次を 1 つのメッセージで渡す。commit と PR は `commit` / `pull-request` スキルで行う(人が頼んだとき)。
 
 1. `apply` の `actions` を action ごとにまとめた一覧(`create` / `merge` / `same` / `conflict`)
-2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)と、`ci-unprepared` のツールとその検査コマンド(CI では走らず、pre-push だけで走る)
+2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)と、`ci-unprepared` のツールとその検査コマンド(CI では走らず、pre-push だけで走る)と、書き出した library のスタックの検査(`harness/githooks/<スタック>/`。pre-push から呼ぶ)
 3. Step 7 の配線の結果(向けた・残した・今のフックから呼ぶ)と、そのために変えたか作った作業ツリーのファイル、検査の各コマンドの終了コードと、飛ばした検査
 4. 人の作業
    - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
