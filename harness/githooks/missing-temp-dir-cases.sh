@@ -91,6 +91,7 @@ done <<'CASES'
 1|repo.XXXX|.github/scripts/check-plugin-version-bump-cases.sh|ケースのフォルダを作れないとき、版の上げ忘れの判定表は何も書かずに終わる
 1|repo.XXXX|plugins/harness-core/skills/implementation-flow/scripts/select-reviewers-cases.sh|ケースのフォルダを作れないとき、検証エージェントの選び方の判定表は何も書かずに終わる
 1|project.XXXXXX|plugins/harness-core/hooks/lib/code-style-cases.sh|ケースのフォルダを作れないとき、コード規約の判定表は何も書かずに終わる
+1|project.XXXXXX|plugins/harness-core/hooks/lib/lint-suppression-cases.sh|ケースのフォルダを作れないとき、lint 抑制の判定表は何も書かずに終わる
 CASES
 report_cases_ran "一時フォルダを作れない表" "$cases_before"
 
@@ -108,13 +109,14 @@ reporting_line='^ *(planted_dir="[$][(][m]ktemp -d[)]" [|][|] planted_dir=""|roo
 # shellcheck disable=SC2016
 printf 'made="$(%s -d)"\n' 'mk''temp' >"$work/control/control-cases.sh" || exit 1
 
-# 一時フォルダを作れなくても止まりも報告もしない行を持つ、判定表とその走行部を `<パス>(<行数>)` で並べる。リポジトリと対照の置き場を
-# 見る。コメントだけの行は見ない。git で引かない理由と `worktrees` を除く理由は `inherited-git-env-cases.sh` の `tables` にある。
+# 一時フォルダを作れなくても止まりも報告もしない行を持つ、判定表とその走行部・判定表が source する前提のファイル(`*-fixtures.sh`)を
+# `<パス>(<行数>)` で並べる。リポジトリと対照の置き場を見る。コメントだけの行は見ない。
+# git で引かない理由と `worktrees` を除く理由は `inherited-git-env-cases.sh` の `tables` にある。
 # あちらと違い、書き出し先へ写す `scaffold/templates/` の判定表も見る。
 tables_not_stopping() {
   local root
   for root in "$repo_root" "$work/control"; do
-    (cd "$root" && grep -rE --include='*-cases.sh' --include=case-table.sh --include=run-case-tables.sh \
+    (cd "$root" && grep -rE --include='*-cases.sh' --include='*-fixtures.sh' --include=case-table.sh --include=run-case-tables.sh \
       --exclude-dir=.git --exclude-dir=worktrees -- "$making_line" .)
   done |
     awk -v stopping="$stopping_line" -v reporting="$reporting_line" '
