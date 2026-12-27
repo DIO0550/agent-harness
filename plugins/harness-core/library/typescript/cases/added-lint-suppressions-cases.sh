@@ -140,6 +140,13 @@ put a.ts "$console_suppression"$'\n' && git -C "$repo" add -A || exit 1
 report_case 'pass(出力あり)' "$(verdict_at '' .)" \
   'B4 HEAD に commit が無ければ飛ばす（init の直後に pre-push を走らせる形）'
 
+start_repo || exit 1
+put a.ts "$console_suppression"$'\n' && commit_all on-origin || exit 1
+push_to_origin && set_origin_head || exit 1
+git -C "$repo" checkout -q --orphan fresh || exit 1
+report_case 'pass(出力あり)' "$(verdict_at '' .)" \
+  'origin/HEAD があっても HEAD に commit が無ければ飛ばす（共通の祖先が無いと読まない）'
+
 # 落とす形
 
 start_repo || exit 1
@@ -163,6 +170,11 @@ report_case deny "$(verdict_from_base "a.cts:1: $console_suppression")" 'D4 .cts
 start_repo || exit 1
 put a.jsx "$console_suppression"$'\nconsole.log(1);\n' && commit_all add || exit 1
 report_case deny "$(verdict_from_base "a.jsx:1: $console_suppression")" 'D5 .jsx の抑制も落とす'
+
+start_repo || exit 1
+put a.ts "$console_suppression"$'\n' && chmod 755 "$repo/a.ts" && commit_all add || exit 1
+report_case deny "$(verdict_from_base "a.ts:1: $console_suppression")" \
+  '実行できる mode（100755）の .ts の抑制も落とす'
 
 start_repo || exit 1
 put a.ts $'// biome-ignore lint/style/noVar: 理由\nvar a = 1;\n' && commit_all add || exit 1
@@ -199,6 +211,22 @@ base_commit="$(git -C "$repo" rev-parse HEAD)"
 put a.ts $'// eslint-disable-line x\343\200\200\n' && put_control && commit_all add || exit 1
 report_case deny "$(verdict_from_base "$control_violation")" \
   'N13 既存の抑制の行末に U+3000 を足しただけの書き換えは数えない（層 3 と同じく key の前後から落とす。対照だけ）'
+
+ws_chars=($'\t' $'\v' $'\f' $'\034' $'\035' $'\036' $'\037' ' ' $'\302\205' $'\302\240' $'\341\232\200' \
+  $'\342\200\200' $'\342\200\201' $'\342\200\202' $'\342\200\203' $'\342\200\204' $'\342\200\205' $'\342\200\206' \
+  $'\342\200\207' $'\342\200\210' $'\342\200\211' $'\342\200\212' $'\342\200\250' $'\342\200\251' $'\342\200\257' \
+  $'\342\201\237' $'\343\200\200')
+start_repo || exit 1
+ws_before="" ws_after=""
+for ws_index in "${!ws_chars[@]}"; do
+  ws_before+="// eslint-disable-line r$ws_index"$'\n'
+  ws_after+="// eslint-disable-line r$ws_index${ws_chars[$ws_index]}"$'\n'
+done
+put a.ts "$ws_before" && commit_all before || exit 1
+base_commit="$(git -C "$repo" rev-parse HEAD)"
+put a.ts "$ws_after" && put_control && commit_all add || exit 1
+report_case deny "$(verdict_from_base "$control_violation")" \
+  '既存の抑制の行末に str.strip() が落とす 27 字のどれを足しただけの書き換えも数えない（対照だけ）'
 
 start_repo || exit 1
 put a.ts "$console_suppression"$'\nconsole.log(1);\n// oxlint-disable-next-line no-debugger\ndebugger;\n' && commit_all add || exit 1
@@ -284,6 +312,21 @@ report_case deny "$(verdict_from_base "$control_violation")" \
   'N7 .js から .ts へ名前を変えたファイルの既存の抑制は数えない（対照だけ）'
 
 start_repo || exit 1
+put a.js "$moved_body" && commit_all before || exit 1
+base_commit="$(git -C "$repo" rev-parse HEAD)"
+git -C "$repo" mv a.js a.ts && printf '%s\n' '// eslint-disable-line added' >>"$repo/a.ts" && commit_all add || exit 1
+report_case deny "$(verdict_from_base 'a.ts:6: // eslint-disable-line added')" \
+  '.js から .ts へ名前を変えたうえで足した抑制は、新しいパスで足した分だけ出す'
+
+start_repo || exit 1
+git -C "$repo" config diff.renames false || exit 1
+put old.ts "$moved_body" && commit_all before || exit 1
+base_commit="$(git -C "$repo" rev-parse HEAD)"
+git -C "$repo" mv old.ts new.ts && put_control && commit_all add || exit 1
+report_case deny "$(verdict_from_base "$control_violation")" \
+  'リポジトリの設定が diff.renames=false でも、git mv で名前を変えたファイルの既存の抑制は数えない（対照だけ）'
+
+start_repo || exit 1
 put a.ts "$console_suppression"$'\nconsole.log(1);\n' && commit_all before || exit 1
 fork_point="$(git -C "$repo" rev-parse HEAD)"
 put a.ts $'console.log(1);\n' && commit_all removed-on-base || exit 1
@@ -314,6 +357,19 @@ report_case deny "$(verdict_from_base "$control_violation")" \
   'N11 抑制を持つファイルへのシンボリックリンク link.ts は見ない（対照だけ）'
 
 start_repo || exit 1
+put_control && git -C "$repo" add -A && git -C "$repo" update-index --add --cacheinfo "160000,$base_commit,dep.ts" &&
+  git -C "$repo" commit -q -m add || exit 1
+report_case deny "$(verdict_from_base "$control_violation")" \
+  '名前が .ts のサブモジュール（gitlink）は読まない（対照だけ）'
+
+start_repo || exit 1
+put target.txt $'x\n' && ln -s target.txt "$repo/link.ts" && commit_all before || exit 1
+base_commit="$(git -C "$repo" rev-parse HEAD)"
+rm -f "$repo/link.ts" && put link.ts "$console_suppression"$'\n' && commit_all add || exit 1
+report_case deny "$(verdict_from_base "link.ts:1: $console_suppression")" \
+  'シンボリックリンクを通常のファイルに変えて足した抑制を落とす（種類が変わったファイル）'
+
+start_repo || exit 1
 git -C "$repo" config color.ui always && git -C "$repo" config color.diff always || exit 1
 put a.ts "$console_suppression"$'\nconsole.log(1);\n' && commit_all add || exit 1
 report_case deny "$(verdict_from_base "a.ts:1: $console_suppression")" \
@@ -340,6 +396,14 @@ push_to_origin && set_origin_head || exit 1
 put_control && commit_all add || exit 1
 report_case deny "$(verdict_at "$control_violation" .)" \
   'B6 PRE_PUSH_BASE が無ければ origin/HEAD と比べ、そこに在った抑制は出さない'
+
+start_repo || exit 1
+put a.ts "$console_suppression"$'\nconsole.log(1);\n' && commit_all on-origin || exit 1
+push_to_origin && set_origin_head || exit 1
+git -C "$repo" remote set-url origin "$work/no-such-origin.git" || exit 1
+put_control && commit_all add || exit 1
+report_case deny "$(verdict_at "$control_violation" .)" \
+  'origin/HEAD があれば origin へ繋がずに比べる（origin に届かなくても、そこに在った抑制は出さず足した方だけ）'
 
 start_repo trunk || exit 1
 put a.ts "$console_suppression"$'\nconsole.log(1);\n' && commit_all on-origin || exit 1
@@ -396,6 +460,13 @@ commit_all add || exit 1
 report_case 'a.ts:2: // eslint-disable-line r2 / a.ts:10: // eslint-disable-line r10 / b.ts:3: // eslint-disable-line r3' \
   "$(cd "$repo" && PRE_PUSH_BASE="$base_commit" bash "$script" | grep -v "$heading" | awk 'NR > 1 { printf " / " } { printf "%s", $0 }')" \
   'O1 複数のファイルはパスのバイト順、同じファイルは行の順に出す（b.ts:3 の前に a.ts:10、a.ts:2 の後に a.ts:10）'
+
+start_repo || exit 1
+printf 'b.ts\na.ts\n' >"$work/order" && git -C "$repo" config diff.orderFile "$work/order" || exit 1
+put b.ts $'// eslint-disable-line r1\n' && put a.ts $'// eslint-disable-line r2\n' && commit_all add || exit 1
+report_case 'a.ts:1: // eslint-disable-line r2 / b.ts:1: // eslint-disable-line r1' \
+  "$(cd "$repo" && PRE_PUSH_BASE="$base_commit" bash "$script" | grep -v "$heading" | awk 'NR > 1 { printf " / " } { printf "%s", $0 }')" \
+  'リポジトリの設定 diff.orderFile が差分の順を変えても、パスのバイト順に出す'
 
 report_cases_ran added-lint-suppressions "$cases_before"
 

@@ -2362,6 +2362,16 @@ report_case '["Checkout","hooked-beta の検査（harness/githooks/hooked-beta/p
   "$(stack_githooks_workflow_shape)" \
   "stack-githooks.yml は Checkout の後に stacks の順で入口を呼ぶ step を並べ、fetch-depth: 2 と PRE_PUSH_BASE: HEAD^1 を持ち、ジョブの name は「library のスタックの githooks」"
 
+githooks_trigger=absent
+[ -f "$repo/.github/workflows/stack-githooks.yml" ] && githooks_trigger="$(python3 -c '
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+block = re.search(r"^on:\n((?:  .*\n)+)", text, re.M)
+print(" ".join(block.group(1).split()) if block else "no-on")
+' "$repo/.github/workflows/stack-githooks.yml")"
+report_case 'pull_request: types: [opened, synchronize, reopened]' "$githooks_trigger" \
+  "stack-githooks.yml は PR（マージコミットを checkout する）の opened・synchronize・reopened でだけ走る"
+
 report_case missing-githooks-entry "$(problem_kinds_of "$entryless_library")" \
   "githooks/ を持つのに pre-push-checks.sh が無いスタックがあれば check-library は missing-githooks-entry"
 
