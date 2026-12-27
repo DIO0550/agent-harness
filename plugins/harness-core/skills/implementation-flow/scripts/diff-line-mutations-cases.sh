@@ -181,6 +181,9 @@ empty_temp_dir="$(mktemp -d "$root/tmpdir.XXXX")" || exit 1
 report_case '走らせられなかった(起点を受け取っていない)|出力先無し|0' "$(untouched_verdict "$main_repo" "" "$empty_temp_dir")" \
   "起点を渡さなければ、一時フォルダを作らずに「起点を受け取っていない」で終わる"
 
+report_case 0 "$(cd "$main_repo" && "${isolated_env[@]}" bash "$script" >/dev/null 2>&1; printf '%s' "$?")" \
+  "R1: 「走らせられなかった」で終わるときもスクリプトの終了コードは 0"
+
 # 期待の語の中のコマンド名を割って書くのは、`missing-temp-dir-cases.sh` がこの行を一時フォルダを作る行に数えないため。
 temp_maker='mk''temp'
 report_case "走らせられなかった($temp_maker が失敗した)||0" "$(verdict_of "$main_repo" HEAD~1 TMPDIR="$root/no-such-dir")" \
@@ -203,11 +206,26 @@ place_crate "$repo"
 (cd "$repo" && commit_all base && printf '# add\n' >README.md && commit_all doc)
 report_case '対象外(差分に .rs が無い)||0' "$(verdict_of "$repo" HEAD~1)" "差分に \`.rs\` が無ければ対象外"
 
+run_script "$repo" HEAD~1
+report_case 1 "$(grep -cE '^差分: [1-9][0-9]* バイト / \.rs: 0 件$' <<<"$run_output")" \
+  "R2: 6 の走りは \`差分: <N> バイト / .rs: 0 件\` の行を出す"
+remove_out_dir
+printf '%s\n' "$untested_function" >>"$repo/src/lib.rs"
+report_case '対象外(差分に .rs が無い)||0' "$(verdict_of "$repo" HEAD~1)" \
+  "R3: 起点から HEAD までに .rs が無ければ、作業ツリーに .rs の変更があっても対象外"
+git -C "$repo" checkout -q -- src/lib.rs
+
 new_repo
 place_crate "$repo/k"
 (cd "$repo" && commit_all base && printf '%s\n' "$untested_function" >>k/src/lib.rs && commit_all feat)
 report_case '対象外(ルートに Cargo.toml が無い)||0' "$(verdict_of "$repo" HEAD~1)" \
   "ルートに Cargo.toml が無ければ(crate は \`k/\` の下)対象外"
+
+new_repo
+place_crate "$repo/k"
+(cd "$repo" && commit_all base && printf '# add\n' >README.md && commit_all doc)
+report_case '対象外(差分に .rs が無い)||0' "$(verdict_of "$repo" HEAD~1)" \
+  "R4: 差分に .rs が無く、ルートに Cargo.toml も無ければ「差分に .rs が無い」を返す"
 
 # --- cargo と cargo-mutants を使うケース ---
 
@@ -217,6 +235,10 @@ report_cargo_cases() {
   no_mutants_path="$(path_without cargo-mutants "$root")"
   report_case '走らせられなかった(cargo-mutants が入っていない||0' "$(verdict_of "$main_repo" HEAD~1 PATH="$no_mutants_path")" \
     "cargo-mutants が PATH にも \`CARGO_HOME\` にも無ければ「入っていない」(\`path_without cargo-mutants\`)"
+  run_script "$main_repo" HEAD~1 PATH="$no_mutants_path"
+  report_case 1 "$(grep -cE '^結果: 走らせられなかった\(cargo-mutants が入っていない: [^)]' <<<"$run_output")" \
+    "R5b: 「入っていない」は cargo mutants --version の出力を写す"
+  remove_out_dir
 
   sed -i 's/x > 10/x > 11/' "$main_repo/src/lib.rs"
   report_case '走らせられなかった(--list の終了コード 5||0' "$(verdict_of "$main_repo" HEAD~1)" \
@@ -268,6 +290,10 @@ report_cargo_cases() {
   (cd "$repo" && commit_all base && printf '%s\n' "$untested_function" >>src/lib.rs && sed -i 's/, 5)/, 6)/' src/lib.rs &&
     commit_all feat)
   report_case '走らせられなかった(終了コード 4|0+0|0' "$(verdict_of "$repo" HEAD~1)" "変異を入れる前のテストが落ちれば「終了コード 4」"
+  run_script "$repo" HEAD~1
+  report_case 1 "$(grep -cE '^結果: 走らせられなかった\(終了コード 4: [^)]' <<<"$run_output")" \
+    "R5a: 「終了コード 4」は cargo mutants の出力の末尾を写す"
+  remove_out_dir
 
   fake_dir="$root/fake"
   mkdir "$fake_dir"
@@ -321,6 +347,10 @@ report_case 一致 "$(result_words_verdict)" \
 
 report_case "bash \"\${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/scripts/diff-line-mutations.sh\" '<差分の起点>'" \
   "$(reviewer_block_line)" "test-reviewer.md「差分の行の変異の観点」の bash のブロックは、スクリプトを呼ぶ 1 行だけ"
+
+report_case "$(sed -nE "s/^ *([0-9|]+)\) finish '走らせた'.*/\\1/p" "$script" | sed 's/|/・/g')" \
+  "$(grep -oE '^ *\| 走らせた \| 終了コード [0-9・]+' "$reviewer_md" | sed 's/.*終了コード //')" \
+  "R6: 「走らせた」になる cargo mutants の終了コードは、test-reviewer.md の結果の表の「出る形」と同じ"
 
 report_cases_ran "diff-line-mutations-cases.sh の表" "$cases_before"
 
