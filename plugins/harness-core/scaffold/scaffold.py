@@ -14,6 +14,7 @@ plan / apply は `{"actions": [{"path", "action", "reason"}]}` を書く（actio
 merge / unsupported-stack / ci-unprepared）。apply が書くのは create と merge だけで、既存のファイルを上書きしない。
 `.claude/rules` は `rules/` への symlink として書き、`paths:` を持つ規約は AGENTS.md の `@rules/` に並べずここから読み込ませる。
 選んだスタックが `githooks/` を持てば、その中身を `harness/githooks/<スタック>/` へ写し、pre-push からその入口 `pre-push-checks.sh` を呼ぶ。
+CI でも `.github/workflows/stack-githooks.yml` から同じ入口を呼ぶ（入口を持つスタックが無ければ書き出さない）。
 diff は conflict の各パスについて、既存（a/）と生成したもの（b/）の unified diff を書く。
 check-library はライブラリの誤りを `<種別>: <場所>` で 1 行ずつ書いて exit 1、無ければ何も書かず exit 0。
 answers の誤り・detect の ambiguous を answers が解いていない（`unresolved: <kind>`）・ライブラリの誤り・
@@ -312,16 +313,42 @@ def stack_githooks_files(library, stacks):
     return files
 
 
-def pre_push_stack_githooks(library, stacks):
-    """pre-push に置く、`githooks/` の入口を持つスタックごとにその入口を呼ぶ行を返す（スタックの順。無ければ `NoStackGithooks`）。"""
+class SelectedStackGithooks(NamedTuple):
+    """選んだスタックのうち `githooks/` の入口を持つもの 1 つと、その入口の書き出し先。"""
+
+    stack: str
+    path: str
+
+
+def stack_githooks_entries(library, stacks):
+    """選んだスタックのうち `githooks/` の入口を持つものを、スタックの順に `SelectedStackGithooks` で返す。"""
+    return [
+        SelectedStackGithooks(stack_dir.name, f"harness/githooks/{stack_dir.name}/{StackGithooksEntry}")
+        for stack_dir in selected_stacks(library, stacks)
+        if (stack_dir / StackGithooksDir / StackGithooksEntry).is_file()
+    ]
+
+
+def pre_push_stack_githooks(entries):
+    """pre-push に置く、入口ごとにその入口を呼ぶ行を返す（entries の順。無ければ `NoStackGithooks`）。
+
+    @param entries `stack_githooks_entries` が返す入口
+    """
     lines = []
-    for stack_dir in selected_stacks(library, stacks):
-        if not (stack_dir / StackGithooksDir / StackGithooksEntry).is_file():
-            continue
-        entry = f"harness/githooks/{stack_dir.name}/{StackGithooksEntry}"
-        lines.append(f'echo "pre-push: {stack_dir.name} の検査（{entry}）"')
-        lines.append(f"bash {shlex.quote(entry)} </dev/null")
+    for entry in entries:
+        lines.append(f'echo "pre-push: {entry.stack} の検査（{entry.path}）"')
+        lines.append(f"bash {shlex.quote(entry.path)} </dev/null")
     return "\n".join(lines) or NoStackGithooks
+
+
+def stack_githooks_steps(entries):
+    """stack-githooks.yml の checkout の後に置く、入口ごとにその入口を呼ぶ step を返す（entries の順）。
+
+    @param entries `stack_githooks_entries` が返す入口
+    """
+    return "\n\n".join(
+        workflow_step(f"{entry.stack} の検査（{entry.path}）", f"bash {shlex.quote(entry.path)} </dev/null") for entry in entries
+    )
 
 
 def render(text, values):
@@ -349,6 +376,7 @@ def generated_files(library, values, templates=Templates):
     files.update(stack_githooks_files(library, values["stacks"]))
     placeholders = placeholder_values(values, imported_rule_names)
     ci = ci_checks(library, values)
+    githooks_entries = stack_githooks_entries(library, values["stacks"])
     for template in sorted(path for path in templates.rglob("*") if path.is_file()):
         relative = template.relative_to(templates).as_posix()
         if not relative.endswith(TemplateSuffix):
@@ -360,10 +388,12 @@ def generated_files(library, values, templates=Templates):
             own = {
                 **placeholders,
                 "check_commands": pre_push_check_command_lines(values["check_commands"]),
-                "stack_githooks": pre_push_stack_githooks(library, values["stacks"]),
+                "stack_githooks": pre_push_stack_githooks(githooks_entries),
             }
         if path == StackGithooksWorkflowPath:
-            continue
+            if not githooks_entries:
+                continue
+            own = {**placeholders, "stack_githooks_steps": stack_githooks_steps(githooks_entries)}
         if path == StackChecksPath:
             if not ci.commands:
                 continue

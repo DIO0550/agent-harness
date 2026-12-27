@@ -13,4 +13,18 @@
 
 set -uo pipefail
 
-exit 0
+here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || {
+  echo "pre-push: typescript の検査の置き場へ移れません" >&2
+  exit 2
+}
+top="$(git rev-parse --show-toplevel)" || {
+  echo "pre-push: git の作業ツリーの外では typescript の検査ができません" >&2
+  exit 2
+}
+CDPATH='' cd -- "$top" || {
+  echo "pre-push: $top へ移れないため、typescript の検査ができません" >&2
+  exit 2
+}
+
+echo "pre-push: typescript の added-lint-suppressions"
+bash "$here/added-lint-suppressions.sh" </dev/null

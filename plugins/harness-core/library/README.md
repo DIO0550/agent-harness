@@ -10,7 +10,7 @@ library/<スタック>/
   stack.json            # {"name":"<スタック>","rules":["<スタック>.md"]}
   rules/<スタック>.md
   githooks/             # 任意。対象リポジトリの harness/githooks/<スタック>/ へそのまま書き出す層 2 の検査
-    pre-push-checks.sh  # githooks/ を持つなら必須の入口。生成する pre-push がこれを 1 回呼ぶ
+    pre-push-checks.sh  # githooks/ を持つなら必須の入口。生成する pre-push と .github/workflows/stack-githooks.yml がこれを 1 回ずつ呼ぶ
     <検査>.sh
   cases/                # 任意。githooks/ の判定表。書き出さず、agent-harness の run-case-tables.sh から走らせる
 ```
@@ -23,7 +23,7 @@ library/<スタック>/
 - 準備手順と検査コマンドの `run` は Actions の既定のシェル（`bash -e`）で走り、途中の行が失敗すればそこで止まる。pre-push は同じ検査コマンドを `-e` 無しの `bash -c` で走らせるので、`;` でコマンドをつないだ検査コマンドは、途中の失敗が pre-push では最後のコマンドの結果に隠れ、CI では落ちる、と動きが分かれうる
 - `common` だけは `rules/` を観点フォルダ `rules/<観点>/` に分け、規範の `.md` と判例の空の枠 `case-law.md`（自分だけを `paths:` に持つ）を並べる
 - スタックの `rules/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）・`rule-upkeep.md`（規約・判例・記録）・`structure.md`（ソース・層・機能のフォルダらしい名前。モジュールの境界と置き場所の規範は、そこに置くコードを書くときだけ要る）は言語に依らない glob で、`dependencies.md`（依存の宣言と、取り込みの設定）は道具ごとのファイル名で絞り、`coding.md`・`comments.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
-- `githooks/` は任意。持つなら入口 `githooks/pre-push-checks.sh` を必ず置く（無ければ `scaffold.py check-library` が `missing-githooks-entry` を出す。書き出したのに誰も呼ばないファイルを作らないため）。中身は入れ子も含めて `harness/githooks/<スタック>/<相対パス>` へバイト単位で同じに書き出す。生成する pre-push は `bash <パス>` で呼ぶので実行権は要らない。検査が使う道具（cargo・jq など）が無ければ、入口が「飛ばします」を出して通す（pre-push の「ツールが無い環境では飛ばす」と同じ方針）
+- `githooks/` は任意。持つなら入口 `githooks/pre-push-checks.sh` を必ず置く（無ければ `scaffold.py check-library` が `missing-githooks-entry` を出す。書き出したのに誰も呼ばないファイルを作らないため）。中身は入れ子も含めて `harness/githooks/<スタック>/<相対パス>` へバイト単位で同じに書き出す。入口は生成する pre-push と `.github/workflows/stack-githooks.yml` が `bash <パス>` で呼ぶので実行権は要らない。CI は環境変数 `PRE_PUSH_BASE` に `HEAD^1`（PR のマージコミットの第 1 親）を渡す。差分を取る検査はこれを base として読み、pre-push では無い。検査が使う道具（cargo・jq など）が無ければ、入口が「飛ばします」を出して通す（pre-push の「ツールが無い環境では飛ばす」と同じ方針）
 - `cases/` は任意で、`githooks/` の判定表を置く。対象リポジトリへは書き出さず、agent-harness の `harness/githooks/run-case-tables.sh` へ 1 本ずつ足して走らせる
 
 ## 選ばれ方
@@ -40,6 +40,7 @@ plan に出る（pre-push では今まで通り走る）。CI に入る検査コ
 選んだスタックが `githooks/` を持てば、その中身を `harness/githooks/<スタック>/` へ書き出し、生成する pre-push が検査コマンドより前に、
 入口を持つスタックごとにスタックの順（`common`、`stacks` の順）で `bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null` を呼ぶ
 （標準入力の push する ref の一覧を検査へ渡さない）。入口が 0 以外で終われば push は止まる。入口を持つスタックが無ければ、その置き場はコメント 1 行になる。
+入口を持つスタックがあれば `.github/workflows/stack-githooks.yml` も書き出し、同じ順で同じ入口を `</dev/null` で呼ぶ step を並べる（無ければ書き出さない）。
 
 ## 判断の軸
 

@@ -61,6 +61,131 @@
 #
 # macOS の /bin/bash(3.2)でも走るよう、連想配列・`mapfile` など bash 4 以降の機能は使わない。awk は POSIX の範囲で書く。
 
+# awk のプログラムの `$0` は、シェルに展開させない。
+# shellcheck disable=SC2016
 set -uo pipefail
 
-exit 0
+# 検査できないことを理由とともに標準エラーへ出し、exit 2 で終える。
+#
+# @param $1 理由
+exit_unavailable() {
+  printf 'added-lint-suppressions: %s\n' "$1" >&2
+  exit 2
+}
+
+if [ "$#" -ne 0 ]; then
+  exit_unavailable '引数は取りません(使い方: bash harness/githooks/typescript/added-lint-suppressions.sh)'
+fi
+
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit_unavailable 'git の作業ツリーの外では検査できません'
+CDPATH='' cd -- "$top" || exit_unavailable "$top へ移れません"
+
+skip_message='added-lint-suppressions: 比べる base が決まらないため飛ばします'
+
+base="${PRE_PUSH_BASE:-}"
+if [ -n "$base" ] && ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
+  exit_unavailable "PRE_PUSH_BASE の $base を commit として引けません"
+fi
+if ! git rev-parse --verify -q 'HEAD^{commit}' >/dev/null; then
+  echo "$skip_message(HEAD に commit がありません)"
+  exit 0
+fi
+if [ -z "$base" ] && git rev-parse --verify -q 'refs/remotes/origin/HEAD^{commit}' >/dev/null; then
+  base=refs/remotes/origin/HEAD
+fi
+if [ -z "$base" ]; then
+  default_ref="$(GIT_TERMINAL_PROMPT=0 git ls-remote --symref origin HEAD 2>/dev/null </dev/null |
+    awk '$1 == "ref:" && $3 == "HEAD" { print $2; exit }')"
+  tracking="refs/remotes/origin/${default_ref#refs/heads/}"
+  has_tracking=no
+  [ -n "$default_ref" ] && git rev-parse --verify -q "$tracking^{commit}" >/dev/null && has_tracking=yes
+  if [ "$has_tracking" = no ]; then
+    echo "$skip_message(PRE_PUSH_BASE が無く、origin の既定のブランチの追跡ブランチも見つかりません)"
+    exit 0
+  fi
+  base="$tracking"
+fi
+
+if ! merge_base="$(git merge-base "$base" HEAD 2>/dev/null)"; then
+  if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
+    exit_unavailable "$base と HEAD の共通の祖先が見えません(浅い clone です。履歴を深く取ってから走らせてください)"
+  fi
+  exit_unavailable "$base と HEAD の共通の祖先が見えません"
+fi
+
+# Python の `str.strip()` が落とす 1 文字(拡張正規表現)。ASCII の字はブラケットに入れ、ASCII 以外の字は UTF-8 のバイト列を
+# `|` で並べる(ブラケットの中にマルチバイトの途中のバイトの範囲を書かない)。
+ascii_space_pattern=$'[\t\n\v\f\r\034-\037 ]'
+unicode_space_pattern=$'\302\205|\302\240|\341\232\200|\342\200\200|\342\200\201|\342\200\202|\342\200\203|\342\200\204|\342\200\205|\342\200\206|\342\200\207|\342\200\210|\342\200\211|\342\200\212|\342\200\250|\342\200\251|\342\200\257|\342\201\237|\343\200\200'
+export STRIP_PATTERN="$ascii_space_pattern|$unicode_space_pattern"
+
+# 1 つのファイルについて、merge-base の側(`phase=before` の後のオペランド)の抑制の `key` を数え、HEAD の側
+# (`phase=after` の後)で数を超えた分を `<パス>\t<行>\t<行の中身>` で出す awk。パスと落とす字の式は環境変数
+# `ADDED_PATH` / `STRIP_PATTERN` で受け取る(`-v` で渡すと awk がエスケープを読み替える)。
+added_suppressions_program='
+function stripped(text) {
+  sub("^(" ENVIRON["STRIP_PATTERN"] ")+", "", text)
+  sub("(" ENVIRON["STRIP_PATTERN"] ")+$", "", text)
+  return text
+}
+{
+  rest = $0
+  while (match(rest, /biome-ignore|eslint-disable|oxlint-disable/)) {
+    word = substr(rest, RSTART, RLENGTH)
+    from_word = substr(rest, RSTART)
+    rest = substr(rest, RSTART + RLENGTH)
+    if (word == "biome-ignore" && substr(rest, 1, 4) == "-end") continue
+    end = index(from_word, "*/")
+    key = stripped(end > 0 ? substr(from_word, 1, end - 1) : from_word)
+    if (phase == "before") { seen[key]++; continue }
+    if (seen[key] > 0) { seen[key]--; continue }
+    printf "%s\t%d\t%s\n", ENVIRON["ADDED_PATH"], FNR, stripped($0)
+  }
+}'
+
+diff_list="$(mktemp)" || exit_unavailable '差分の一覧を置く一時ファイルを作れません'
+before_blob="$(mktemp)" || { rm -f -- "$diff_list"; exit_unavailable 'blob を置く一時ファイルを作れません'; }
+after_blob="$(mktemp)" || { rm -f -- "$diff_list" "$before_blob"; exit_unavailable 'blob を置く一時ファイルを作れません'; }
+found="$(mktemp)" || { rm -f -- "$diff_list" "$before_blob" "$after_blob"; exit_unavailable '拾った行を置く一時ファイルを作れません'; }
+trap 'rm -f -- "$diff_list" "$before_blob" "$after_blob" "$found"' EXIT
+
+git diff --raw -z -M --no-abbrev --no-color --no-ext-diff --no-textconv --diff-filter=AMRT "$merge_base" HEAD >"$diff_list"
+diff_status=$?
+[ "$diff_status" -eq 0 ] || exit_unavailable "$merge_base から HEAD までの差分を読めません(終了コード $diff_status)"
+
+while IFS= read -r -d '' meta; do
+  read -r old_mode new_mode old_sha new_sha status <<<"${meta#:}"
+  IFS= read -r -d '' path || exit_unavailable '差分の一覧の形が読めません'
+  case "$status" in
+    R*) IFS= read -r -d '' path || exit_unavailable '差分の一覧の形が読めません' ;;
+  esac
+  case "$path" in
+    *.ts | *.tsx | *.mts | *.cts | *.jsx) ;;
+    *) continue ;;
+  esac
+  case "$new_mode" in
+    100644 | 100755) ;;
+    *) continue ;;
+  esac
+
+  : >"$before_blob"
+  case "$old_mode" in
+    100644 | 100755)
+      git cat-file blob "$old_sha" >"$before_blob" || exit_unavailable "$path の merge-base の側の blob($old_sha)を読めません"
+      ;;
+  esac
+  git cat-file blob "$new_sha" >"$after_blob" || exit_unavailable "$path の HEAD の側の blob($new_sha)を読めません"
+  ADDED_PATH="$path" LC_ALL=C awk "$added_suppressions_program" phase=before "$before_blob" phase=after "$after_blob" >>"$found" ||
+    exit_unavailable "$path の抑制を数えられません"
+done <"$diff_list"
+
+[ -s "$found" ] || exit 0
+
+echo "足した lint の抑制"
+LC_ALL=C sort -t "$(printf '\t')" -k1,1 -k2,2n "$found" | LC_ALL=C awk '{
+  path_end = index($0, "\t")
+  rest = substr($0, path_end + 1)
+  line_end = index(rest, "\t")
+  printf "%s:%s: %s\n", substr($0, 1, path_end - 1), substr(rest, 1, line_end - 1), substr(rest, line_end + 1)
+}'
+exit 1
