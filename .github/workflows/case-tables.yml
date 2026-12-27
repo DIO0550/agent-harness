@@ -43,7 +43,7 @@ jobs:
       - name: Rust の表が使う clippy と rustfmt
         run: rustup component add clippy rustfmt
 
-      # 版は、test-reviewer の「差分の行の変異の観点」の結果の表を実測した版。
+      # 版は diff-line-mutations-cases.sh の期待を実測した版。上げるときは表を回し、期待と表の冒頭の版を直す。
       - name: 差分の行の変異の表が使う cargo-mutants
         run: cargo install cargo-mutants --version 27.1.0 --locked
 
