@@ -31,45 +31,12 @@ tools: Read, Grep, Glob, Bash
 
 - **導入しない。** 入っていなければ「走らせられなかった」として、「テストが守っているかの観点」で手で壊す今の手順のまま進む。対象リポジトリは
   版を固定する値を持たず、入れると利用者の `~/.cargo/bin` を変え、レビューの途中で第三者のビルドスクリプトを走らせる。
-  報告に導入の案内は添えない(案内に書ける版が無い)
-- **次のブロックの `<差分の起点>` を受け取った値に置き換え、1 回の Bash 呼び出しで、timeout を 600000 にして走らせる。**
-  変異はコピーに入れるので作業ツリーは書き換わらない(`--in-place` は付けない)
+  報告に導入の案内は添えない(harness-core の判定表で確かめた版は agent-harness の CI(`.github/workflows/case-tables.yml`)が入れる 1 つだけで、対象リポジトリの版を固定する値ではない)
+- **次のコマンドの `<差分の起点>` を受け取った値に置き換え、1 回の Bash 呼び出しで、timeout を 600000 にして走らせる。**
+  変異はコピーに入れるので作業ツリーは書き換わらない
 
 ```bash
-(
-  base='<差分の起点>'
-  finish() { printf '結果: %s\n' "$1"; exit 0; }
-  out="$(mktemp -d)" || finish '走らせられなかった(mktemp が失敗した)'
-  printf '出力先: %s\n' "$out"
-  cd "$(git rev-parse --show-toplevel)" || finish '走らせられなかった(リポジトリのルートが引けない)'
-  git diff --no-color --no-ext-diff "$base" HEAD > "$out/in.diff" || finish "走らせられなかった(git diff $base HEAD が失敗した)"
-  diff_bytes="$(wc -c < "$out/in.diff" | tr -d ' ')"
-  rs_files="$(git diff --no-color --name-only "$base" HEAD -- '*.rs' | wc -l | tr -d ' ')"
-  printf '差分: %s バイト / .rs: %s 件\n' "$diff_bytes" "$rs_files"
-  [ "$diff_bytes" -gt 0 ] || finish '走らせられなかった(差分が空。起点を確かめる)'
-  [ "$rs_files" -gt 0 ] || finish '対象外(差分に .rs が無い)'
-  [ -f Cargo.toml ] || finish '対象外(ルートに Cargo.toml が無い)'
-  version="$(cargo mutants --version 2>&1)" || finish "走らせられなかった(cargo-mutants が入っていない: $version)"
-  printf '版: %s\n' "$version"
-  list_status=0
-  cargo mutants --list --in-diff "$out/in.diff" > "$out/list.txt" 2> "$out/list.err" || list_status=$?
-  [ "$list_status" -eq 0 ] || finish "走らせられなかった(--list の終了コード $list_status: $(tail -n 3 "$out/list.err"))"
-  listed="$(wc -l < "$out/list.txt" | tr -d ' ')"
-  printf '変異: %s 件(一覧は %s/list.txt)\n' "$listed" "$out"
-  [ "$listed" -gt 0 ] || finish '変異 0 件'
-  status=0
-  CARGO_TARGET_DIR="$out/target" cargo mutants --in-diff "$out/in.diff" -o "$out" > "$out/run.log" 2>&1 || status=$?
-  printf 'cargo mutants の終了コード: %s\n' "$status"
-  [ -f "$out/mutants.out/missed.txt" ] || finish "走らせられなかった(終了コード $status。mutants.out が無い: $(tail -n 3 "$out/run.log"))"
-  timeouts=0
-  [ ! -f "$out/mutants.out/timeout.txt" ] || timeouts="$(wc -l < "$out/mutants.out/timeout.txt" | tr -d ' ')"
-  printf '生き残り: %s 件 / タイムアウト: %s 件\n' "$(wc -l < "$out/mutants.out/missed.txt" | tr -d ' ')" "$timeouts"
-  sed 's/^/MISSED /' "$out/mutants.out/missed.txt"
-  case "$status" in
-    0|2|3) finish '走らせた' ;;
-    *) finish "走らせられなかった(終了コード $status: $(tail -n 3 "$out/run.log"))" ;;
-  esac
-)
+bash "${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/scripts/diff-line-mutations.sh" '<差分の起点>'
 ```
 
 - **最後の `結果:` の行で、報告に書く結果を決める**
@@ -79,7 +46,7 @@ tools: Read, Grep, Glob, Bash
   | 走らせた | 終了コード 0・2・3(3 はタイムアウトがあったときで、生き残りがあっても 3 になる) | `MISSED` の 1 行を指摘 1 件にする |
   | 変異 0 件 | 変異を生む式・関数本体が差分に無い(テスト・コメント・定数や型の宣言だけ など) | 指摘は無し。「テストが守っているかの観点」で手で壊す |
   | 対象外 | 差分に `.rs` が無い・ルートに `Cargo.toml` が無い | 「テストが守っているかの観点」で手で壊す |
-  | 走らせられなかった | 起点を受け取っていない・差分が空(起点の誤り)・入っていない・`--list` が失敗した(差分が作業ツリーと食い違うと 5)・終了コード 4(変異を入れる前のテストが落ちた)など | 「テストが守っているかの観点」で、すべての形を手で壊す |
+  | 走らせられなかった | 起点を受け取っていない・差分が空(起点の誤り)・入っていない・`--list` が失敗した(差分が作業ツリーと食い違うと 5)・終了コード 4(変異を入れる前のテストが落ちた)・`出力先:` も `結果:` も出ない(スクリプトを走らせられなかった)など | 「テストが守っているかの観点」で、すべての形を手で壊す |
 
 - **時間切れ。** `出力先:` の行が出ていて、呼び出しが背景へ移ったか `結果:` の行を出さずに終わったら、`pkill -f -- '<出力先>'` を
   単独の Bash 呼び出しで走らせて止め(`bash -c` で包まない。包むと、出力先をコマンド行に持つ内側のシェルも一致して落ちる)、
@@ -94,7 +61,7 @@ tools: Read, Grep, Glob, Bash
 - **再検証でも、起点は受け取った値(マージ先との共通の祖先)のまま走らせる。** テストを足すだけの直しは修正差分に
   変異を生まない。前周の指摘の `MISSED` の行と今回の行を、行・列を除いた `<ファイル>: <変異の文>` で突き合わせ
   (直しで行がずれるため。同じ `<ファイル>: <変異の文>` が 2 行以上あるときは件数で突き合わせる)、残った行は同じ識別子で未解消、消えた行は解消として返す。今回だけに出た行は修正に起因する新しい指摘
-- **報告にはこの観点の見出しを必ず立て、** 結果と、ブロックが出した `MISSED` 以外の行(起点・差分のバイト数と `.rs` の件数・
+- **報告にはこの観点の見出しを必ず立て、** 結果と、コマンドが出した `MISSED` 以外の行(起点・差分のバイト数と `.rs` の件数・
   版・変異の件数・終了コード・生き残りとタイムアウトの件数)を書く
 - **報告を書き終えたら `rm -rf '<出力先>'` で出力先を消す**(時間切れで止めたときも)
 
