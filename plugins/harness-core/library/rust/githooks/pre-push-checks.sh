@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# rust の push 前の検査の入口。生成した pre-push が `bash harness/githooks/rust/pre-push-checks.sh </dev/null` で 1 回呼ぶ。
+# rust の push 前の検査の入口。生成した pre-push と `.github/workflows/stack-githooks.yml` が
+# `bash harness/githooks/rust/pre-push-checks.sh </dev/null` で 1 回ずつ呼ぶ。
 #
 # 使い方: bash harness/githooks/rust/pre-push-checks.sh
 # リポジトリの根の追跡する Cargo.toml から crate を並べ、test-placement.sh・lint-level-attributes.sh・lints-inheritance.sh を

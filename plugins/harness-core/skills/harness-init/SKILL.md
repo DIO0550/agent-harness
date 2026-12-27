@@ -186,10 +186,13 @@ echo hook-canary
 - `pre-push` の「<コマンド> が無いため飛ばします」は、その検査が走らなかったことを示す。渡すときに書く
 - `pre-push` の library のスタックの検査（`harness/githooks/<スタック>/pre-push-checks.sh`）が落ちたら、そのスタックの規範
   （`rules/<スタック>.md`）に合わない箇所が既存のコードにある。直すか、`harness/githooks/pre-push` からそのスタックの 2 行
-  （`echo "pre-push: <スタック> の検査…"` と `bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null`）を外すかを人に渡す
+  （`echo "pre-push: <スタック> の検査…"` と `bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null`）と
+  `.github/workflows/stack-githooks.yml` のそのスタックの step を外すかを人に渡す
   （勝手に直さない・外さない）。外すとそのスタックの検査がすべて走らなくなる。外した後、`harness-sync` がテンプレートの変更か、
   入口を持つスタックの顔ぶれの変更で `pre-push` を `both-changed` として出すと（検査のスクリプトの中身の変更では出ない）、新しい生成物の側にはこの 2 行が戻った形で出る（外したままにするなら、
-  手で取り込むときに 2 行を入れない）
+  手で取り込むときに 2 行を入れない）。`stack-githooks.yml` の step だけを外すと pre-push では走り続ける。外した後に `harness-sync` が
+  `stack-githooks.yml` を `both-changed` として出すと、新しい生成物の側にはその step が戻った形で出る（外したままにするなら、手で取り込むときに
+  step を入れない）
 - `echo hook-canary` は、プラグインのフックが発火するセッションなら拒否される。拒否されなければ、
   プラグインがまだ効いていない(Step 8 の「新しいセッション」)
 - [依存の公開からの期間](release-age.md)の手順で、道具ごとの判定を控える
@@ -199,12 +202,13 @@ echo hook-canary
 次を 1 つのメッセージで渡す。commit と PR は `commit` / `pull-request` スキルで行う(人が頼んだとき)。
 
 1. `apply` の `actions` を action ごとにまとめた一覧(`create` / `merge` / `same` / `conflict`)
-2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)と、`ci-unprepared` のツールとその検査コマンド(CI では走らず、pre-push だけで走る)と、書き出した library のスタックの検査(`harness/githooks/<スタック>/`。pre-push から呼ぶ)
+2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)と、`ci-unprepared` のツールとその検査コマンド(CI では走らず、pre-push だけで走る)と、書き出した library のスタックの検査(`harness/githooks/<スタック>/`。pre-push と `stack-githooks.yml` から呼ぶ)
 3. Step 7 の配線の結果(向けた・残した・今のフックから呼ぶ)と、そのために変えたか作った作業ツリーのファイル、検査の各コマンドの終了コードと、飛ばした検査
 4. 人の作業
    - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
      ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する。`stack-checks.yml` を書き出したときは、
-     ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する。`pr-closing-issue` のもう 1 つのジョブ
+     ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する。`stack-githooks.yml` を書き出したときは、
+     ワークフロー `stack-githooks` のジョブ「library のスタックの githooks」も登録する。`pr-closing-issue` のもう 1 つのジョブ
      「同じ Issue を閉じる PR の知らせ」は、重なりがあっても赤にならないので登録しない(PR にコメントを書くため、このジョブだけが `pull-requests: write` を持つ)
    - Step 3 で作ると答えたなら `flow:*` の 5 つのラベル(Step 3 の 4 に並べたもの)を作る。宛先は Step 2 の `detect.json` の `github`
      (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。

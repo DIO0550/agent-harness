@@ -104,6 +104,12 @@ bash plugins/harness-core/library/rust/cases/lints-inheritance-cases.sh
 echo "pre-push: library の rust の push 前の検査の入口の判定表"
 bash plugins/harness-core/library/rust/cases/pre-push-checks-cases.sh
 
+echo "pre-push: library の typescript の足した lint の抑制の検査の判定表"
+bash plugins/harness-core/library/typescript/cases/added-lint-suppressions-cases.sh
+
+echo "pre-push: library の typescript の push 前の検査の入口の判定表"
+bash plugins/harness-core/library/typescript/cases/pre-push-checks-cases.sh
+
 echo "pre-push: 道具やロケールが欠けて走らせられない行の判定表"
 bash plugins/harness-core/hooks/lib/unrunnable-cases.sh
 

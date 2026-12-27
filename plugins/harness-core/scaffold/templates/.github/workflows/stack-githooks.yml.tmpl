@@ -1,0 +1,31 @@
+# library のスタックの push 前の検査（harness/githooks/<スタック>/pre-push-checks.sh）を CI でも走らせる（harness/githooks/README.md「何が走るか」）。
+# PR の CI はマージコミットを checkout し、その第 1 親が base の先端なので、fetch-depth: 2 で PRE_PUSH_BASE=HEAD^1 と比べれば PR が足した分になる。
+#
+# 本文の編集（edited）では走らせない（pr-closing-issue.yml 冒頭の方針）。
+name: stack-githooks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: stack-githooks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  stack-githooks:
+    name: library のスタックの githooks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PRE_PUSH_BASE: HEAD^1
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 2
+
+{{stack_githooks_steps}}

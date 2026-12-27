@@ -45,7 +45,10 @@
 - 既存の抑制の理由(`--` 以降)だけを書き換える編集も、`key` が変わるので止める
 
 TS / JSX の綴りは design-composer(4e4680a)の `.claude/hooks/lib/lint-suppressions.py` の `SUPPRESSION` の写しで、
-`biome-ignore-end` を除いた点だけが違う(許可する例外と `@lint-suppress-ok` は持ってこない)。Rust の式は
+`biome-ignore-end` を除いた点だけが違う(許可する例外と `@lint-suppress-ok` は持ってこない)。
+`library/typescript/githooks/added-lint-suppressions.sh`(層 2)は同じ綴りと `key`(前後から落とす字も `str.strip()` と同じ)を
+awk で持ち、片方を直したら両方を直す。lint-suppression-cases.sh の照合が見るのは、サンプルの行で拾う行の集合と、列挙した
+書き換え前→後の組で報告する行の集合だけで、組に無い書き換えの `key` の一致は見ない。Rust の式は
 `library/rust/githooks/lint-level-attributes.sh`(層 2)の `lint_level_pattern` の写しで、拾う行を層 2 とずらさない。
 層 2 とこの式は、片方を直したら両方を直す。一致は lint-suppression-cases.sh の照合の行が見る。
 """

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 #
-# library/rust/cases/ の判定表が共有する、検査を 1 回走らせて判定の語を書く関数 `check_verdict`。source して使う。
+# library の各スタックの `cases/` の判定表が共有する、検査を 1 回走らせて判定の語を書く関数 `check_verdict`。source して使う。
 
 # 検査を走らせ、標準出力・標準エラー・終了コードから判定の語を標準出力へ書く。
 #
