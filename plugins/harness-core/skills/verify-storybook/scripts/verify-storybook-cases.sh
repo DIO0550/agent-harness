@@ -79,6 +79,60 @@ server.listen(0, "127.0.0.1", () => {
 });
 JS
 
+# 起動すると標準エラーに 1 行書いて 1 で終わる偽の Chrome。`--version` には 0 で答える。
+start_failing_chrome="$work/start-failing-chrome"
+cat >"$start_failing_chrome" <<'SH' || exit 1
+#!/bin/sh
+[ "$1" != --version ] || exit 0
+echo '偽の Chrome は起動しません' >&2
+exit 1
+SH
+chmod +x "$start_failing_chrome" || exit 1
+
+# 起動するとすぐ 1 で終わり、1 秒後にプロファイルの `DevToolsActivePort` へ接続できないポートを書く偽の Chrome。
+# 終了を見て待ちを打ち切れば `browser-start`、打ち切らずに待てばポートを読んで先へ進む。
+early_exit_chrome="$work/early-exit-chrome"
+cat >"$early_exit_chrome" <<'SH' || exit 1
+#!/bin/sh
+[ "$1" != --version ] || exit 0
+for argument; do
+  case "$argument" in
+    --user-data-dir=*) (sleep 1; printf '1\n/devtools/browser/fake\n' >"${argument#--user-data-dir=}/DevToolsActivePort") >/dev/null 2>&1 & ;;
+  esac
+done
+exit 1
+SH
+chmod +x "$early_exit_chrome" || exit 1
+
+# `--version` を通らない偽の Chrome(`CHROME_BIN` に渡す)と、PATH の `google-chrome` に置く偽の Chrome。どちらも起動されると
+# 自分がどちらかを標準エラーに書いて 1 で終わる。
+version_failing_chrome="$work/version-failing-chrome"
+cat >"$version_failing_chrome" <<'SH' || exit 1
+#!/bin/sh
+[ "$1" != --version ] || exit 1
+echo 'CHROME_BIN の Chrome を起動した' >&2
+exit 1
+SH
+chmod +x "$version_failing_chrome" || exit 1
+path_chrome="$work/path-chrome"
+mkdir "$path_chrome" && ln -s "$(command -v node)" "$path_chrome/node" || exit 1
+cat >"$path_chrome/google-chrome" <<'SH' || exit 1
+#!/bin/sh
+[ "$1" != --version ] || exit 0
+echo 'PATH の Chrome を起動した' >&2
+exit 1
+SH
+chmod +x "$path_chrome/google-chrome" || exit 1
+
+# 環境変数 `FAKE_UID` の値を書くだけの `id` を置いたディレクトリ。PATH の先頭に置き、`unrunnable_reason` が見る uid を差し替える。
+fake_id="$work/fake-id"
+mkdir "$fake_id" || exit 1
+cat >"$fake_id/id" <<'SH' || exit 1
+#!/bin/sh
+printf '%s\n' "${FAKE_UID:?}"
+SH
+chmod +x "$fake_id/id" || exit 1
+
 # `withStaticFiles` を node から直に呼ぶ検査。作業ディレクトリに `served/root/inside.txt`・`outside.txt`・`served/root/link.txt`
 # (`outside.txt` を指すシンボリックリンク)を置き、`served/root` を配信して、中のファイル・符号化した `..` で外へ出るパス・
 # 外へ向くシンボリックリンクの HTTP の状態を `<--out>/report.json` の `inside` / `encoded` / `symlink` に書く。
@@ -112,6 +166,45 @@ await mkdir(out, { recursive: true });
 await writeFile(join(out, "report.json"), `${JSON.stringify(statuses)}\n`);
 JS
 
+# `captureFrame` を node から直に呼ぶ検査。`Runtime.evaluate` の式を vm の中で走らせる偽の CDP を渡し、`requestAnimationFrame` の
+# 呼び出しを 5 ms ごとに 1 フレームとして進め、撮影(`Page.captureScreenshot`)の前に進んだフレームの数を `<--out>/report.json` の
+# `frames` に書く。1 つ目の引数は `verify-storybook.mjs` のパス(同じディレクトリの `capture-frame.mjs` を読む)。
+frame_count_probe="$work/frame-count-probe.mjs"
+cat >"$frame_count_probe" <<'JS' || exit 1
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import vm from "node:vm";
+
+const [script, , out] = process.argv.slice(2);
+const { captureFrame } = await import(pathToFileURL(join(dirname(script), "capture-frame.mjs")).href);
+let callbacks = [];
+let frames = 0;
+let framesBeforeCapture = null;
+const context = vm.createContext({ requestAnimationFrame: (callback) => { callbacks.push(callback); } });
+const ticker = setInterval(() => {
+  const due = callbacks;
+  callbacks = [];
+  if (due.length > 0) {
+    frames += 1;
+    due.forEach((callback) => callback());
+  }
+}, 5);
+const cdp = {
+  send: async (method, params) => {
+    if (method === "Runtime.evaluate") {
+      return { result: { value: await vm.runInContext(params.expression, context) } };
+    }
+    framesBeforeCapture ??= frames;
+    return { data: "" };
+  },
+};
+await mkdir(out, { recursive: true });
+await captureFrame(cdp, join(out, "frame.png"));
+clearInterval(ticker);
+await writeFile(join(out, "report.json"), `${JSON.stringify({ frames: framesBeforeCapture })}\n`);
+JS
+
 # 偽の静的 Storybook。どの story も同じ `iframe.html` を開き、`fixture.js` が URL の `id` で振る舞いを変える。
 fixture="$work/storybook"
 mkdir "$fixture" || exit 1
@@ -138,6 +231,25 @@ v3_fixture="$work/storybook-v3"
 mkdir "$v3_fixture" || exit 1
 printf '%s\n' '{"v":3,"stories":{"fixture--alternate":{"id":"fixture--alternate","title":"Fixture","name":"Alternate"}}}' \
   >"$v3_fixture/index.json" || exit 1
+# `entries` が配列の `index.json` だけを置いた静的 Storybook。
+array_fixture="$work/storybook-array"
+mkdir "$array_fixture" || exit 1
+printf '%s\n' '{"v":5,"entries":[{"id":"fixture--alternate","title":"Fixture","name":"Alternate","type":"story"}]}' \
+  >"$array_fixture/index.json" || exit 1
+
+# 読み取り専用の入力欄だけを置いた静的 Storybook。story は `readonly--input` の 1 つ。
+readonly_fixture="$work/storybook-readonly"
+mkdir "$readonly_fixture" || exit 1
+printf '%s\n' '{"v":5,"entries":{"readonly--input":{"id":"readonly--input","title":"Readonly","name":"Input","type":"story"}}}' \
+  >"$readonly_fixture/index.json" || exit 1
+cat >"$readonly_fixture/iframe.html" <<'HTML' || exit 1
+<!doctype html>
+<meta charset="utf-8">
+<body class="sb-show-main">
+<main id="storybook-root"><input id="readonly" readonly value="読み取り専用"></main>
+<script>globalThis.__STORYBOOK_PREVIEW__ = { currentRender: { id: "readonly--input", phase: "finished" } };</script>
+HTML
+
 cat >"$fixture/iframe.html" <<'HTML' || exit 1
 <!doctype html>
 <meta charset="utf-8">
@@ -247,6 +359,7 @@ prepare_case() {
 # 表の引数の列を CLI の引数へ直し、配列 `cli_arguments` に入れる。`@F` は偽の Storybook、`@O` は `--out` の先、`@E` は空の
 # ディレクトリ、`@M` は無いディレクトリ。操作ファイルを置いたケースは `--steps` を足す。
 # `@V` は `entries` を持たない `index.json` の静的 Storybook。
+# `@A` は `entries` が配列の `index.json` の静的 Storybook、`@R` は読み取り専用の入力欄だけを置いた静的 Storybook。
 #
 # @param $1 ケースのディレクトリ
 # @param $2 表の引数の列(空白区切り)
@@ -262,6 +375,8 @@ set_cli_arguments() {
       @E) cli_arguments+=("$case_dir/empty") ;;
       @M) cli_arguments+=("$case_dir/missing") ;;
       @V) cli_arguments+=("$v3_fixture") ;;
+      @A) cli_arguments+=("$array_fixture") ;;
+      @R) cli_arguments+=("$readonly_fixture") ;;
       *) cli_arguments+=("$token") ;;
     esac
   done
@@ -274,6 +389,10 @@ set_cli_arguments() {
 #           node の `WebSocket` を外す)
 #           `fake-chrome` は CDP を開かない偽の Chrome を `CHROME_BIN` に渡す
 #           `cdp-mismatch` は起動した Chrome とは別の接続先を返す偽の Chrome を `CHROME_BIN` に渡す
+#           `start-failing` は起動すると標準エラーに 1 行書いて終わる偽の Chrome を `CHROME_BIN` に渡す
+#           `early-exit` は CDP のポートを書く前に終わる偽の Chrome を `CHROME_BIN` に渡す
+#           `version-failing` は `--version` を通らない偽の Chrome を `CHROME_BIN` に、偽の `google-chrome` だけを置いた PATH を渡す
+#           `frame-count` は CLI の代わりに `captureFrame` を偽の CDP で直に呼ぶ検査を走らせる(引数は CLI のパスに続けて渡す)
 #           `static-files` は CLI の代わりに `withStaticFiles` を直に呼ぶ検査を走らせる(引数は CLI のパスに続けて渡す)
 # @param $2 ケースのディレクトリ(作業ディレクトリにする)
 run_cli() {
@@ -284,6 +403,10 @@ run_cli() {
     websocket-less) launcher=(env -u CHROME_BIN PATH="$node_only" node --no-experimental-websocket) ;;
     fake-chrome) launcher=(env CHROME_BIN="$fake_chrome" node) ;;
     cdp-mismatch) launcher=(env CHROME_BIN="$mismatched_chrome" node) ;;
+    start-failing) launcher=(env CHROME_BIN="$start_failing_chrome" node) ;;
+    early-exit) launcher=(env CHROME_BIN="$early_exit_chrome" node) ;;
+    version-failing) launcher=(env CHROME_BIN="$version_failing_chrome" PATH="$path_chrome" node) ;;
+    frame-count) launcher=(env -u CHROME_BIN PATH="$node_only" node "$frame_count_probe") ;;
     static-files) launcher=(env -u CHROME_BIN PATH="$node_only" node "$static_files_probe") ;;
     *) launcher=(false) ;;
   esac
@@ -485,8 +608,43 @@ exit=1 kind=invalid-input|操作ファイルが無ければ `invalid-input` の�
 exit=1 usage=stderr report=none|`--story` と `--name` を両方渡すと使い方の誤りになる|exit usage report|chrome-less|-|-|--storybook-dir @F --story fixture--alternate --name Alternate --out @O
 exit=1 usage=stderr report=none|同じフラグを 2 回渡すと使い方の誤りになる|exit usage report|chrome-less|-|-|--storybook-dir @F --story fixture--alternate --story fixture--primary --out @O
 exit=1 usage=stderr report=none|フラグの値が `--` で始まると使い方の誤りになる|exit usage report|chrome-less|-|-|--storybook-dir @F --story --alternate --out @O
+exit=1 usage=stderr report=none|`--help` を他の引数と一緒に渡すと使い方の誤りになる|exit usage report|chrome-less|-|-|--help --storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=index-unreadable|`index.json` の `entries` が配列なら `index-unreadable` で止まる|exit kind|chrome-less|-|-|--storybook-dir @A --story fixture--alternate --out @O
+exit=1 kind=browser-start stderr=偽の Chrome は起動しません|Chrome が起動しなければ、その標準エラーを `browser-start` の報告に残す|exit kind stderr|start-failing|-|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=browser-start|Chrome が CDP のポートを開く前に終われば、待ちを打ち切って `browser-start` で止まる|exit kind|early-exit|-|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=browser-start stderr=PATH の Chrome を起動した|`CHROME_BIN` が `--version` を通らなければ PATH の Chrome を使う|exit kind stderr|version-failing|-|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=step-failed step=2 observed=入力できません: #readonly (not-editable) shots=before|読み取り専用の入力欄に入力しない|exit kind step observed shots|browser|[{"kind":"capture","name":"before","description":"操作前"},{"kind":"fill","selector":"#readonly","value":"wrong input"},{"kind":"capture","name":"after","description":"操作後"}]|-|--storybook-dir @R --story readonly--input --out @O
+exit=1 kind=step-failed step=2 observed=ポインターを押したまま別のクリックはできません|ポインターを押したまま別の要素をクリックしない|exit kind step observed|browser|[{"kind":"pointer-down","selector":"#press-target"},{"kind":"click","selector":"#first-target"},{"kind":"pointer-up"}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 kind=step-failed step=2 observed=ポインターを押したまま別のクリックはできません|ポインターを押したまま double-click しない|exit kind step observed|browser|[{"kind":"pointer-down","selector":"#press-target"},{"kind":"double-click","selector":"#press-target"},{"kind":"pointer-up"}]|-|--storybook-dir @F --story fixture--alternate --out @O
+exit=1 usage=stderr report=none|`--help` を最後に渡しても、他の引数と一緒なら使い方の誤りになる|exit usage report|chrome-less|-|-|--storybook-dir @F --story fixture--alternate --out @O --help
+exit=0 frames=2|撮影は描画が 2 フレーム進むのを待ってから写す|exit frames|frame-count|-|-|--out @O
 CASES
 report_cases_ran "Storybook の動作検証スクリプトの表" "$before"
+
+# `unrunnable_reason` の判定を、偽の `report.json`(`kind`・`stderr`)と `fake_id` で差し替えた uid で確かめる表。CLI は走らせない。
+# 表の列: 期待する理由(`-` は無し)|ケース名|環境|uid|報告の kind|報告の stderr
+before=$cases_reported
+while IFS='|' read -r expected_reason label environment case_uid kind stderr; do
+  [ -n "$stderr" ] || continue
+  case_dir="$(mktemp -d "$work/reason.XXXXXX")" || exit 1
+  mkdir "$case_dir/out" || exit 1
+  jq -n --arg kind "$kind" --arg stderr "$stderr" '{status: "failed", kind: $kind, stderr: $stderr}' >"$case_dir/out/report.json" || exit 1
+  got="$(FAKE_UID="$case_uid" PATH="$fake_id:$PATH" unrunnable_reason "exit=0 status=passed" "$environment" "$case_dir")"
+  report_case "reason=$expected_reason" "reason=${got:--}" "$label"
+done <<'CASES'
+root で sandbox を外さない Chrome|root で sandbox の文言を出して起動しなかった `browser` の行は走らせられない行にする|browser|0|browser-start|Running as root without --no-sandbox is not supported
+-|root でなければ、sandbox の文言を出して起動しなくても走らせられない行にしない|browser|1000|browser-start|Running as root without --no-sandbox is not supported
+-|root でも、sandbox と関係ない理由で起動しなかった行は走らせられない行にしない|browser|0|browser-start|偽の Chrome は起動しません
+-|root で sandbox の文言があっても、`browser-start` 以外の失敗は走らせられない行にしない|browser|0|runtime-error|Running as root without --no-sandbox is not supported
+-|偽の Chrome を渡した行は、root で sandbox の文言を出して起動しなくても走らせられない行にしない|start-failing|0|browser-start|Running as root without --no-sandbox is not supported
+CASES
+report_cases_ran "走らせられない行の判定の表" "$before"
+
+case_dir="$(mktemp -d "$work/reason.XXXXXX")" || exit 1
+mkdir "$case_dir/out" || exit 1
+jq -n '{status: "failed", kind: "browser-start", stderr: "Running as root without --no-sandbox is not supported"}' >"$case_dir/out/report.json" || exit 1
+got="$(FAKE_UID=0 PATH="$fake_id:$PATH" unrunnable_reason "exit=1 kind=browser-start" browser "$case_dir")"
+report_case "reason=-" "reason=${got:--}" "期待が \`browser-start\` を名指す行は、root で sandbox の文言を出して起動しなくても走らせられない行にしない"
 
 report_case "missing=none" "missing=$(missing_kinds)" "SKILL.md「結果の読み方」の表は報告の \`kind\` をすべて並べる"
 
