@@ -8,7 +8,8 @@
 # 1. 環境変数 `PRE_PUSH_BASE` が空でなければそれ(commit として引けなければ検査できない。空文字は無いとみなす)
 # 2. `refs/remotes/origin/HEAD`
 # 3. `GIT_TERMINAL_PROMPT=0 git ls-remote --symref origin HEAD` が返す origin の既定のブランチの追跡ブランチ
-#    (`origin/HEAD` があれば ls-remote は呼ばない)
+#    (`origin/HEAD` があれば ls-remote は呼ばない)。`origin/HEAD` が無いと push のたびに origin へ繋ぎ、ssh の passphrase や
+#    GUI の credential helper がプロンプトを出しうる。`git remote set-head origin --auto` を 1 度打てば ls-remote を通らなくなる
 # 4. どれも無い(origin が無い・HEAD に commit が無いを含む)なら、標準出力に
 #    `added-lint-suppressions: …飛ばします` の 1 行を出して exit 0
 # 足した抑制が無ければ何も出さずに exit 0。
@@ -115,6 +116,7 @@ fi
 
 # Python の `str.strip()` が落とす 1 文字(拡張正規表現)。ASCII の字はブラケットに入れ、ASCII 以外の字は UTF-8 のバイト列を
 # `|` で並べる(ブラケットの中にマルチバイトの途中のバイトの範囲を書かない)。
+# awk を `LC_ALL=C` で走らせ、ASCII 以外の字をバイト列で照らす(UTF-8 のロケールでは、gawk と BWK awk でバイト列の式が当たらない。rust の検査も生のバイトを照らしている)。
 ascii_space_pattern=$'[\t\n\v\f\r\034-\037 ]'
 unicode_space_pattern=$'\302\205|\302\240|\341\232\200|\342\200\200|\342\200\201|\342\200\202|\342\200\203|\342\200\204|\342\200\205|\342\200\206|\342\200\207|\342\200\210|\342\200\211|\342\200\212|\342\200\250|\342\200\251|\342\200\257|\342\201\237|\343\200\200'
 export STRIP_PATTERN="$ascii_space_pattern|$unicode_space_pattern"

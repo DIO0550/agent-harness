@@ -239,7 +239,7 @@ git のイベントに対応物が無い。
 | `block-commit-md-heading.sh` | `git log origin/main..HEAD --format=%B \| grep -n '^#'` が何も出さないこと |
 | `block-protected-branch-edit.sh` | `git branch --show-current` が保護ブランチでなく、`git log origin/main..main` が何も出さないこと |
 | `block-code-style-violation.sh` | `git diff origin/main...HEAD` で足した TS / JS の行に、`if` の条件の `&&` / `\|\|`・三項演算子の入れ子・`else if` と `if` 1 文だけを包んだ `else { if … }`・2 つ目のトップレベルの関数・4 段目に入るブロック・引数を 4 つ以上取る関数が無いか見る。足した `.py` の行に `elif` と `else:` の直下の `if` だけの形・4 段目に入るブロック・引数を 4 つ以上取る関数が無いか見る。足した `.rs` の行に `if` の条件の `&&` / `\|\|`・値として使う if の中の値として使う if・`else if` と `if` の連鎖 1 本だけを包んだ `else { if … }` が無いか見る。足したテストのファイル(上の「テストのファイルとみなす綴り」)の行に、`describe` などのグルーピングの中に置いたグルーピングが無いか見る(判定表の入力の形でフックへ流してもよい) |
-| `block-lint-suppression.sh` | `git diff origin/main...HEAD -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.jsx' \| grep -nP '^\+.*(biome-ignore(?!-end)\|(es\|ox)lint-disable)'` が何も出さないこと(範囲の終わりの `biome-ignore-end` は数えない。Rust は層 2 の `lint-level-attributes.sh` が見る)。typescript を選んだリポジトリでは `bash harness/githooks/typescript/pre-push-checks.sh` が同じことを見る |
+| `block-lint-suppression.sh` | `git diff origin/main...HEAD -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.jsx' \| grep -nP '^\+.*(biome-ignore(?!-end)\|(es\|ox)lint-disable)'` が何も出さないこと(範囲の終わりの `biome-ignore-end` は数えない。Rust は層 2 の `lint-level-attributes.sh` が見る)。この grep は足した `+` の行をすべて拾う。typescript を選んだリポジトリの `bash harness/githooks/typescript/pre-push-checks.sh` は、ファイルごとに抑制の数が増えた分だけを数え、同じ行のコードだけの書き換え・前後の空白だけの書き換え・同じファイルで消して別の箇所へ同じ綴りを足す変更は数えない(このフックと同じ) |
 
 `session-url-notice.sh` の不発は対応不要(上の表のとおり、失っても情報が 1 つ足りないだけで
 ガードは破れない)。
