@@ -11,7 +11,9 @@
 # Edit の表は `期待|ケース名|ファイル名|元の内容|old_string|new_string`、MultiEdit の表は `期待|ケース名|ファイル名|元の内容|edits の JSON`。
 # 期待の種類は `case-table.sh` の `expected_decision`。内容の綴りの戻し方とファイルの置き場は `edit-tool-fixtures.sh`。
 #
-# Rust の拾う行が層 2 の `library/rust/githooks/lint-level-attributes.sh` と同じであることを、同じサンプルで照合する(git が要る)。
+# Rust の拾う行が層 2 の `library/rust/githooks/lint-level-attributes.sh` と同じであることを、同じサンプルで照合する。TS / JSX は
+# 層 2 の `library/typescript/githooks/added-lint-suppressions.sh` と、同じサンプルで拾う行と、列挙した書き換え前→後の組で報告する行を
+# 照合する(どちらも git が要る)。
 # python3 が無い環境では、表を走らせず `report_unrunnable` で報告して終わる(判定の読み取り `judge_output` も python3 を使うため)。
 # 処理系が無い・検出器が異常終了する経路は、PATH を組み替えて踏む。入力を組むのに jq を使う。
 
@@ -22,6 +24,7 @@ source "$lib_dir/case-table.sh" || exit 1
 
 hook="$lib_dir/../block-lint-suppression.sh"
 layer_two_check="$lib_dir/../../library/rust/githooks/lint-level-attributes.sh"
+layer_two_ts_check="$lib_dir/../../library/typescript/githooks/added-lint-suppressions.sh"
 
 # judge_output が python3 で判定を読むので、無ければ表全体を走らせられない。
 if ! command -v python3 >/dev/null 2>&1; then
@@ -174,9 +177,11 @@ fi
 report_case 載らない "$kept_found" "deny の理由に、書き換え前から在った抑制の行を載せない"
 report_cases_ran "deny の理由の表" "$cases_before"
 
-# 層 2 の検査が拾う行と、層 3 のフックの deny の理由に載る行を、同じサンプルで比べる。サンプルは層 2 の docstring「拾う行」の
+# 層 2 の検査が拾う行と、層 3 のフックの deny の理由に載る行を、同じサンプルで比べる。Rust のサンプルは層 2 の docstring「拾う行」の
 # 4 項目に 1 行以上ずつ当て、拾わない側の対照も置く。11 行目は語と `(` のあいだに U+0085(rustc の空白)を挟む。
-collation_sample_lines=(
+# collation_verdict が配列の名前で読むので、未使用と出る。
+# shellcheck disable=SC2034
+rust_collation_sample_lines=(
   '#[allow(dead_code)]'
   'fn f() { x.expect(1); }'
   '#![warn (x)]'
@@ -201,7 +206,48 @@ collation_sample_lines=(
   "let a = allow"$'\r'
   "#[allow"$'\302\240'"(x)]"
 )
-collation_label="Rust の拾う行の集合が、層 2 の lint-level-attributes.sh と同じサンプルで一致する"
+rust_collation_label="Rust の拾う行の集合が、層 2 の lint-level-attributes.sh と同じサンプルで一致する"
+
+# TS / JSX のサンプル。拾う綴りの 3 つ(`biome-ignore` は 3 形)と JSX のコメント、拾わない側の対照(`biome-ignore-end`・`eslint-enable`・
+# `@ts-ignore`・大文字・`tslint:disable`・抑制の無い行)、文字列の中・語の続く形・CR で終わる行を置く。
+# collation_verdict が配列の名前で読むので、未使用と出る。
+# shellcheck disable=SC2034
+ts_collation_sample_lines=(
+  '// eslint-disable-next-line no-console'
+  '/* eslint-disable */'
+  '// biome-ignore lint/style/noVar: r'
+  '// biome-ignore-all lint: r'
+  '// biome-ignore-start lint: r'
+  '// biome-ignore-end'
+  'x; // oxlint-disable-line no-debugger'
+  '{/* eslint-disable-line */}'
+  '/* eslint-enable */'
+  '// @ts-ignore'
+  '// ESLINT-DISABLE'
+  'const s = "xeslint-disabled";'
+  '// biome-ignore-endless biome-ignore lint: r'
+  'const t = 1;'
+  "// eslint-disable-line"$'\r'
+  '/* tslint:disable */'
+)
+ts_collation_label="TS / JSX の拾う行の集合が、層 2 の added-lint-suppressions.sh と同じサンプルで一致する"
+
+# TS / JSX の書き換え前→後の組。`名前|書き換え前の行|書き換え後の行` で、組ごとに 1 行のファイルを書き換える。
+ts_rewrite_pairs=(
+  "同じ行のコードの書き換え|const a = 1; // eslint-disable-line no-console|const a = 2; // eslint-disable-line no-console"
+  "規則の変更|// eslint-disable-next-line no-console|// eslint-disable-next-line no-alert"
+  "理由の変更|// eslint-disable-next-line no-console -- a|// eslint-disable-next-line no-console -- b"
+  "*/ で切れる行のコードの書き換え|/* eslint-disable no-console */ const a = 1;|/* eslint-disable no-console */ const a = 2;"
+  "行末に U+3000|// eslint-disable-line x|// eslint-disable-line x"$'\343\200\200'
+  "行末に U+00A0|// eslint-disable-line x|// eslint-disable-line x"$'\302\240'
+  "行末に U+0085|// eslint-disable-line x|// eslint-disable-line x"$'\302\205'
+  "行末に U+2028|// eslint-disable-line x|// eslint-disable-line x"$'\342\200\250'
+  "行末に 0x1F|// eslint-disable-line x|// eslint-disable-line x"$'\037'
+  "行末に U+200B（空白ではない字）|// eslint-disable-line x|// eslint-disable-line x"$'\342\200\213'
+  "*/ の前に U+3000|/* eslint-disable x */|/* eslint-disable x"$'\343\200\200'"*/"
+  "行頭に U+3000|// eslint-disable-line x|"$'\343\200\200'"// eslint-disable-line x"
+)
+ts_rewrite_label="TS / JSX の書き換え前→後の組で、層 2 と層 3 が報告する行の集合が組ごとに一致する"
 
 # 拾った行の番号を、小さい順に空白で区切って書く。
 #
@@ -215,30 +261,119 @@ picked_line_numbers() {
   done <<<"$1" | LC_ALL=C sort -n | paste -sd' ' -
 }
 
-# 同じサンプルを、層 2 には一時の git リポジトリで追跡する `x.rs` として、層 3 にはまだ無いファイルへの Write として渡し、拾った行を比べる。
+# 一時のリポジトリで git を打つ。走らせる人の global 設定と署名を外し、commit の名前を決める(この表のほかの git には及ぼさない)。
 #
-# @returns `一致` / `食い違い`。層 2 が何も拾わなければ `error(層 2 が何も拾わない)`、リポジトリを作れなければ `error(git)`
+# @param $1 リポジトリ
+# @param $@ 残りは git へ渡す引数
+fixture_git() {
+  local repo="$1"
+  shift
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$repo" -c user.name=lint-suppression-cases \
+    -c user.email=lint-suppression-cases@example.invalid -c commit.gpgsign=false "$@"
+}
+
+# Rust の層 2 を、サンプルを追跡に入れたリポジトリで走らせ、その出力を書く。
+#
+# @param $1 リポジトリ(サンプルのファイルを置いたもの)
+# @param $2 サンプルのファイル名
+# @returns git が落ちたら 1
+# collation_verdict が関数の名前で呼ぶので、届かないと出る。
+# shellcheck disable=SC2317
+rust_layer_two_output() {
+  { git init -q "$1" && git -C "$1" add -- "$2"; } >/dev/null 2>&1 || return 1
+  (cd "$1" && bash "$layer_two_check" 2>/dev/null)
+  return 0
+}
+
+# TS / JSX の層 2 を、空の commit の後にサンプルを commit したリポジトリで、`PRE_PUSH_BASE=HEAD~1` で走らせ、その出力を書く。
+#
+# @param $1 リポジトリ(サンプルのファイルを置いたもの)
+# @param $2 サンプルのファイル名
+# @returns git が落ちたら 1
+# collation_verdict が関数の名前で呼ぶので、届かないと出る。
+# shellcheck disable=SC2317
+ts_layer_two_output() {
+  {
+    git init -q "$1" && fixture_git "$1" commit -q --allow-empty -m base &&
+      fixture_git "$1" add -- "$2" && fixture_git "$1" commit -q -m sample
+  } >/dev/null 2>&1 || return 1
+  (cd "$1" && PRE_PUSH_BASE=HEAD~1 bash "$layer_two_ts_check" 2>/dev/null)
+  return 0
+}
+
+# 層 3 のフックへ、元の内容を置いたファイル(元の内容が空ならまだ無いファイル)への Write を流し、deny の理由に載った行の番号を書く。
+#
+# @param $1 ファイル名 / $2 元の内容 / $3 書く内容
+layer_three_lines() {
+  local target output
+  fresh_project
+  target="$project_dir/$1"
+  [ -z "$2" ] || printf '%s' "$2" >"$target"
+  output="$(jq -n --arg f "$target" --arg c "$3" \
+    '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}' | CLAUDE_PROJECT_DIR="$project_dir" bash "$hook")"
+  picked_line_numbers "$(printf '%s' "$output" | deny_reason)" "[lint-suppression] $target:"
+}
+
+# 2 つの層の行の番号を `層 2: <番号> / 層 3: <番号>` の形で書く。
+#
+# $1 層 2 の番号 / $2 層 3 の番号
+both_layers() {
+  printf '層 2:%s / 層 3:%s' "${1:+ $1}" "${2:+ $2}"
+}
+
+# 同じサンプルを、層 2 には一時の git リポジトリのファイルとして、層 3 にはまだ無いファイルへの Write として渡し、拾った行を比べる。
+#
+# @param $1 サンプルのファイル名
+# @param $2 サンプルの行を持つ配列の名前
+# @param $3 層 2 を走らせる関数(`<リポジトリ> <ファイル名>` を受けて層 2 の出力を書き、git が落ちたら 1 を返す)
+# @returns `一致` / `食い違い(層 2: <番号> / 層 3: <番号>)`。リポジトリを作れない・commit できなければ `error(git)`
 collation_verdict() {
-  local repo layer_two layer_three target output
+  local file_name="$1" sample_reference="$2[@]" layer_two_runner="$3" repo output layer_two layer_three
+  local sample_lines=("${!sample_reference}")
   fresh_project
   repo="$project_dir"
-  printf '%s\n' "${collation_sample_lines[@]}" >"$repo/x.rs"
-  { git init -q "$repo" && git -C "$repo" add -- x.rs; } >/dev/null 2>&1 || { printf 'error(git)'; return 0; }
-  layer_two="$(picked_line_numbers "$(cd "$repo" && bash "$layer_two_check" 2>/dev/null)" "x.rs:")"
-  [ -n "$layer_two" ] || { printf 'error(層 2 が何も拾わない)'; return 0; }
-  fresh_project
-  target="$project_dir/x.rs"
-  output="$(jq -n --arg f "$target" --arg c "$(printf '%s\n' "${collation_sample_lines[@]}")" \
-    '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}' | CLAUDE_PROJECT_DIR="$project_dir" bash "$hook")"
-  layer_three="$(picked_line_numbers "$(printf '%s' "$output" | deny_reason)" "[lint-suppression] $target:")"
+  printf '%s\n' "${sample_lines[@]}" >"$repo/$file_name"
+  output="$("$layer_two_runner" "$repo" "$file_name")" || { printf 'error(git)'; return 0; }
+  layer_two="$(picked_line_numbers "$output" "$file_name:")"
+  layer_three="$(layer_three_lines "$file_name" '' "$(printf '%s\n' "${sample_lines[@]}")")"
   [ "$layer_two" = "$layer_three" ] && { printf '一致'; return 0; }
-  printf '食い違い'
+  printf '食い違い(%s)' "$(both_layers "$layer_two" "$layer_three")"
+}
+
+# TS / JSX の書き換え前→後の組を、層 2 には 2 つの commit(`PRE_PUSH_BASE=HEAD~1`)、層 3 には元の内容を置いたファイルへの Write で
+# 渡し、報告する行の集合を組ごとに比べる。
+#
+# @returns `一致` / `食い違い(<組の名前> 層 2: <番号> / 層 3: <番号>; …)`。リポジトリを作れない・commit できなければ `error(git)`
+rewrite_collation_verdict() {
+  local pair label before after repo output layer_two layer_three mismatches=()
+  for pair in "${ts_rewrite_pairs[@]}"; do
+    IFS='|' read -r label before after <<<"$pair"
+    fresh_project
+    repo="$project_dir"
+    {
+      git init -q "$repo" && printf '%s\n' "$before" >"$repo/x.ts" && fixture_git "$repo" add -- x.ts &&
+        fixture_git "$repo" commit -q -m before && printf '%s\n' "$after" >"$repo/x.ts" &&
+        fixture_git "$repo" commit -q -a -m after
+    } >/dev/null 2>&1 || { printf 'error(git)'; return 0; }
+    output="$(cd "$repo" && PRE_PUSH_BASE=HEAD~1 bash "$layer_two_ts_check" 2>/dev/null)"
+    layer_two="$(picked_line_numbers "$output" "x.ts:")"
+    layer_three="$(layer_three_lines x.ts "$before"$'\n' "$after"$'\n')"
+    [ "$layer_two" = "$layer_three" ] || mismatches+=("$label $(both_layers "$layer_two" "$layer_three")")
+  done
+  [ "${#mismatches[@]}" -eq 0 ] && { printf '一致'; return 0; }
+  printf '食い違い(%s' "${mismatches[0]}"
+  printf '; %s' "${mismatches[@]:1}"
+  printf ')'
 }
 
 if command -v git >/dev/null 2>&1; then
-  report_case 一致 "$(collation_verdict)" "$collation_label"
+  report_case 一致 "$(collation_verdict x.rs rust_collation_sample_lines rust_layer_two_output)" "$rust_collation_label"
+  report_case 一致 "$(collation_verdict x.ts ts_collation_sample_lines ts_layer_two_output)" "$ts_collation_label"
+  report_case 一致 "$(rewrite_collation_verdict)" "$ts_rewrite_label"
 else
-  report_unrunnable 一致 "git が無い" "$collation_label"
+  report_unrunnable 一致 "git が無い" "$rust_collation_label"
+  report_unrunnable 一致 "git が無い" "$ts_collation_label"
+  report_unrunnable 一致 "git が無い" "$ts_rewrite_label"
 fi
 
 # 環境。入力は Write の表の 1 行目と同じ、抑制を足す Write。

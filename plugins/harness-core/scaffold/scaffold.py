@@ -57,6 +57,7 @@ ScopedRulesTarget = "../rules"
 ExecutableMode = 0o755
 PrePushPath = "harness/githooks/pre-push"
 StackChecksPath = ".github/workflows/stack-checks.yml"
+StackGithooksWorkflowPath = ".github/workflows/stack-githooks.yml"
 CiStepKeys = {"name", "run"}
 ActionsExpressionOpener = "${{"
 NoCheckCommands = "# 検査コマンドは無い（harness-init で検出・指定されなかった）"
@@ -361,6 +362,8 @@ def generated_files(library, values, templates=Templates):
                 "check_commands": pre_push_check_command_lines(values["check_commands"]),
                 "stack_githooks": pre_push_stack_githooks(library, values["stacks"]),
             }
+        if path == StackGithooksWorkflowPath:
+            continue
         if path == StackChecksPath:
             if not ci.commands:
                 continue

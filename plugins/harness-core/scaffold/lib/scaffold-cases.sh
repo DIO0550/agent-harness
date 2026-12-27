@@ -868,13 +868,15 @@ build_ci_fixture_stacks() {
   printf '%s\n' '{"name":"ci-delta","rules":[],"ci_setup":{"fixture-tool":[]}}' >"$fixture_library/ci-delta/stack.json"
 }
 
-# apply の後の stack-checks.yml を step ごとの {"name","run"} に読む（`run: |` のブロックだけを run とみなす）。
+# apply の後の `.github/workflows/` のワークフローを step ごとの {"name","run"} に読む（`run: |` のブロックだけを run とみなす）。
 # name は JSON の文字列として読む（生成物は name を必ず JSON の文字列で書く）。
 # 無ければ `absent`、name が JSON の文字列でない・step の形が読めなければ `error(shape)`。
 #
-# @param $1 `names`（name を並べた JSON の配列）または `run <name>`（その name の step の run を JSON の文字列。無ければ `no-step`）
-stack_checks_of() {
-  local workflow="$repo/.github/workflows/stack-checks.yml"
+# @param $1 ワークフローのファイル名
+# @param $2 `names`（name を並べた JSON の配列）または `run <name>`（その name の step の run を JSON の文字列。無ければ `no-step`）
+workflow_steps_of() {
+  local workflow="$repo/.github/workflows/$1"
+  shift
   [ -f "$workflow" ] || {
     printf 'absent'
     return 0
@@ -909,6 +911,13 @@ else:
     name = sys.argv[3]
     print(json.dumps(runs[name], ensure_ascii=False) if name in runs else "no-step")
 ' "$workflow" "$@" 2>/dev/null || printf 'error(shape)'
+}
+
+# apply の後の stack-checks.yml を step ごとに読む（`workflow_steps_of` の stack-checks.yml）。
+#
+# @param $@ `workflow_steps_of` の 2 つ目以降の引数
+stack_checks_of() {
+  workflow_steps_of stack-checks.yml "$@"
 }
 
 # answers に stacks と check_commands を書いて apply する。
@@ -2246,6 +2255,51 @@ pre_push_result() {
   printf 'exit=%s 置き場所=%s 水準=%s' "$status" "$placement" "$level"
 }
 
+# 対象リポジトリで git を打つ。走らせる人の global 設定と署名を外し、commit の名前を決める。
+#
+# @param $@ git へ渡す引数
+repo_git() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$repo" -c user.name=scaffold-cases \
+    -c user.email=scaffold-cases@example.invalid -c commit.gpgsign=false "$@"
+}
+
+# 対象リポジトリの作業ツリーをすべて追跡に入れて commit する。
+#
+# @param $1 commit のメッセージ
+commit_repo() {
+  repo_git add -A && repo_git commit -q -m "$1"
+}
+
+# 生成した pre-push を標準入力を空にして走らせ、`exit=<N> 抑制=<有|無>` を書く。抑制は足した lint の抑制の見出しが出力にあるか。
+# pre-push が無ければ `absent`。
+#
+# @param $@ pre-push へ渡す環境変数の `名前=値`
+pre_push_suppression_result() {
+  local output status suppression=無
+  [ -f "$repo/harness/githooks/pre-push" ] || { printf 'absent'; return 0; }
+  output="$(cd "$repo" && env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$@" bash harness/githooks/pre-push </dev/null 2>&1)"
+  status=$?
+  grep -q '^足した lint の抑制' <<<"$output" && suppression=有
+  printf 'exit=%s 抑制=%s' "$status" "$suppression"
+}
+
+# apply の後の stack-githooks.yml の形を `<step の name の JSON の配列> run=<各 step の run を ; で繋いだもの>
+# fetch-depth=<有|無> base=<有|無> job=<ジョブの name>` で書く。fetch-depth は `fetch-depth: 2`、base は `PRE_PUSH_BASE: HEAD^1` の行が
+# あるか。ファイルが無ければ `absent`。
+stack_githooks_workflow_shape() {
+  local workflow="$repo/.github/workflows/stack-githooks.yml" names runs="" name run fetch_depth=無 base=無 job
+  [ -f "$workflow" ] || { printf 'absent'; return 0; }
+  names="$(workflow_steps_of stack-githooks.yml names)"
+  while IFS= read -r name; do
+    run="$(workflow_steps_of stack-githooks.yml run "$name")"
+    runs="${runs:+$runs;}$run"
+  done < <(python3 -c 'import json, sys; print("\n".join(json.loads(sys.argv[1])[1:]))' "$names" 2>/dev/null)
+  grep -qE '^ +fetch-depth: 2$' "$workflow" && fetch_depth=有
+  grep -qE '^ +PRE_PUSH_BASE: HEAD\^1$' "$workflow" && base=有
+  job="$(sed -n 's/^    name: //p' "$workflow" | head -n 1)"
+  printf '%s run=%s fetch-depth=%s base=%s job=%s' "$names" "$runs" "$fetch_depth" "$base" "$job"
+}
+
 build_githooks_libraries || exit 1
 rust_package_toml=$'[package]\nname = "a"\nversion = "0.1.0"\nedition = "2024"\n'
 inline_tests_lib=$'pub fn f() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn f_is_one() {}\n}\n'
@@ -2289,6 +2343,25 @@ run_scaffold apply "$hooked_library" >/dev/null
 report_case '["harness/githooks/hooked-beta/pre-push-checks.sh","harness/githooks/hooked-alpha/pre-push-checks.sh"]' \
   "$(pre_push_entry_calls)" "2 つのスタックが githooks を持てば、pre-push は stacks の順に両方の入口を呼ぶ"
 
+new_repo
+write_detected_stacks '["hooked-alpha"]'
+report_case create \
+  "$(run_scaffold plan "$hooked_library" | python3 -c "$projector" action .github/workflows/stack-githooks.yml 2>/dev/null || printf 'error(json)')" \
+  "githooks の入口を持つスタックを選ぶと、.github/workflows/stack-githooks.yml を create で書き出す"
+
+new_repo
+write_detected_stacks '["fixture-stack"]'
+report_case absent \
+  "$(run_scaffold plan "$hooked_library" | python3 -c "$projector" action .github/workflows/stack-githooks.yml 2>/dev/null || printf 'error(json)')" \
+  "入口を持たないスタックだけを選ぶと、stack-githooks.yml を書き出さない"
+
+new_repo
+write_detected_stacks '["hooked-beta","hooked-alpha"]'
+run_scaffold apply "$hooked_library" >/dev/null
+report_case '["Checkout","hooked-beta の検査（harness/githooks/hooked-beta/pre-push-checks.sh）","hooked-alpha の検査（harness/githooks/hooked-alpha/pre-push-checks.sh）"] run="bash harness/githooks/hooked-beta/pre-push-checks.sh </dev/null";"bash harness/githooks/hooked-alpha/pre-push-checks.sh </dev/null" fetch-depth=有 base=有 job=library のスタックの githooks' \
+  "$(stack_githooks_workflow_shape)" \
+  "stack-githooks.yml は Checkout の後に stacks の順で入口を呼ぶ step を並べ、fetch-depth: 2 と PRE_PUSH_BASE: HEAD^1 を持ち、ジョブの name は「library のスタックの githooks」"
+
 report_case missing-githooks-entry "$(problem_kinds_of "$entryless_library")" \
   "githooks/ を持つのに pre-push-checks.sh が無いスタックがあれば check-library は missing-githooks-entry"
 
@@ -2303,6 +2376,8 @@ report_case added "$(synced action-of harness/githooks/fixture-stack/pre-push-ch
   "githooks の無い版で apply した対象に、ライブラリが githooks を足すと、sync-plan は入口を added で出す"
 report_case upstream-changed "$(synced action-of harness/githooks/pre-push)" \
   "githooks の無い版で apply した対象に、ライブラリが githooks を足すと、sync-plan は pre-push を upstream-changed で出す"
+report_case added "$(synced action-of .github/workflows/stack-githooks.yml)" \
+  "githooks の無い版で apply した対象に、ライブラリが githooks を足すと、sync-plan は stack-githooks.yml を added で出す"
 
 # B: 実ライブラリの rust の書き出し
 
@@ -2311,6 +2386,12 @@ write_detected_stacks '["rust"]'
 report_case '["harness/githooks/rust/lint-level-attributes.sh","harness/githooks/rust/lints-inheritance.sh","harness/githooks/rust/pre-push-checks.sh","harness/githooks/rust/test-placement.sh"]' \
   "$(run_scaffold plan "$real_library" | python3 -c "$projector" paths-under harness/githooks/rust/ 2>/dev/null || printf 'error(json)')" \
   "実ライブラリで rust を選ぶと、rust の 4 本の検査スクリプトを書き出す"
+
+new_repo
+write_detected_stacks '["typescript"]'
+report_case '["harness/githooks/typescript/added-lint-suppressions.sh","harness/githooks/typescript/pre-push-checks.sh"]' \
+  "$(run_scaffold plan "$real_library" | python3 -c "$projector" paths-under harness/githooks/typescript/ 2>/dev/null || printf 'error(json)')" \
+  "実ライブラリで typescript を選ぶと、harness/githooks/typescript/ に added-lint-suppressions.sh と pre-push-checks.sh を書き出す"
 
 new_repo
 write_detected_stacks '["swift"]'
@@ -2343,6 +2424,31 @@ new_repo
 run_scaffold apply "$real_library" >/dev/null
 report_case 'exit=0 置き場所=無 水準=無' "$(pre_push_result Cargo.toml "$rust_package_toml" src/lib.rs "$inline_tests_lib")" \
   "rust を選ばなければ、テストを実装のファイルに持つ crate でも pre-push は通る"
+
+# 実ライブラリで typescript を選んで apply した対象。S2 は origin から base を決める経路、S3 は PRE_PUSH_BASE を渡す経路。
+
+new_repo
+write_detected_stacks '["typescript"]'
+run_scaffold apply "$real_library" >/dev/null
+rm -rf "${work:?}/origin.git"
+{
+  git init -q -b main "$repo" && commit_repo generated && git init -q --bare -b main "$work/origin.git" &&
+    repo_git remote add origin "$work/origin.git" && repo_git push -q origin main && repo_git checkout -q -b feature &&
+    put src/a.ts $'// eslint-disable-next-line no-console\nconsole.log(1);' && commit_repo suppression
+} >/dev/null 2>&1 || exit 1
+report_case 'exit=1 抑制=有' "$(pre_push_suppression_result)" \
+  "typescript を選んだ対象で、origin へ push した後のブランチで抑制を 1 行足すと、PRE_PUSH_BASE を渡さなくても生成した pre-push が足した抑制で落ちる"
+
+new_repo
+write_detected_stacks '["typescript"]'
+run_scaffold apply "$real_library" >/dev/null
+{
+  git init -q -b main "$repo" && put src/a.ts $'// eslint-disable-next-line no-console\nconsole.log(1);\nconst a = 1;' &&
+    commit_repo generated && put src/a.ts $'// eslint-disable-next-line no-console\nconsole.log(1);\nconst a = 2;' &&
+    commit_repo other-line
+} >/dev/null 2>&1 || exit 1
+report_case 'exit=0 抑制=無' "$(pre_push_suppression_result 'PRE_PUSH_BASE=HEAD~1')" \
+  "typescript を選んだ対象で、既存の抑制を残したまま別の行だけを変えた commit は、PRE_PUSH_BASE=HEAD~1 を渡した生成した pre-push を通る"
 
 # 入口を呼ぶ行の見出し・検査が無いときのコメント・ディレクトリの入口（フィクスチャのライブラリ）
 
