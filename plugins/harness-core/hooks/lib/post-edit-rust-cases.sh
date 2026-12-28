@@ -75,8 +75,9 @@ rust_edit_verdict() {
   printf 'clippy(%s)' "${lints:-lint 無し}"
 }
 
-# 編集の入力をフックへ流し、標準エラー出力を変数 `hook_stderr` に、終了コードを `hook_status` に入れる。呼ぶ側は 2 つを
-# `local` で受ける。フックは表の一時ディレクトリの根(`Cargo.toml` も `.cargo` も無い)を作業ディレクトリにして走らせる。
+# 表の一時ディレクトリの根(`Cargo.toml` も `.cargo` も無い)を作業ディレクトリにして編集の入力をフックへ流し、標準エラー
+# 出力を変数 `hook_stderr` に、終了コードを `hook_status` に入れる。2 つは判定の語を書く関数が `local` で受ける
+# (`run_hook_within_limit` は受けずに渡す)。
 #
 # @param $1 フックへ渡す `CLAUDE_PROJECT_DIR`
 # @param $2 `tool_input.file_path`(空なら `file_path` の無い入力を流す)
