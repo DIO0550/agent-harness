@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# `post-edit-rust.sh` の判定表。依存の無い実物の crate を一時ディレクトリに置いて、Edit / Write の入力をフックへ流し、
-# 標準エラー出力と終了コードを語へ読み替えた判定・ファイルが整形されたか・Cargo.lock が変わったかを報告する。
+# `post-edit-rust.sh` の判定表。依存の無い実物の crate（offline・locked のケースだけ依存を持つ）を一時ディレクトリに置いて、
+# Edit / Write の入力をフックへ流し、標準エラー出力と終了コードを語へ読み替えた判定・ファイルが整形されたか・Cargo.lock が
+# 変わったかを報告する。
 #
 # 使い方: bash plugins/harness-core/hooks/lib/post-edit-rust-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら振る舞いが変わっている。
@@ -74,34 +75,39 @@ rust_edit_verdict() {
   printf 'clippy(%s)' "${lints:-lint 無し}"
 }
 
-# 編集の入力をフックへ流し、`rust_edit_verdict` の語を書く。フックは表の一時ディレクトリの根(`Cargo.toml` も `.cargo` も無い)を
-# 作業ディレクトリにして走らせる。
+# 編集の入力をフックへ流し、標準エラー出力を変数 `hook_stderr` に、終了コードを `hook_status` に入れる。呼ぶ側は 2 つを
+# `local` で受ける。フックは表の一時ディレクトリの根(`Cargo.toml` も `.cargo` も無い)を作業ディレクトリにして走らせる。
+#
+# @param $1 フックへ渡す `CLAUDE_PROJECT_DIR`
+# @param $2 `tool_input.file_path`(空なら `file_path` の無い入力を流す)
+# @param $3… フックの前に置く語(`PATH=<…>` か `timeout <秒>`)
+run_hook() {
+  local project_dir="$1" payload='{"tool_input":{}}'
+  [ -z "$2" ] || payload="$(jq -nc --arg path "$2" '{tool_input: {file_path: $path}}')"
+  hook_stderr="$(cd "$root" && "${isolated_env[@]}" CLAUDE_PROJECT_DIR="$project_dir" "${@:3}" \
+    "$bash_path" "$hook" <<<"$payload" 2>&1 >/dev/null)"
+  hook_status=$?
+}
+
+# 編集の入力をフックへ流し、`rust_edit_verdict` の語を書く。
 #
 # @param $1 フックへ渡す `CLAUDE_PROJECT_DIR`
 # @param $2 `tool_input.file_path`(空なら `file_path` の無い入力を流す)
 # @param $3 フックを走らせるときの PATH(既定は呼び出し側のまま)
 # @returns `rust_edit_verdict` と同じ
 post_edit_verdict() {
-  local project_dir="$1" file_path="$2" hook_env_path="${3:-$PATH}" payload='{"tool_input":{}}' stderr_text status
-  [ -z "$file_path" ] || payload="$(jq -nc --arg path "$file_path" '{tool_input: {file_path: $path}}')"
-  stderr_text="$(cd "$root" && "${isolated_env[@]}" CLAUDE_PROJECT_DIR="$project_dir" PATH="$hook_env_path" \
-    "$bash_path" "$hook" <<<"$payload" 2>&1 >/dev/null)"
-  status=$?
-  rust_edit_verdict "$stderr_text" "$status"
+  local hook_stderr hook_status
+  run_hook "$1" "$2" PATH="${3:-$PATH}"
+  rust_edit_verdict "$hook_stderr" "$hook_status"
 }
 
 hook_time_limit=20
-# 編集の入力をフックへ `timeout` の下で流し、標準エラー出力を変数 `hook_stderr` に、終了コードを `hook_status` に入れる。
-# 作業ディレクトリと環境は `post_edit_verdict` と同じ。`$( )` の中から呼ぶ関数の中で使う(変数はその中でだけ読む)。
+# 編集の入力をフックへ `timeout` の下で流し、`run_hook` と同じ変数に入れる。
 #
 # @param $1 フックへ渡す `CLAUDE_PROJECT_DIR`
 # @param $2 `tool_input.file_path`
 run_hook_within_limit() {
-  local payload
-  payload="$(jq -nc --arg path "$2" '{tool_input: {file_path: $path}}')"
-  hook_stderr="$(cd "$root" && timeout "$hook_time_limit" "${isolated_env[@]}" CLAUDE_PROJECT_DIR="$1" \
-    "$bash_path" "$hook" <<<"$payload" 2>&1 >/dev/null)"
-  hook_status=$?
+  run_hook "$1" "$2" timeout "$hook_time_limit"
 }
 
 # 編集の入力をフックへ流し、`hook_time_limit` 秒で打ち切って判定の語を書く。止まらずに回り続けるフックで表全体を止めない。
@@ -109,6 +115,7 @@ run_hook_within_limit() {
 # @param $1 フックへ渡す `CLAUDE_PROJECT_DIR` / $2 `tool_input.file_path`
 # @returns 打ち切ったら `error(打ち切り)`、それ以外は `rust_edit_verdict` と同じ
 post_edit_verdict_within_limit() {
+  local hook_stderr hook_status
   run_hook_within_limit "$1" "$2"
   [ "$hook_status" -eq 124 ] && { printf 'error(打ち切り)'; return 0; }
   rust_edit_verdict "$hook_stderr" "$hook_status"
@@ -120,6 +127,7 @@ post_edit_verdict_within_limit() {
 # @returns fmt の見出しと本文の両方があれば `fmt(本文あり)`、見出しだけなら `fmt(本文無し)`、
 #          見出しが無ければ `rust_edit_verdict` と同じ
 fmt_diagnostic_verdict() {
+  local hook_stderr hook_status
   run_hook_within_limit "$1" "$2"
   grep -qF -- "$fmt_heading" <<<"$hook_stderr" || { rust_edit_verdict "$hook_stderr" "$hook_status"; return 0; }
   grep -qF -- 'error: this file contains an unclosed delimiter' <<<"$hook_stderr" || { printf 'fmt(本文無し)'; return 0; }
@@ -178,6 +186,14 @@ place_lock() {
   (cd "$1" && "${isolated_env[@]}" cargo generate-lockfile --offline -q)
 }
 
+# `place_package` で crate を置き、そのディレクトリで lock を作る。
+#
+# @param $1 crate のディレクトリ / $2 package の名前
+place_package_with_lock() {
+  place_package "$1" "$2"
+  place_lock "$1"
+}
+
 # clippy だけが警告する関数(`clippy::needless_return`)をファイルに書く。
 #
 # @param $1 ファイルのパス
@@ -202,15 +218,13 @@ needless_return='clippy(needless_return)'
 cases_before=$cases_reported
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 place_warning "$case_dir/src/lib.rs"
 report_case "$needless_return" "$(post_edit_verdict "$case_dir" "$case_dir/src/lib.rs")" \
   "clippy にしか無い lint の警告があれば、その診断を返して 2 で終わる"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 printf '%s\n' "$unformatted_source" >"$case_dir/src/lib.rs"
 report_case pass "$(post_edit_verdict "$case_dir" "$case_dir/src/lib.rs")" \
   "整形が要るだけで警告の無い crate なら、何も返さず 0 で終わる"
@@ -218,8 +232,7 @@ report_case formatted "$(file_state "$case_dir/src/lib.rs" "$unformatted_source"
   "編集したファイルは cargo fmt で整形されて書き戻される"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 printf 'pub mod other;\n' >"$case_dir/src/lib.rs"
 printf '%s\n' "$unformatted_source" >"$case_dir/src/other.rs"
 post_edit_verdict "$case_dir" "$case_dir/src/lib.rs" >/dev/null
@@ -227,8 +240,7 @@ report_case formatted "$(file_state "$case_dir/src/other.rs" "$unformatted_sourc
   "同じ crate の、編集していないファイル（pub mod other; の先）も整形される"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 printf 'pub fn f() -> i32 {\n    return 1;\n}\npub fn broken( {\n' >"$case_dir/src/lib.rs"
 report_case fmt "$(post_edit_verdict "$case_dir" "$case_dir/src/lib.rs")" \
   "整形できないファイル（閉じていない括弧。同じファイルに警告も置く）なら fmt の診断を返し、clippy の見出しは出さない"
@@ -236,23 +248,20 @@ report_case 'fmt(本文あり)' "$(fmt_diagnostic_verdict "$case_dir" "$case_dir
   "整形できないときの診断に rustfmt の本文（this file contains an unclosed delimiter）が入る"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 printf 'unclosed = [\n' >>"$case_dir/Cargo.toml"
 report_case fmt "$(post_edit_verdict "$case_dir" "$case_dir/src/lib.rs")" \
   "解析できない Cargo.toml（閉じていない配列）の crate では、黙って通さず fmt の診断を返す"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 printf 'pub fn f() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    fn g() -> i32 {\n        return 1;\n    }\n\n    #[test]\n    fn t() {\n        assert_eq!(g(), super::f());\n    }\n}\n' \
   >"$case_dir/src/lib.rs"
 report_case "$needless_return" "$(post_edit_verdict "$case_dir" "$case_dir/src/lib.rs")" \
   "#[cfg(test)] の中だけにある警告も返す（--all-targets）"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 mkdir -p "$case_dir/tests"
 printf '#[test]\nfn t() {\n    assert_eq!(g(), 1);\n}\n\nfn g() -> i32 {\n    return 1;\n}\n' >"$case_dir/tests/it.rs"
 report_case "$needless_return" "$(post_edit_verdict "$case_dir" "$case_dir/src/lib.rs")" \
@@ -274,40 +283,34 @@ report_case unformatted "$(file_state "$case_dir/b/src/lib.rs" "$unformatted_sou
   "workspace の別のメンバーは整形しない"
 
 new_case_dir
-place_package "$case_dir" outer
-place_lock "$case_dir"
-place_package "$case_dir/inner" inner
-place_lock "$case_dir/inner"
+place_package_with_lock "$case_dir" outer
+place_package_with_lock "$case_dir/inner" inner
 place_warning "$case_dir/inner/src/lib.rs"
 report_case "$needless_return" "$(post_edit_verdict "$case_dir" "$case_dir/inner/src/lib.rs")" \
   "crate の中に入れ子の crate があれば、内側を編集したときは内側の警告を返す（外側は警告無し）"
 
 new_case_dir
 spaced_crate="$case_dir/with space/p q"
-place_package "$spaced_crate" a
-place_lock "$spaced_crate"
+place_package_with_lock "$spaced_crate" a
 place_warning "$spaced_crate/src/lib.rs"
 report_case "$needless_return" "$(post_edit_verdict "$case_dir" "$spaced_crate/src/lib.rs")" \
   "空白を含むパスの crate でも警告を返す"
 
 new_case_dir
-place_package "$case_dir/real" a
-place_lock "$case_dir/real"
+place_package_with_lock "$case_dir/real" a
 place_warning "$case_dir/real/src/lib.rs"
 ln -s "$case_dir/real" "$case_dir/link"
 report_case "$needless_return" "$(post_edit_verdict "$case_dir/link" "$case_dir/link/src/lib.rs")" \
   "シンボリックリンクを通ったパス（CLAUDE_PROJECT_DIR もリンク側）で編集しても警告を返す"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 place_warning "$case_dir/src/lib.rs"
 report_case "$needless_return" "$(post_edit_verdict "$case_dir/" "$case_dir/src/lib.rs")" \
   "CLAUDE_PROJECT_DIR の末尾が / でも、crate の警告を返す"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 printf 'pub fn f() -> i32 {\n    dbg!(1)\n}\n' >"$case_dir/src/lib.rs"
 mkdir -p "$case_dir/.cargo"
 printf '[build]\nrustflags = ["-D", "clippy::dbg_macro"]\n' >"$case_dir/.cargo/config.toml"
@@ -361,8 +364,7 @@ for virtual_lock in あり なし; do
 done
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 place_warning "$case_dir/src/lib.rs"
 printf 'notes\n' >"$case_dir/src/notes.txt"
 report_case pass "$(post_edit_verdict "$case_dir" "$case_dir/src/notes.txt")" \
@@ -388,8 +390,7 @@ report_case pass "$(post_edit_verdict "$case_dir" "$case_dir/src/lib.rs" "$(path
   "jq が無ければ何もせず 0 で終わる"
 
 new_case_dir
-place_package "$case_dir/crate" a
-place_lock "$case_dir/crate"
+place_package_with_lock "$case_dir/crate" a
 place_warning "$case_dir/crate/src/lib.rs"
 printf 'fn main() {}\n' >"$case_dir/crate/build.rs"
 mkdir -p "$case_dir/project"
@@ -397,8 +398,7 @@ report_case pass "$(post_edit_verdict "$case_dir/project" "$case_dir/crate/build
   "CLAUDE_PROJECT_DIR の外にある、Cargo.toml と同じ階層の .rs（build.rs）では何も走らせない（外の crate に警告）"
 
 new_case_dir
-place_package "$case_dir" a
-place_lock "$case_dir"
+place_package_with_lock "$case_dir" a
 printf 'fn  orphan(){}\n' >"$case_dir/src/orphan.rs"
 post_edit_verdict "$case_dir" "$case_dir/src/orphan.rs" >/dev/null
 orphan_state="$(file_state "$case_dir/src/orphan.rs" 'fn  orphan(){}' 'fn orphan() {}')"
