@@ -3,7 +3,7 @@
 # 判定表の走行部。フックへ JSON を流し、期待どおりの判定になるかを 1 行ずつ報告する。
 # 走行部を使う表と、`report_case` / `report_cases_ran` だけを使い期待の語を自前で持つ表がある
 # (下の 4 つの期待はフックの表の話)。どれがどちらかは `hooks/README.md`「配線」。走行部も `report_case` だけでもない表
-# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`post-edit-rust-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`・`../skills/verify-storybook/scripts/verify-storybook-cases.sh`・`../library/rust/cases/lint-level-attributes-cases.sh`・`../library/rust/cases/lints-inheritance-cases.sh`・`../library/rust/cases/pre-push-checks-cases.sh`・`../skills/implementation-flow/scripts/diff-line-mutations-cases.sh`)も、何を使うかは同じ「配線」が持つ。
+# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`post-edit-rust-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`・`../skills/verify-storybook/scripts/verify-storybook-cases.sh`・`../library/rust/cases/lint-level-attributes-cases.sh`・`../library/rust/cases/lints-inheritance-cases.sh`・`../library/rust/cases/pre-push-checks-cases.sh`・`../skills/implementation-flow/scripts/diff-line-mutations-cases.sh`・`../scaffold/lib/scaffold-cases.sh`)も、何を使うかは同じ「配線」が持つ。
 #
 # 使い方: `source "…/case-table.sh" || exit 1` のあとで次のどれかを呼ぶ。source した時点で、git がリポジトリに固有とする環境変数(`GIT_DIR` など)が外れる。
 #   run_case_table <フックのパス>              # 標準入力から `期待|コマンド` の表を読む
@@ -20,6 +20,7 @@
 #   report_unrunnable <期待> <理由> <ケース名>  # 道具やロケールが欠けて走らせられなかったケースを、CI が空なら skip、空でなければ NG で報告する
 #   deny_reason                                 # 標準入力の deny の JSON から理由を書く
 #   path_without <外すコマンド> <置き場>        # PATH から 1 つのコマンドを外した PATH を書く
+#   fixture_git <ディレクトリ> <git の引数…>    # 表が作る一時のリポジトリで、走らせる人の git の設定を外して git を打つ
 #
 # 食い違いは `report_case` の戻り値と、変数 `cases_failed`(1 件でもあれば 1)の両方で分かる。
 # 表をループで回す判定表は、最後の文を `exit "$cases_failed"` にする。
@@ -460,4 +461,16 @@ path_without() {
     new_path="${new_path:+$new_path:}$farm"
   done
   printf '%s' "$new_path"
+}
+
+# 表が作る一時のリポジトリで git を打つ。走らせる人の global・system の設定(`init.templateDir`・署名など)を外し、commit の
+# 名前を決める。呼んだ git にだけ効き、表のほかの git と、表が自分で起動するフックや検査には及ぼさない。
+#
+# @param $1 git を打つディレクトリ(`init` なら作るリポジトリそのもの。無ければ git が落ちる)
+# @param $@ 残りは git へ渡す引数
+fixture_git() {
+  local dir="$1"
+  shift
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$dir" -c user.name=case-table \
+    -c user.email=case-table@example.invalid -c commit.gpgsign=false "$@"
 }
