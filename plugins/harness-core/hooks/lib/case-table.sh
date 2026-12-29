@@ -210,12 +210,13 @@ report_case() {
 #
 # @param $1 報告に出す表の名前
 # @param $2 表を回す前の `cases_reported`
+# @returns 1 件以上走ったなら 0、1 件も走っていないか回す前の件数が数値でなければ 1
 report_cases_ran() {
   local table="$1" before="${2:-}"
   if ! [[ "$before" =~ ^[0-9]+$ ]]; then
     printf 'NG   %s を回す前の件数が数値ではない(%s)\n' "$table" "${before:-空}"
     cases_failed=1
-    return 0
+    return 1
   fi
   if [[ "$cases_reported" -gt "$before" ]]; then
     printf 'ok   %s のケースが走った\n' "$table"
@@ -223,6 +224,7 @@ report_cases_ran() {
   fi
   printf 'NG   %s のケースが 1 件も走っていない\n' "$table"
   cases_failed=1
+  return 1
 }
 
 # python3 が読みにいく場所(作業ディレクトリ・PYTHONPATH の先)に、import すると黙って終わる・落ちる `json.py` や、起動時に
@@ -330,7 +332,8 @@ deny_reason() {
 # 環境は引数でだけ渡す。`$( )` やパイプの中から呼ばない(`cases_failed` が親へ戻らない)。
 #
 # @param $1 フックのパス
-# @returns 食い違いが 1 件でもあれば 1、すべて期待どおりなら 0(表の行が 1 件も走らなかったことは `cases_failed` でだけ分かる)
+# @returns NG を 1 行でも出したら 1(食い違い・python3 か置き場が無い・`CI` が空でないのに EUC-JP のロケールを使えない・
+#          表の行が 1 件も走らない)、出さなければ 0(`skip` の行は NG に数えない)
 report_stdio_encoding_cases() {
   local hook="$1" python root expected label payload python_environment baseline planting_error=""
   local encoding locale locale_dir locale_environment case_label euc_jp_locale_dir="" failed=0 before="$cases_reported"
@@ -364,7 +367,7 @@ EUC-JP|ja_JP.eucJP|$euc_jp_locale_dir
 ENCODINGS
   done
   rm -rf -- "$root"
-  report_cases_ran "標準入出力の文字コードを変えた表" "$before"
+  report_cases_ran "標準入出力の文字コードを変えた表" "$before" || failed=1
   return "$failed"
 }
 
@@ -443,16 +446,19 @@ encoding_verdict() {
   printf '理由の違う deny'
 }
 
-# PATH から 1 つのコマンドを外した PATH を書く。そのコマンドを持つディレクトリは、他の項目への symlink を並べた
+# PATH から 1 つのコマンドを外した PATH を書く。そのコマンドを持つディレクトリは、中のほかのファイルへの symlink を並べた
 # ディレクトリに差し替える(ディレクトリごと外すと、同じ場所にある python3 や bash まで消えるため)。
+# `/` で始まらない項目と空の項目は、呼んだ時点の作業ディレクトリから見た絶対パスに直して書く。
 #
 # @param $1 外すコマンド
 # @param $2 差し替えたディレクトリを作る置き場(呼び出し側が消す)
 path_without() {
   local command_name="$1" dir farm new_path=""
   local -a dirs
-  IFS=: read -ra dirs <<<"$PATH"
+  # `read` は末尾の空の項目を 1 つ捨てるので、区切りを 1 つ足して渡す。
+  IFS=: read -ra dirs <<<"$PATH:"
   for dir in "${dirs[@]}"; do
+    [[ "$dir" == /* ]] || dir="$PWD/$dir"
     farm="$dir"
     if [ -e "$dir/$command_name" ]; then
       farm="$(mktemp -d "$2/without-$command_name.XXXXXX")" || exit 1
