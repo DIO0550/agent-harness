@@ -4,8 +4,10 @@ import os
 import re
 import sys
 
-# `harness/records/pr-*.md` は過去の回の記録で、その時点の節の名前を書き残すものなので書き換えない。
-RECORD_NAME = re.compile(r"pr-.*\.md")
+# 隣の `documents_under.py` を読み込んでも `__pycache__` を作業ツリーに作らない。
+sys.dont_write_bytecode = True
+from documents_under import documents_under
+
 REFERENCE = re.compile(r"rules/([A-Za-z0-9_/-]+\.md)`?(?:[ \t]*の[ \t]*)?((?:「[^」]+」)+)")
 SECTION_NAME = re.compile(r"「([^」]+)」")
 HEADING = re.compile(r"#{2,3} (.+)")
@@ -41,39 +43,6 @@ def headings_by_rule(rules_dir: str) -> dict[str, set[str]]:
     return headings
 
 
-def is_excluded(directory: str, name: str, scan_root: str) -> bool:
-    """symlink と `harness/records/pr-*.md` なら真を返す。
-
-    @param directory ファイルのあるディレクトリ
-    @param name ファイル名
-    @param scan_root 走査の根
-    """
-    path = os.path.join(directory, name)
-    is_record = os.path.relpath(directory, scan_root) == os.path.join("harness", "records") and RECORD_NAME.fullmatch(name)
-
-    return os.path.islink(path) or bool(is_record)
-
-
-def documents_under(scan_root: str) -> list[str]:
-    """走査の根の下で UTF-8 として読める文書の中身を、行をまたぐ名指しを繋いだ形で返す。`.git` と symlink と
-    `harness/records/pr-*.md` は除く。
-
-    @param scan_root 名指しを探す文書の根
-    """
-    texts = []
-    for directory, subdirectories, files in os.walk(scan_root):
-        subdirectories[:] = [name for name in subdirectories if name != ".git"]
-        for name in files:
-            if is_excluded(directory, name, scan_root):
-                continue
-            try:
-                texts.append(LINE_BREAK.sub("", open(os.path.join(directory, name), encoding="utf-8").read()))
-            except UnicodeDecodeError:
-                continue
-
-    return texts
-
-
 def moved_section_reference_count(rules_dir: str, scan_root: str) -> int:
     """走査の根の下の文書が `rules/<パス>.md` の後ろに「…」で名指した節のうち、名指した規約に見出しが無く、
     rules のディレクトリの別の規約にある件数を返す。
@@ -85,8 +54,8 @@ def moved_section_reference_count(rules_dir: str, scan_root: str) -> int:
     headings = headings_by_rule(rules_dir)
 
     count = 0
-    for text in documents_under(scan_root):
-        for reference in REFERENCE.finditer(text):
+    for _, text in documents_under(scan_root):
+        for reference in REFERENCE.finditer(LINE_BREAK.sub("", text)):
             named_rule = reference.group(1)
             for section in map(normalized, SECTION_NAME.findall(reference.group(2))):
                 in_named_rule = section in headings.get(named_rule, set())
