@@ -12,7 +12,7 @@ TanStack Query（v5）の規範。共通の規範（`rules/coding/coding.md` ほ
   Query で扱う取得・送信の状態は自前の state に持たず、Query の状態で受ける。送信中の連打防止は `useMutation` の `isPending` を `disabled` に渡す
 - TypeScript なら、`rules/typescript.md`「エラーと不在」の「例外を投げない」と「同じモジュールの中で `throw` と `Result` を混ぜない」:
   `queryFn`・`mutationFn` は失敗を throw / reject で表す（query は throw を見て `status` が `'error'` に遷移し、mutation の失敗は `error` の状態と `onError` に届く）。
-  `Result` を throw / reject に直してよいのは、この 2 つの関数の中と、この 2 つの関数からだけ呼ぶ変換の関数（直す処理を 1 か所にまとめたもの）に限る
+  Query に渡す関数のうち、`Result` を throw / reject に直してよいのは、この 2 つの関数の中と、この 2 つの関数からだけ呼ぶ変換の関数（直す処理を 1 か所にまとめたもの）に限る
 
 ## QueryClient
 
@@ -67,6 +67,7 @@ TanStack Query（v5）の規範。共通の規範（`rules/coding/coding.md` ほ
 - キャッシュの鮮度の判断は Query の `staleTime` に一本化し、Router の `defaultPreloadStaleTime` を 0 にする
 - 対象が無いことをルートの `notFoundComponent` で見せるなら、`queryFn` の失敗にせず `undefined` 以外の値（`null` など。TypeScript なら `Option`）で返し、
   loader の本体でその値を見て `throw notFound()` する（上の「埋めるだけにし」の例外。404 の応答は、`res.ok` を見て throw する前に分ける。
-  `queryFn` の失敗にすると `errorComponent` に届く。`undefined` を返すのも失敗として扱われる）
+  `queryFn` の失敗にすると `errorComponent` に届く。`undefined` を返すのも失敗として扱われる）。描画する側にも不在の枝を書き、`notFoundComponent` と同じ表示を描く
+  （表示した後の取り直しで不在に変わっても、loader は走らず `notFoundComponent` に切り替わらない）
 - 取れなくてもルートを描けるデータは、loader で取得の失敗を捨てて（`.catch` など）キャッシュを埋め、コンポーネントは `useQuery` の `error` の状態で失敗を受ける
-  （loader で捨てないときと、`useSuspenseQuery` で読むときは、ルート全体が `errorComponent` になる）
+  （loader で捨てないときと、内側にエラー境界を置かずに `useSuspenseQuery` で読むときは、ルート全体が `errorComponent` になる）
