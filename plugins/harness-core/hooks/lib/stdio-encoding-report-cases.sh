@@ -2,7 +2,7 @@
 #
 # 判定表の補助 `report_stdio_encoding_cases`(`case-table.sh`)の判定表。置き場づくりの道具や localedef を偽物に替え、
 # 決まった理由で止める・常に通す・UTF-8 のときだけ止める・UTF-8 以外のときだけ止める・UTF-8 のときだけ異常終了する・
-# UTF-8 のときは異常終了しそれ以外は決まった理由で止める偽のフックを
+# UTF-8 以外のときだけ異常終了する・UTF-8 のときは異常終了しそれ以外は決まった理由で止める偽のフックを
 # 渡して、補助が黙って ok にせず NG を出すか(どの語で出すか)、出してはいけないときに ok のまま終わるかを確かめる。
 # 補助と `report_cases_ran` の戻り値が `cases_failed` と食い違わないかも見る。
 #
@@ -48,6 +48,7 @@ write_encoding_hook utf8_only 'utf8'
 write_encoding_hook non_utf8_only 'not utf8'
 write_encoding_hook utf8_exit 'False' 'utf8'
 write_encoding_hook deny_or_utf8_exit 'True' 'utf8'
+write_encoding_hook non_utf8_exit 'False' 'not utf8'
 
 # 偽の道具の組。ディレクトリ名が表の 2 列目で、PATH の先頭に置く。`chmod` / `mkdir` / `cat` は何もせず 1 で終わる。
 # `localedef-fails` の `localedef` は本物でロケールを作ってから 1 で終わる(警告で 0 以外を返す形)。`localedef-empty` の
@@ -81,7 +82,7 @@ env LOCPATH="$locale_probe" LC_ALL=ja_JP.eucJP python3 -I -X utf8=0 -c \
 # 補助を走らせ終えた出力と終了コードを、NG で落としたか・skip で飛ばしたか・ok のまま通したかに読み替えて書く。
 #
 # @param $1 補助の出力 / $2 終了コード(3 は、補助の戻り値と `cases_failed` が食い違ったことを表す)
-# @returns NG の行があり 0 以外で終われば `落とす(<最初の NG の行の got>)`(`got=` の無い行は、1 件も走っていない行なら
+# @returns NG の行があり 0 でも 3 でもない終了コードで終われば `落とす(<最初の NG の行の got>)`(`got=` の無い行は、1 件も走っていない行なら
 #          `落とす(空振り)`)、NG の行が無く skip の行があり 0 で終われば `飛ばす`、どちらも無く 0 で終われば `通す`、
 #          それ以外は `exit=<終了コード>(<見つかった行の種類>)`
 encoding_report_outcome() {
@@ -106,6 +107,8 @@ encoding_report_outcome() {
 }
 
 # 表は `期待|偽の道具の組(無ければ -)|偽のフック|ケース名|補助へ渡す表の行(空なら行を渡さない)`。
+# 補助を呼ぶ前に 1 件報告しておくのは、`cases_reported` が 0 のままだと、補助が回す前の件数を控えずに 0 と比べても空の表を
+# NG にできてしまうため。
 cases_before=$cases_reported
 while IFS='|' read -r expected tool_set hook label table_row; do
   if [ "$expected" = 通す ] && [ -z "$locale_available" ]; then
@@ -115,7 +118,7 @@ while IFS='|' read -r expected tool_set hook label table_row; do
   tool_path="$PATH"
   [ "$tool_set" = - ] || tool_path="$tools_dir/$tool_set:$PATH"
   output="$(cd "$work_root" && env CI= REAL_LOCALEDEF="$real_localedef" PATH="$tool_path" bash -c \
-    'source "$1"; if [ -n "$3" ]; then report_stdio_encoding_cases "$2" <<<"$3"; else report_stdio_encoding_cases "$2" </dev/null; fi; [ "$?" = "$cases_failed" ] || exit 3; exit "$cases_failed"' \
+    'source "$1"; report_case pass pass 補助を呼ぶ前の1件; if [ -n "$3" ]; then report_stdio_encoding_cases "$2" <<<"$3"; else report_stdio_encoding_cases "$2" </dev/null; fi; [ "$?" = "$cases_failed" ] || exit 3; exit "$cases_failed"' \
     _ "$lib_dir/case-table.sh" "$hooks_dir/$hook.sh" "$table_row" 2>&1)"
   status=$?
   report_case "$expected" "$(encoding_report_outcome "$output" "$status")" "$label"
@@ -128,7 +131,8 @@ done <<'CASES'
 落とす(error(基準=error(exit=1)))|-|utf8_exit|基準が異常終了するなら、pass の行も NG にする|pass|UTF-8 のときだけ異常終了するフックを通す|{}
 落とす(error(基準=error(exit=1)))|-|deny_or_utf8_exit|基準が異常終了するなら、deny の行も NG にする|deny|UTF-8 のときだけ異常終了し、それ以外は同じ理由で止める|{}
 落とす(基準が pass の deny)|-|non_utf8_only|UTF-8 のときは通り、文字コードを変えると止まるなら、基準の失敗ではなく対象の deny として NG にする|pass|UTF-8 以外のときだけ止めるフックを通す|{}
-落とす(空振り)|-|always|表の行が 1 件も無ければ NG にする|
+落とす(error(exit=1))|-|non_utf8_exit|UTF-8 のときは通り、文字コードを変えると異常終了するなら、その終了コードの error の NG にする|pass|UTF-8 以外のときだけ異常終了するフックを通す|{}
+落とす(空振り)|-|always|先に報告したケースがあっても、表の行が 1 件も無ければ NG にする|
 通す|localedef-fails|always|localedef が 0 以外で終わってもロケールができていれば、EUC-JP の行を飛ばさず走らせる|deny|同じ理由で止める|{}
 飛ばす|localedef-empty|always|ロケールのファイルができても python3 が EUC-JP で書けなければ、EUC-JP の行を走らせず飛ばす|deny|同じ理由で止める|{}
 CASES
