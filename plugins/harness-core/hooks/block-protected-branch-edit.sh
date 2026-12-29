@@ -2,7 +2,6 @@
 #
 # 保護ブランチの編集の禁止: 作業ディレクトリのブランチが保護ブランチ（一覧は下の `protected_branches`）のとき、
 # ファイルの編集を拒否する PreToolUse フック。
-# 由来: d-market-git / git-workflow-plugin の branch-protection.sh（1135a0d）
 #
 # 方針: 編集は作業ブランチで行う。
 #

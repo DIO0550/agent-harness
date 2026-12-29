@@ -6,8 +6,7 @@
 # 対応する規約: harness-record スキル Step 1「スキル・サブエージェントの発火」。
 # 記録の材料のうち発火だけは記憶(自己申告)からしか取れなかった。「すり抜け」列は
 # サブエージェントが見落としたことしか言えず、そもそも起動していなかったのかを
-# 区別できない(subagent-control が未介入のまま再発 9 件)。発火の瞬間に機械で
-# 書き出せば、harness-record が最後にログを読むだけで済む。
+# 区別できない。発火の瞬間に機械で書き出せば、harness-record が最後にログを読むだけで済む。
 # 同じログを block-parent-session-edit.sh も読み、implementation-flow の中かどうかを決める
 # (ログのパスはあちらも同じ綴りで組み立てる。揃っていることは lib/parent-session-edit-cases.sh が守る)。
 #

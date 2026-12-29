@@ -15,7 +15,7 @@
 並びを 1 つの空白に詰めたもの。行番号は入れない)で突き合わせる。
 入力の JSON と報告は、ロケールで標準入出力が UTF-8 でなくても(LC_ALL=C で UTF-8 モードが無い等)UTF-8 で読み書きする。
 
-字句の分け方は tightrope の harness/githooks/lib/rust-tokens.sh(c4f157b)と rust-lexical.sh(5c0efc1)を写したもの。
+字句の分け方と下の 3 つの一覧の写し元は、agent-harness の `README.md`「写し元」が持つ。
 rustc が空白とみなす字(ASCII の空白と U+0085・U+200E・U+200F・U+2028・U+2029)で区切り、`//` から行末までと入れ子の `/* */`、
 文字列・raw 文字列・バイト文字列・C 文字列・文字・バイト文字・ライフタイムを 1 字句に読む。生の識別子 `r#<語>` は、語がキーワード
 なら `r#` を残す(`r#if` はキーワードの `if` と読まない)。記号は `::` `->` `&&` `||` だけを 2 字で 1 字句にし、それ以外は 1 字で
@@ -35,10 +35,8 @@ rustc が空白とみなす字(ASCII の空白と U+0085・U+200E・U+200F・U+2
   (b) 値として使う if の枝のブロックの末尾に置いたもの(枝の値は外側の if の値そのもの)。値として使う if の範囲(if から連鎖の
   最後のブロックの閉じまで)の中にある値として使う if を、同じ連鎖の if の範囲の中のものを除いて報告する
 
-単項の `&&` / `||` の直前に置ける記号とキーワードの一覧(`SYMBOLS_BEFORE_UNARY` / `KEYWORDS_BEFORE_UNARY`)は tightrope の
-harness/githooks/lib/chained-conditions.sh(d3a0259)の `symbol_before_unary` / `keyword_before_unary`(同じく直前がライフタイム
-なら単項と読む。`break 'a &&x` の `&&` は参照)、文の区切りの一覧
-(`SEPARATORS`)は同じく nested-value-if.sh(5c0efc1)の `statement_separator` の写し。
+単項の `&&` / `||` の直前に置ける記号とキーワードの一覧は `SYMBOLS_BEFORE_UNARY` / `KEYWORDS_BEFORE_UNARY`(直前がライフタイム
+でも単項と読む。`break 'a &&x` の `&&` は参照)、文の区切りの一覧は `SEPARATORS`。
 
 漏れの倒れる向き(2 つの一覧は倒れ方が違うので使い回さない)
 - 単項の直前の一覧: 漏れると単項を二項と読み、止めすぎる。逆向きの漏れもあり、一覧の `<` `>` は比較と型引数の閉じにも来るので、

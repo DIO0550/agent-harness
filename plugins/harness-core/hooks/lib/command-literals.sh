@@ -9,8 +9,7 @@
 # コマンド置換など）は、使う側の判定表（`git-add-all-cases.sh` / `commit-md-heading-cases.sh`）に miss の行として並ぶ。
 #
 # `hook-canary.sh` の分割器は共有しない。長さの 2 乗で伸びて打ち切り、ヒアドキュメントも読まない。
-# `lib/issue-flow-kind-violations.py` の字句解析も共有しない。検出器から共有モジュールへ切り出す手間があり、
-# 移植元でも取り込みとは別の Issue(design-composer #1454)に分けた。
+# `lib/issue-flow-kind-violations.py` の字句解析も共有しない。検出器から共有モジュールへ切り出す手間があるため。
 #
 # フック本体の部品を共有しない決まり(`hooks/README.md`「配線」の `lib/case-table.sh` の行)の例外。
 # 2 本のフックへ同じ awk を写すと片方だけ直る(`rules/coding/coding.md`「ルール」の共通化)。このファイルが

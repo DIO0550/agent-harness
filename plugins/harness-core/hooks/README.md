@@ -1,14 +1,9 @@
 # hooks — セッション中に効くフック
 
-Claude Code のセッション中に走るフックスクリプトの置き場。移植元（design-composer）からは、
-**言語・スタックに依らないものだけ**を持ってきている。例外は、tightrope から移植した `post-edit-rust.sh`（Rust のファイルを編集したときだけ
-働く）と、綴りを写して足し直した `block-lint-suppression.sh`（TS / JSX と Rust の拡張子だけを見る。この段落の後半）。git 操作の 3 本（`block-git-add-all.sh` /
-`block-commit-md-heading.sh` / `block-protected-branch-edit.sh`）は、移植元が
-[d-market-git](https://github.com/DIO0550/d-market-git) の git-workflow-plugin（`1135a0d`）から取り込み、
-止めすぎる形を直したもの。`block-code-style-violation.sh` の Rust の検出器(`lib/rust-code-style-violations.py`)は、字句の分け方を tightrope の
-`harness/githooks/lib/rust-tokens.sh` / `rust-lexical.sh` から Python に写した(写し元の commit は検出器の docstring)。
-`block-lint-suppression.sh` の TS / JSX の綴りは design-composer（`4e4680a`）の `.claude/hooks/lib/lint-suppressions.py`(許可する例外を除き、
-`biome-ignore-end` を外した)から、Rust の式は `../library/rust/githooks/lint-level-attributes.sh` から写した(検出器 `lib/lint-suppression-violations.py` の docstring)。
+Claude Code のセッション中に走るフックスクリプトの置き場。**言語・スタックに依らないもの**を置く。例外は、見る拡張子が
+決まっている `post-edit-rust.sh`（Rust）・`block-lint-suppression.sh`（TS / JSX と Rust）・
+`block-code-style-violation.sh`（TS / JS・Python・Rust）。
+ほかのリポジトリから写したコードの写し元は、agent-harness の `README.md`「写し元」が持つ。
 
 ## 何を置いているか
 
@@ -29,19 +24,18 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `block-git-add-all.sh` | `PreToolUse` (Bash) | **一括ステージングの禁止**(規範は `commit` スキル「禁止事項」)。`git add -A` / `--all` / `.` / `-a` を拒否する。ヒアドキュメントの本文と引用符の中(コマンド置換を含まないもの)は見ない |
 | `block-commit-md-heading.sh` | `PreToolUse` (Bash) | **コミット本文の行頭 `#` の禁止**(規範は `commit` スキルの本文の「書式」)。引用符の外に `git commit` があれば、ヒアドキュメントの本文(無ければコマンド全体)の行頭 `#` を拒否する |
 | `block-protected-branch-edit.sh` | `PreToolUse` (Edit/Write/MultiEdit/NotebookEdit) | **保護ブランチでの編集の禁止**。フックの作業ディレクトリのブランチが保護ブランチ(一覧はフックの `protected_branches`)なら拒否する。入力は読まず、どのツールで止めるかは matcher が決める |
-| `post-edit-rust.sh` | `PostToolUse` (Edit/Write/MultiEdit) | **Rust の編集の後の fmt と clippy**。編集した `.rs` から上へ辿って最も近い Cargo.toml の crate に `cargo fmt` をかけ、`cargo clippy --all-targets -- -D warnings` の診断を標準エラー出力に出して exit 2 で返す(fmt が失敗したら clippy は走らせない)。clippy には、workspace の根に Cargo.lock があれば `--locked`、無ければ `--offline` を付ける。jq か cargo が無い・`CLAUDE_PROJECT_DIR` が空・`.rs` でない / 実在しない / `CLAUDE_PROJECT_DIR` の外のファイル・`CLAUDE_PROJECT_DIR` までに Cargo.toml が無い・最も近い Cargo.toml が virtual manifest、のどれかなら何もしない。timeout は 300 秒（既定は 600 秒。待たせる長さを移植元の設定と揃えた）。打ち切られたときは下の残る穴「300 秒の打ち切り」 |
+| `post-edit-rust.sh` | `PostToolUse` (Edit/Write/MultiEdit) | **Rust の編集の後の fmt と clippy**。編集した `.rs` から上へ辿って最も近い Cargo.toml の crate に `cargo fmt` をかけ、`cargo clippy --all-targets -- -D warnings` の診断を標準エラー出力に出して exit 2 で返す(fmt が失敗したら clippy は走らせない)。clippy には、workspace の根に Cargo.lock があれば `--locked`、無ければ `--offline` を付ける。jq か cargo が無い・`CLAUDE_PROJECT_DIR` が空・`.rs` でない / 実在しない / `CLAUDE_PROJECT_DIR` の外のファイル・`CLAUDE_PROJECT_DIR` までに Cargo.toml が無い・最も近い Cargo.toml が virtual manifest、のどれかなら何もしない。timeout は 300 秒（既定は 600 秒。待たせる長さの上限として置いた値）。打ち切られたときは下の残る穴「300 秒の打ち切り」 |
 | `block-code-style-violation.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JS・Python・Rust の編集が持ち込むコード規約の違反を拒否**(rules/naming/naming.md「条件を組んだ式に名前を付ける」「ファイル名」と rules/coding/coding.md「ルール」のネストの上限・「関数のシグネチャ」の引数の上限と rules/testing/testing.md「テストの書き方: ネスト禁止」)。`if` の条件に `&&` / `\|\|` で組んだ式を直接置く・三項演算子の中に三項演算子を置く・`else` に `if` を続ける(`else if` の連鎖・`if` 1 文だけを包んだ `else { if … }`)・トップレベルの関数を 2 つ以上置くか関数名をファイル名と違える・ブロックのネストを 4 段目に入れる・引数を 4 つ以上取る関数を置く・テストのファイル(下の「テストのファイルとみなす綴り」)でグルーピング(`describe` など)の中にグルーピングを置くの 7 つ。Python は `elif` の連鎖(`else:` の直下に `if` だけを置いた形を含む)・ネストの深さ・引数の数だけを、Rust は `if` の組んだ条件・値として使う if(三項演算子に当たる式)の入れ子・`else if` の連鎖だけを見る。**書き換え前から在った違反は数えない**。TS / JS の構文解析は対象リポジトリの `typescript` を使い、node か `typescript` が無ければ通す。Python は python3 の `ast` を、Rust は python3 で書いた字句解析を使い、python3 が無ければ通す(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)。検出器が異常終了したら deny する |
 | `block-lint-suppression.sh` | `PreToolUse` (Edit/Write/MultiEdit) | **TS / JSX と Rust の編集が新しく足す lint の抑制を拒否**(`rules/typescript.md`「書き方」・`rules/react.md`「effect」・`rules/rust.md`「禁止事項」)。`.ts` `.tsx` `.mts` `.cts` `.jsx` の `biome-ignore`(`biome-ignore-end` を除く)・`eslint-disable`・`oxlint-disable` と、`.rs` の `allow` / `expect` / `warn` の属性(拾う行は層 2 の `lint-level-attributes.sh` と同じ)を見る。**書き換え前から在った抑制は数えない**(抑制そのものの綴りで突き合わせる。綴りと突き合わせ方は `lib/lint-suppression-violations.py` の docstring)。スタックを選んでいない(規範を書き出していない)リポジトリでも止める。python3 が無ければ通し(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)、検出器が異常終了したら deny する |
 
-**移植元の検査フック（lint / typecheck / doc コメント / テスト規約(`describe` 自体の禁止・テストの中の条件分岐・ファイル名・置き場所) / import 規約 / 判別子の
-直読み）は持ってきていない。**(lint 抑制の禁止は、`block-lint-suppression.sh` として綴りの一覧を写して足し直した。移植元の許可する例外・`@lint-suppress-ok` は持ってきていない。`block-code-style-violation.sh` は移植ではなく、agent-harness で新しく足した規約の検査(Rust の検出器が写したのは字句の分け方と一覧だけ)。テストのグルーピングの入れ子も見る。移植元の no-describe との違いは下の「テストの入れ子の数え方」) どれも TypeScript のソースと pnpm を
-前提にしていて、このリポジトリには対象が無い。ソースが入ったら、その言語の検査を
+**TypeScript の lint・typecheck・doc コメント・テスト規約（`describe` 自体の禁止・テストの中の条件分岐・ファイル名・置き場所）・
+import 規約・判別子の直読みを見るフックは置いていない。** 対象リポジトリのソースと道具に依るため。lint 抑制の禁止は
+`block-lint-suppression.sh` が、テストのグルーピングの入れ子は `block-code-style-violation.sh` が見る（`describe` 自体を禁じない理由は
+下の「テストの入れ子の数え方」）。ソースが入ったら、その言語の検査を
 **まず層 1・層 2 へ**置き（下の「強制力の序列」）、ここにはその共有版を足す。TS / JSX の lint 抑制は、この順の例外として層 3 を先に置いた(層 2・層 1 は `../library/typescript/githooks/added-lint-suppressions.sh`。typescript を選んだリポジトリだけ)。
 `post-edit-rust.sh` は、取り込み側の push 前検査（層 1・2）の共有版。その push 前検査は harness-init が書き出すもの（`scaffold/detect.py` の `cargo fmt --check`・`cargo clippy … --all-targets -- -D warnings`）。
 
-移植元の `block-npx.sh`（`npx` / `pnpm dlx` の禁止）は上の理由に当てはまらない。止めているのは
-パッケージマネージャの選択ではなく**取ってきて即実行すること**で、対象はこのリポジトリにもある。
-`block-run-without-install.sh` がその役で、スタックを決めていないぶん対象を広げてある。
+`block-run-without-install.sh` が止めるのは、パッケージマネージャの選択ではなく**取ってきて即実行すること**。
 
 ## 配線
 
@@ -76,11 +70,11 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `lib/protected-branch-edit-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `block-protected-branch-edit.sh` の判定表。一時リポジトリでブランチ・detached HEAD・作業ディレクトリを変えて deny / pass / miss / overdeny を確かめる |
 | `lib/code-style-violations.cjs` | `block-code-style-violation.sh` | コード規約の違反の検出器。書き換え後の内容を組み、`typescript` のコンパイラ API で構文木にして、書き換え前より増えた違反だけを報告する。違反の種類・1 ファイル 1 関数の例外・テストとみなすファイル・グルーピングとみなす呼び出し・終了コードは doc と定数が持つ |
 | `lib/python-code-style-violations.py` | `block-code-style-violation.sh` | Python のコード規約の違反の検出器。`ast` で構文木にして、`elif` の連鎖・ネストの深さ・引数の数の違反を数える(書き換えで増えた分だけを報告するのは下の `code-style-report.py`)。違反の種類・ネストの段に数える文・終了コードは doc と定数が持つ |
-| `lib/rust-code-style-violations.py` | `block-code-style-violation.sh` | Rust のコード規約の違反の検出器。依存の無い字句解析で、`if` の組んだ条件・値として使う if の入れ子・`else if` の連鎖を数える(書き換えで増えた分だけを報告するのは下の `code-style-report.py`)。違反の種類・数え方・一覧ごとの漏れの倒れる向き・見ない形・写し元は docstring と定数が持つ |
+| `lib/rust-code-style-violations.py` | `block-code-style-violation.sh` | Rust のコード規約の違反の検出器。依存の無い字句解析で、`if` の組んだ条件・値として使う if の入れ子・`else if` の連鎖を数える(書き換えで増えた分だけを報告するのは下の `code-style-report.py`)。違反の種類・数え方・一覧ごとの漏れの倒れる向き・見ない形は docstring と定数が持つ |
 | `lib/code-style-report.py` | 上の 2 つの検出器と `lib/lint-suppression-violations.py` が `importlib` で読む(`-I` で走るので import できない) | Python と Rust の検出器と lint の抑制の検出器が共有する報告の組み立て。書き換え前後の内容を組み(規則は `code-style-violations.cjs` と同じ)、検出器が渡す違反の一覧を両方に当てて、書き換え前より増えた違反だけを報告の行にする |
 | `lib/code-style-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `code-style-violations.cjs`・Python の検出器・Rust の検出器とフックの判定表(deny / pass / miss / overdeny)。TS / JS・Python・Rust の Write / Edit / MultiEdit と、`typescript` が無い・コンパイラ API が無い・検出器が落ちる・node が無い・python3 が無い・構文解析できない(孤立サロゲート)・字句に分けられない(Rust)・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII か EUC-JP の python3(UTF-8 モード無し)で非 ASCII を含む内容・CRLF のファイルの経路を見る。`typescript` は `npm root -g` から読む。python3 が無ければ表全体を、python3 が 3.11 より古ければ(`ast.TryStar` が無い)match / except* を含む Python の表だけを、node か `typescript` が無ければ TS / JS の表だけを飛ばしたと出す(`CI` が空でなければ NG。期待の語 `走る` とともに `case-table.sh` の `report_unrunnable`)。入力を流す補助と検出器だけを落とすラッパは `lib/edit-tool-fixtures.sh` |
 | `lib/edit-tool-fixtures.sh` | `lib/code-style-cases.sh` と `lib/lint-suppression-cases.sh` が `source` する | 2 本の判定表が共有する前提。Edit / Write / MultiEdit の入力を組んでフックへ流す補助(`report_write_cases` など)と、指定した検出器だけを異常終了させる python3 のラッパを置く `place_failing_python` |
-| `lib/lint-suppression-violations.py` | `block-lint-suppression.sh` | lint の抑制の検出器。TS / JSX の綴りと Rust の属性の語を拾い、抑制そのものの綴りを `key` にして `code-style-report.py` に渡す(書き換えで増えた分だけを報告する)。綴り・`key` の切り出し方・漏れの倒れる向き・見ない形・写し元は docstring が持つ |
+| `lib/lint-suppression-violations.py` | `block-lint-suppression.sh` | lint の抑制の検出器。TS / JSX の綴りと Rust の属性の語を拾い、抑制そのものの綴りを `key` にして `code-style-report.py` に渡す(書き換えで増えた分だけを報告する)。綴り・`key` の切り出し方・漏れの倒れる向き・見ない形・Rust の式の写し元は docstring が持つ |
 | `lib/lint-suppression-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 上の検出器とフックの判定表(deny / pass / miss / overdeny)。TS / JSX・Rust の Write / 既存のファイルへの Write / Edit / MultiEdit、deny の理由、Rust の拾う行が層 2 の `lint-level-attributes.sh` と同じサンプルで一致すること・TS / JSX の拾う行と書き換え前→後の組で報告する行が層 2 の `added-lint-suppressions.sh` と一致すること(どちらも git が要る)、python3 が無い・検出器が落ちる・作業ディレクトリか PYTHONPATH に `json.py` がある・PYTHONPATH に `sitecustomize.py` がある・標準入出力が ASCII か EUC-JP の python3・CRLF のファイルの経路を見る。python3 が無ければ表全体を飛ばしたと出す(`CI` が空でなければ NG。`case-table.sh` の `report_unrunnable`) |
 | `lib/post-edit-rust-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | `post-edit-rust.sh` の判定表。既定は依存の無い実物の crate（offline・locked のケースだけ依存を持つ）を一時ディレクトリに置いて Edit / Write の入力を流し、標準エラー出力の見出しと終了コードを語(`pass` / `fmt` / `clippy(<lint>)` / `locked` / `offline` など)へ読み替えた判定・ファイルが整形されたか・Cargo.lock が変わったかを見る。利用者の `~/.cargo` を切り離す `CARGO_HOME` と外す環境変数は表の冒頭。cargo・clippy・rustfmt・jq のどれかが無ければ表全体を飛ばしたと出す(`CI` が空でなければ NG。`case-table.sh` の `report_unrunnable`) |
 | `lib/unrunnable-cases.sh` | `harness/githooks/run-case-tables.sh`(「動作確認」でも手で走らせる) | 判定表が道具やロケールの欠けで走らせられない行の判定表。node を偽の node に替えて `typescript` を、node・python3 を PATH から外して code-style の表を、`localedef`・python3 を外して `report_stdio_encoding_cases` を走らせ、`CI` が空なら skip で 0、空でなければ(`1` でも)NG で 0 以外になるか(python3 の無い `report_stdio_encoding_cases` は `CI` が空でも NG)を見る。道具を外す `path_without` が、相対・空の項目がある PATH でも外すコマンドだけを外すかも見る |
@@ -142,7 +136,7 @@ git のイベントに対応物が無い。
 
 | 残る穴 | 内容 |
 | --- | --- |
-| 区切りがログに残らない起動 | Skill ツールを通らない起動は、スキルの起動がログに残らない(`skill` の行が書かれない)。利用者が打ったスラッシュコマンドと、手順を読んで implementation-flow を進める回がこれに当たる。移植元の実測は `/implementation-flow` を打った回だけで、`skill` の行が書かれず、`planner` を起動する前の親の Write は通り、起動した後は deny された([design-composer #1277 の実測](https://github.com/DIO0550/design-composer/issues/1277#issuecomment-6708032746))。他のスラッシュコマンド・手順を読んで進める回は**推論**。その推論では、implementation-flow の区切りの後に `/harness-record` / `/harness-growth` を打った回は、前の区切りが残ったまま拒否が続く(抜け方は「例外」) |
+| 区切りがログに残らない起動 | Skill ツールを通らない起動は、スキルの起動がログに残らない(`skill` の行が書かれない)。利用者が打ったスラッシュコマンドと、手順を読んで implementation-flow を進める回がこれに当たる。実測は `/implementation-flow` を打った回だけで、`skill` の行が書かれず、`planner` を起動する前の親の Write は通り、起動した後は deny された。他のスラッシュコマンド・手順を読んで進める回は**推論**。その推論では、implementation-flow の区切りの後に `/harness-record` / `/harness-growth` を打った回は、前の区切りが残ったまま拒否が続く(抜け方は「例外」) |
 | matcher の外の道具 | `NotebookEdit` / `MultiEdit` は matcher(`Edit\|Write`)に入っていないので見ない。入力のキーが違う(`NotebookEdit` は `notebook_path`) |
 | Bash 経由の書き換え | `sed -i` やリダイレクトでの書き換えは見ない。コマンド文字列から書き換え先のパスを確定できず、このフックでは判定できない |
 | 正規化しないパス | `..` を挟んだ絶対パスや symlink 越しのパスは、綴りがルートと前方一致しないとリポジトリの外として通る(正規化はしない) |
@@ -160,7 +154,7 @@ git のイベントに対応物が無い。
 | 止めすぎる(算術) | 算術の `((…))` の中の `<<` をヒアドキュメントの開始と読むので、`gh` を含むコマンド全体を読めないとして止める |
 | 読む位置を誤る | `cd sub && … --body-file rel.md` の相対パスは入力の `cwd` から読む |
 | 区別しない | 対話中かどうか、ラベルを人が選んだかどうかは見ない(「種類の確定」の 4 の (a)・(b) の使い分けは拒否文の案内に頼る) |
-| MCP の発火 | `mcp__github__issue_write` で PreToolUse が発火するかは、移植元でも本物のセッションで確かめていない |
+| MCP の発火 | `mcp__github__issue_write` で PreToolUse が発火するかは、本物のセッションで確かめていない |
 
 `block-code-style-violation.sh` が発火する環境でも残る穴は次のとおり。取りこぼす形は判定表 `lib/code-style-cases.sh` が `miss` で、止めすぎる形は `overdeny` で固定している。
 
@@ -177,7 +171,7 @@ git のイベントに対応物が無い。
 | 引数の数え方 | 数える関数と、1 つと数える引数・数えない引数は検出器の doc(`[parameter-count]` の行)が持つ。ESLint の `max-params`(10.1.0)とは 2 点で違う: `this` 引数を型によらず数えない(ESLint の既定 `countThis: "except-void"` は `void` でない `this` を数える) / 本体の無い宣言(オーバーロード・`declare`)と関数型の注釈を数えない(ESLint のルールは `TSDeclareFunction`・`TSFunctionType` も見る。判定表の `miss`)。ruff の PLR0913(0.16.9)とは 4 点で違う: `*args`・`**kwargs` を 1 つずつ数える / `lambda` を数える / `_` で始まる引数(ruff の `dummy-variable-rgx`)も数える / `@override` を付けた関数も見る。呼ぶ側が引数の数を決めるコールバック(Express のエラーミドルウェア `(err, req, res, next) =>` など)も、構文から見分けられないので止める(`overdeny`) |
 | 引数の突き合わせ | 違反は関数名と数えた引数の名前の並び(型・型注釈・既定値は含めず、分割代入は `{…}` / `[…]` と中身を伏せる)で突き合わせる。既存の 4 つ以上の関数の本体・型・既定値を書き換える編集と、上に行を足す編集は通る。引数の名前・関数名を書き換える編集は新しい違反として止まり(`overdeny`)、既存の 5 つの関数を 4 つに減らす編集も同じ理由で止まる(`overdeny`。一度に 3 つまで減らせば通る) |
 | テストのファイルとみなす綴り | パスに `.test.` / `.spec.` を持つか `__tests__/` の下にあるファイルだけをテストとみなす(1 ファイル 1 関数の例外と同じ綴り)。外の形(`test/` の下で `.test.` を持たない mocha の既定・`_test.`・`.test-d.`)は見ない(`miss`)。綴りは絶対パスに当てるので、リポジトリの外のフォルダを含めてパスのどこかに `__tests__/` があればテストとみなす(1 ファイル 1 関数の例外と同じ見方) |
-| テストの入れ子の数え方 | 1 段のグルーピングは意図して通す。移植元の no-describe と同じ全面の禁止にすると、1 段の `describe` を使う既存のテストまで止まるので、止めるのは入れ子だけにする(規範の「ファイル直下にフラットに並べる」の側は rules/testing/testing.md を読む検証エージェントに任せる)。グルーピングとみなす呼び出しは検出器の定数(`GroupingCallees` / `GroupingChainMembers`)が持ち、外側のグルーピングに渡した関数(本体)の内側にあるものだけを入れ子と数える。`max-nested-describe` とは次の点で違う: eslint-plugin-jest(29.18.1)は `describe` / `fdescribe` / `xdescribe` と `each` / `only` / `skip` だけを数え、本体の関数を渡さない呼び出しも数え、import と scope を解決する / `@vitest/eslint-plugin`(1.6.28)は関数を渡した素の `describe(…)` だけを数える。フックは名前だけで見るので、テストの枠組み以外から読んだ同じ名前の関数の入れ子も止める(`overdeny`)。呼び出し先の関数は辿らないので、外の関数に置いたグルーピングをグルーピングの中から呼ぶ形は止めない(`miss`)。本体を名前で渡す入れ子(`describe('b', body)`)は本体の関数を引数に持たないので数えない(`miss`)。node:test の入れ子の subtest(`t.test(…)`)は見ない(`miss`) |
+| テストの入れ子の数え方 | 1 段のグルーピングは意図して通す。`describe` を全面的に禁止すると、1 段の `describe` を使う既存のテストまで止まるので、止めるのは入れ子だけにする(規範の「ファイル直下にフラットに並べる」の側は rules/testing/testing.md を読む検証エージェントに任せる)。グルーピングとみなす呼び出しは検出器の定数(`GroupingCallees` / `GroupingChainMembers`)が持ち、外側のグルーピングに渡した関数(本体)の内側にあるものだけを入れ子と数える。`max-nested-describe` とは次の点で違う: eslint-plugin-jest(29.18.1)は `describe` / `fdescribe` / `xdescribe` と `each` / `only` / `skip` だけを数え、本体の関数を渡さない呼び出しも数え、import と scope を解決する / `@vitest/eslint-plugin`(1.6.28)は関数を渡した素の `describe(…)` だけを数える。フックは名前だけで見るので、テストの枠組み以外から読んだ同じ名前の関数の入れ子も止める(`overdeny`)。呼び出し先の関数は辿らないので、外の関数に置いたグルーピングをグルーピングの中から呼ぶ形は止めない(`miss`)。本体を名前で渡す入れ子(`describe('b', body)`)は本体の関数を引数に持たないので数えない(`miss`)。node:test の入れ子の subtest(`t.test(…)`)は見ない(`miss`) |
 | テストの入れ子の突き合わせ | 違反は内側のグルーピングの名前の並びと名前の引数(第 1 引数)の綴りで突き合わせる。内側の名前を書き換える編集は新しい違反として止まり(`overdeny`)、外側の名前・`.each` の表・条件・オプション(`{ timeout }` / `{ tag }`)・本体を書き換える編集と、上に行を足す編集は通る。既存の入れ子を消して、同じ綴りの入れ子を別のグルーピングの中に足す編集(外側を移す編集を含む)は止めない(`miss`) |
 | 連鎖の末尾に足す枝 | 既存の連鎖の末尾に `else if` を足す編集は止めない(`else { if … }` の形の連鎖の中の `if` に足すのも同じ。Python の `elif` と、`else:` の直下の `if` に `elif` を足すのも同じ。Rust も同じ)。連鎖は先頭の `if` の条件で突き合わせるので、枝を足しても違反の数が変わらない |
 | 連鎖の先頭の条件の書き換え | 既存の連鎖の先頭の `if` の条件を書き換える編集は、新しい違反として止まる(突き合わせが先頭の条件のため。Python・Rust も同じ) |

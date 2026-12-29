@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 #
 # 取ってきて実行しうるコマンドを拒否する PreToolUse フック(matcher: Bash)。
-# 移植元 design-composer の `block-npx.sh` を、スタックを決めていないこのリポジトリに
-# 合わせて広げたもの。
 #
 # 入力: stdin に { "tool_input": { "command": "..." } } を含む JSON (Bash ツール呼び出し)
 # 出力: 拒否するときだけ permissionDecision=deny の JSON を標準出力へ書く。
@@ -41,8 +39,8 @@ if [ -z "$command_text" ]; then
   fi
 fi
 
-# 拾うのはコマンド位置(行頭、または `;` `&` `|` 改行の直後)にある綴りだけ。移植元は境界に
-# プレーンな空白も入れているが、それだと `grep -rn npx .` で止まる(実測)。
+# 拾うのはコマンド位置(行頭、または `;` `&` `|` 改行の直後)にある綴りだけ。
+# プレーンな空白を境界に入れると `grep -rn npx .` で止まる(実測)。
 #
 # `(` は区切りに入れない。入れると `git commit -m "feat(npx): 止める"` で止まり、
 # このリポジトリの文章は括弧を常用するので釣り合わない。代わりに `(npx foo)` を取りこぼす。
