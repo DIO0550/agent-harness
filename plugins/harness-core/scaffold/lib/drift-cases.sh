@@ -142,6 +142,8 @@ report_case '**/src/**,**/Sources/**,**/lib/**,**/libs/**,**/domain*/**,**/featu
 report_case '**/package.json,**/pnpm-workspace.yaml,**/.npmrc,**/.yarnrc.yml,**/bunfig.toml,**/Cargo.toml,**/.cargo/config.toml,**/.cargo/config,**/rust-toolchain.toml,**/rust-toolchain,**/pom.xml,**/*.gradle,**/*.gradle.kts,**/libs.versions.toml,**/Package.swift,**/.github/dependabot.yml' \
   "$(paths_of "$repo_root/rules/process/dependencies.md")" \
   "rules/process/dependencies.md の paths の並びが、依存の宣言と取り込みの設定の 16 本と一致する"
+report_case '**/.github/workflows/**,**/action.yml,**/action.yaml' "$(paths_of "$repo_root/rules/process/github-actions.md")" \
+  "rules/process/github-actions.md の paths の並びが、ワークフローと action の定義の 3 本と一致する"
 
 # `detect.py` の `Lockfiles` が返すパッケージマネージャと、スタックから決まる道具（cargo・Maven・Gradle・SwiftPM）のうち、
 # `release-age.md` の表の 1 列目に無いものを `,` で繋いで書く。すべてあれば `none`、`release-age.md` が無ければ `missing`。
