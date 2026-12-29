@@ -4,6 +4,7 @@
 # 決まった理由で止める・常に通す・UTF-8 のときだけ止める・UTF-8 以外のときだけ止める・UTF-8 のときだけ異常終了する・
 # UTF-8 のときは異常終了しそれ以外は決まった理由で止める偽のフックを
 # 渡して、補助が黙って ok にせず NG を出すか(どの語で出すか)、出してはいけないときに ok のまま終わるかを確かめる。
+# 補助と `report_cases_ran` の戻り値が `cases_failed` と食い違わないかも見る。
 #
 # 使い方: bash plugins/harness-core/hooks/lib/stdio-encoding-report-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら扱いが変わっている。
@@ -79,7 +80,7 @@ env LOCPATH="$locale_probe" LC_ALL=ja_JP.eucJP python3 -I -X utf8=0 -c \
 
 # 補助を走らせ終えた出力と終了コードを、NG で落としたか・skip で飛ばしたか・ok のまま通したかに読み替えて書く。
 #
-# @param $1 補助の出力 / $2 終了コード
+# @param $1 補助の出力 / $2 終了コード(3 は、補助の戻り値と `cases_failed` が食い違ったことを表す)
 # @returns NG の行があり 0 以外で終われば `落とす(<最初の NG の行の got>)`(`got=` の無い行は、1 件も走っていない行なら
 #          `落とす(空振り)`)、NG の行が無く skip の行があり 0 で終われば `飛ばす`、どちらも無く 0 で終われば `通す`、
 #          それ以外は `exit=<終了コード>(<見つかった行の種類>)`
@@ -88,6 +89,7 @@ encoding_report_outcome() {
   ng_line="$(grep -m1 '^NG ' <<<"$output")"
   skip_line="$(grep -m1 '^skip ' <<<"$output")"
   [ "$status" -eq 0 ] && exit_kind=zero
+  [ "$status" -eq 3 ] && exit_kind=mismatched
   case "$exit_kind ${ng_line:+NG}${skip_line:+skip}" in
     "nonzero NG" | "nonzero NGskip") ;;
     "zero skip") printf '飛ばす'; return 0 ;;
@@ -113,7 +115,7 @@ while IFS='|' read -r expected tool_set hook label table_row; do
   tool_path="$PATH"
   [ "$tool_set" = - ] || tool_path="$tools_dir/$tool_set:$PATH"
   output="$(cd "$work_root" && env CI= REAL_LOCALEDEF="$real_localedef" PATH="$tool_path" bash -c \
-    'source "$1"; if [ -n "$3" ]; then report_stdio_encoding_cases "$2" <<<"$3"; else report_stdio_encoding_cases "$2" </dev/null; fi; exit "$cases_failed"' \
+    'source "$1"; if [ -n "$3" ]; then report_stdio_encoding_cases "$2" <<<"$3"; else report_stdio_encoding_cases "$2" </dev/null; fi; [ "$?" = "$cases_failed" ] || exit 3; exit "$cases_failed"' \
     _ "$lib_dir/case-table.sh" "$hooks_dir/$hook.sh" "$table_row" 2>&1)"
   status=$?
   report_case "$expected" "$(encoding_report_outcome "$output" "$status")" "$label"
@@ -131,5 +133,11 @@ done <<'CASES'
 飛ばす|localedef-empty|always|ロケールのファイルができても python3 が EUC-JP で書けなければ、EUC-JP の行を走らせず飛ばす|deny|同じ理由で止める|{}
 CASES
 report_cases_ran "標準入出力の文字コードを変えた表の補助のケース" "$cases_before"
+
+output="$(bash -c 'source "$1"; report_cases_ran 表 ""; [ "$?" = "$cases_failed" ] || exit 3; exit "$cases_failed"' \
+  _ "$lib_dir/case-table.sh" 2>&1)"
+status=$?
+report_case "落とす(NG   表 を回す前の件数が数値ではない(空))" "$(encoding_report_outcome "$output" "$status")" \
+  "回す前の件数が空なら、\`report_cases_ran\` は NG を出して 1 を返す"
 
 exit "$cases_failed"
