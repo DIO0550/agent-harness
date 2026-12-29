@@ -331,7 +331,8 @@ deny_reason() {
 # 環境は引数でだけ渡す。`$( )` やパイプの中から呼ばない(`cases_failed` が親へ戻らない)。
 #
 # @param $1 フックのパス
-# @returns 食い違いが 1 件でもあるか、python3 か置き場が無いか、表の行が 1 件も走らなければ 1、すべて期待どおりなら 0
+# @returns NG を 1 行でも出したら 1(食い違い・python3 か置き場が無い・`CI` が空でないのに EUC-JP のロケールを使えない・
+#          表の行が 1 件も走らない)、出さなければ 0(`skip` の行は NG に数えない)
 report_stdio_encoding_cases() {
   local hook="$1" python root expected label payload python_environment baseline planting_error=""
   local encoding locale locale_dir locale_environment case_label euc_jp_locale_dir="" failed=0 before="$cases_reported"
@@ -444,7 +445,7 @@ encoding_verdict() {
   printf '理由の違う deny'
 }
 
-# PATH から 1 つのコマンドを外した PATH を書く。そのコマンドを持つディレクトリは、他の項目への symlink を並べた
+# PATH から 1 つのコマンドを外した PATH を書く。そのコマンドを持つディレクトリは、中のほかのファイルへの symlink を並べた
 # ディレクトリに差し替える(ディレクトリごと外すと、同じ場所にある python3 や bash まで消えるため)。
 # `/` で始まらない項目と空の項目は、呼んだ時点の作業ディレクトリから見た絶対パスに直して書く。
 #
