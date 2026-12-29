@@ -27,5 +27,5 @@ git diff -U0 <第 1 工程のコミット> HEAD -- harness/githooks/pre-push har
 
 ## フェーズ 7: push 前検査
 
-型チェック・言語の lint・テストランナーは無い。`pre-push` が走らせるものは
+走らせるものと、無い検査は
 [`harness/githooks/README.md`](../githooks/README.md)「何が走るか」。
