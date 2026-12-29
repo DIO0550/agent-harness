@@ -91,6 +91,7 @@ ResolvingAnswer = {
     "package-manager": "check_commands",
     "test-script": "check_commands",
     "nested-manifest": "check_commands",
+    "nested-xcode-project": "stacks",
     "pnpm-workspace": "check_commands",
     "unreadable-directory": "check_commands",
 }

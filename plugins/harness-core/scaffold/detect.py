@@ -25,8 +25,8 @@ Lockfiles = {
     "bun.lock": "bun",
 }
 CheckScripts = ("typecheck", "lint", "test:run")
-UnscannedDirectories = {"node_modules", "target", ".git", "dist", "build"}
-XcodeProjectGlobs = ("*.xcodeproj", "*.xcworkspace")
+UnscannedDirectories = {"node_modules", "target", ".git", "dist", "build", ".swiftpm", ".build"}
+XcodeProjectSuffixes = (".xcodeproj", ".xcworkspace")
 JavaRootBuildFiles = ("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")
 JavaBuildFileNames = ("pom.xml", "build.gradle", "build.gradle.kts", "libs.versions.toml")
 ScannedNames = frozenset(ManifestNames + JavaBuildFileNames)
@@ -100,23 +100,30 @@ def cargo_members(cargo_manifests):
 
 
 class ScannedTree(NamedTuple):
-    """root の下を node_modules などの下を除いて歩いた結果。`named_files` は名前が `ManifestNames` か `JavaBuildFileNames` に合うファイルのパス、`has_java_source` は *.java が 1 つでもあるか、`unreadable_directories` は中を読めず、下を数えていないディレクトリのパス。"""
+    """root の下を node_modules などの下を除いて歩いた結果。`named_files` は名前が `ManifestNames` か `JavaBuildFileNames` に合うファイルのパス、`has_java_source` は *.java が 1 つでもあるか、`xcode_projects` は *.xcodeproj / *.xcworkspace のディレクトリのパス、`unreadable_directories` は中を読めず、下を数えていないディレクトリのパス。"""
 
     named_files: list
     has_java_source: bool
+    xcode_projects: list
     unreadable_directories: list
 
 
 def scanned_tree_of(root):
-    """node_modules などの下を除いて root の下を 1 度だけ歩いた結果を返す。"""
+    """node_modules などの下を除いて root の下を 1 度だけ歩いた結果を返す。見つけた Xcode プロジェクトの中へは降りない。
+
+    *.xcodeproj は中に project.xcworkspace を持つので、降りると同じプロジェクトを 2 度数える。
+    """
     named_files = []
     has_java_source = False
+    xcode_projects = []
     walk_errors = []
     for directory, subdirectories, files in os.walk(root, onerror=walk_errors.append):
-        subdirectories[:] = [name for name in subdirectories if name not in UnscannedDirectories]
+        scanned_names = [name for name in subdirectories if name not in UnscannedDirectories]
+        xcode_projects.extend(Path(directory) / name for name in scanned_names if name.endswith(XcodeProjectSuffixes))
+        subdirectories[:] = [name for name in scanned_names if not name.endswith(XcodeProjectSuffixes)]
         named_files.extend(Path(directory) / name for name in files if name in ScannedNames)
         has_java_source = has_java_source or any(name.endswith(".java") for name in files)
-    return ScannedTree(named_files, has_java_source, [Path(error.filename) for error in walk_errors])
+    return ScannedTree(named_files, has_java_source, xcode_projects, [Path(error.filename) for error in walk_errors])
 
 
 def package_manager_candidates(root, package):
@@ -188,7 +195,7 @@ def has_swift_project(root):
     """ルートに Package.swift か、*.xcodeproj / *.xcworkspace のディレクトリがあれば True を返す。"""
     if (root / "Package.swift").is_file():
         return True
-    return any(path.is_dir() for pattern in XcodeProjectGlobs for path in root.glob(pattern))
+    return any(path.is_dir() for suffix in XcodeProjectSuffixes for path in root.glob(f"*{suffix}"))
 
 
 def java_stacks(root, tree):
@@ -256,6 +263,14 @@ def nested_manifests(root, counted, tree):
     return sorted(path.relative_to(root).as_posix() for path in manifests if path not in counted)
 
 
+def xcode_project_paths(root, tree):
+    """歩いて見つけた *.xcodeproj / *.xcworkspace を、root からの相対パスの順に返す。
+
+    @param tree `scanned_tree_of` が root を歩いた結果
+    """
+    return sorted(path.relative_to(root).as_posix() for path in tree.xcode_projects)
+
+
 def unreadable_manifests(root, read_manifests):
     """読もうとしたマニフェスト（{パス: 中身}）のうち、あるのに読めなかったものを ambiguous の項目で返す。"""
     unreadable = sorted(path.relative_to(root).as_posix() for path, manifest in read_manifests.items() if manifest is None)
@@ -314,6 +329,9 @@ def detect(root):
     nested = nested_manifests(root, counted, tree)
     if nested:
         ambiguous.append({"kind": "nested-manifest", "candidates": nested})
+    xcode_projects = [] if "swift" in stacks else xcode_project_paths(root, tree)
+    if xcode_projects:
+        ambiguous.append({"kind": "nested-xcode-project", "candidates": xcode_projects})
 
     return {
         "stacks": sorted(stacks),
