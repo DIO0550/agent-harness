@@ -594,6 +594,13 @@ report_case "$(expected_real_library_rules react.md tanstack-router.md typescrip
   "実ライブラリで react・tanstack-router・typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本でスタックの規約を入れない"
 
 new_repo
+printf '%s\n' '{"stacks":["react","tanstack-table","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply "$real_library" >/dev/null
+report_case "$(expected_real_library_rules react.md tanstack-table.md typescript.md)" \
+  "$(imported_rules)" \
+  "実ライブラリで react・tanstack-table・typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本でスタックの規約を入れない"
+
+new_repo
 printf '%s\n' '{"stacks":["cucumber","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
 report_case "$(expected_real_library_rules cucumber.md typescript.md)" \
@@ -799,9 +806,9 @@ for manifest in package.json Cargo.toml; do
 done
 
 new_repo
-printf '%s\n' '{"stacks":["aws-cdk","cucumber","java","react","rust","spring-boot","storybook","swift","tanstack-query","tanstack-router","tauri","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
+printf '%s\n' '{"stacks":["aws-cdk","cucumber","java","react","rust","spring-boot","storybook","swift","tanstack-query","tanstack-router","tanstack-table","tauri","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 report_case '[]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" unsupported-stacks 2>/dev/null || printf 'error')" \
-  "detect が返す typescript・react・rust・tauri・storybook・swift・aws-cdk・java・spring-boot・tanstack-query・tanstack-router・cucumber はどれも unsupported-stack にならない"
+  "detect が返す typescript・react・rust・tauri・storybook・swift・aws-cdk・java・spring-boot・tanstack-query・tanstack-router・tanstack-table・cucumber はどれも unsupported-stack にならない"
 
 new_repo
 run_scaffold apply "$real_library" >/dev/null

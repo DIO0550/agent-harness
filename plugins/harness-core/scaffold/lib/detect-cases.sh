@@ -408,7 +408,7 @@ check '["react","tanstack-query","typescript"]' stacks "workspace のパッケ�
 
 new_fixture
 put package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-table":"8.21.0","@tanstack/react-router":"1.170.0"},"devDependencies":{"typescript":"5.0.0"}}'
-check '["react","tanstack-router","typescript"]' stacks "TanStack の他のライブラリ（react-table・react-router）は tanstack-query に数えず、react-router は tanstack-router に数える"
+check '["react","tanstack-router","tanstack-table","typescript"]' stacks "@tanstack/react-query の無い TanStack の依存（react-table・react-router）は tanstack-query に数えない"
 
 new_fixture
 put package.json '{"dependencies":{"vue":"3.5.0","@tanstack/vue-query":"5.90.0"},"devDependencies":{"typescript":"5.0.0"}}'
@@ -443,6 +443,32 @@ check '["react","typescript"]' stacks "別のライブラリの react-router は
 new_fixture
 put package.json '{"dependencies":{"react":"19.0.0"},"devDependencies":{"@tanstack/react-router-devtools":"1.167.0","typescript":"5.0.0"}}'
 check '["react","typescript"]' stacks "@tanstack/react-router の無い開発用の部品（@tanstack/react-router-devtools）は tanstack-router に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-table":"9.3.8"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","tanstack-table","typescript"]' stacks_if_unambiguous "@tanstack/react-table の依存で tanstack-table が react に重なる（ambiguous は空）"
+
+new_fixture
+put package.json '{"name":"root","devDependencies":{"typescript":"5.0.0"}}'
+put pnpm-workspace.yaml $'packages:\n  - \'apps/*\''
+put apps/web/package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-table":"9.3.8"}}'
+check '["react","tanstack-table","typescript"]' stacks "workspace のパッケージの @tanstack/react-table でも tanstack-table"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-table":"9.3.8"}}'
+check '["javascript","react","tanstack-table"]' stacks "typescript が無くても @tanstack/react-table があれば tanstack-table"
+
+new_fixture
+put package.json '{"dependencies":{"vue":"3.5.0","@tanstack/vue-table":"9.3.8"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["typescript"]' stacks "React 以外の版（@tanstack/vue-table）は tanstack-table に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"react":"18.0.0","react-table":"7.8.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks "改名前の react-table（v7 まで）は tanstack-table に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0"},"devDependencies":{"@tanstack/react-table-devtools":"9.3.8","typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks "@tanstack/react-table の無い開発用の部品（@tanstack/react-table-devtools）は tanstack-table に数えない"
 
 new_fixture
 put package.json '{"devDependencies":{"@cucumber/cucumber":"13.3.0","typescript":"5.0.0"}}'
