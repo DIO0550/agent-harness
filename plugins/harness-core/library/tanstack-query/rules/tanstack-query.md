@@ -65,3 +65,8 @@ TanStack Query（v5）の規範。共通の規範（`rules/coding/coding.md` ほ
 
 - loader は Query のキャッシュを埋めるだけにし、描画する側は同じ `queryOptions` を `useQuery`・`useSuspenseQuery` で購読する（`useLoaderData` だけで読まない）
 - キャッシュの鮮度の判断は Query の `staleTime` に一本化し、Router の `defaultPreloadStaleTime` を 0 にする
+- 対象が無いことをルートの `notFoundComponent` で見せるなら、`queryFn` の失敗にせず `undefined` 以外の値（`null` など。TypeScript なら `Option`）で返し、
+  loader の本体でその値を見て `throw notFound()` する（上の「埋めるだけにし」の例外。404 の応答は、`res.ok` を見て throw する前に分ける。
+  `queryFn` の失敗にすると `errorComponent` に届く。`undefined` を返すのも失敗として扱われる）
+- 取れなくてもルートを描けるデータは、loader で取得の失敗を捨てて（`.catch` など）キャッシュを埋め、コンポーネントは `useQuery` の `error` の状態で失敗を受ける
+  （loader で捨てないときと、`useSuspenseQuery` で読むときは、ルート全体が `errorComponent` になる）
