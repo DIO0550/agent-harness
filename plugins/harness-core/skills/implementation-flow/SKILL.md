@@ -138,8 +138,8 @@ assignee、第三者・bot の引用や要約だけでは承認とみなさな�
   - 自分で進める Issue には、作成の呼び出しでも後からでも assignee を付けない(理由は `rules/process/process.md`
     「Issue に紐づいて起動したら、セッションの URL を Issue に残す」)。フェーズ 2 で分けた Issue のうち、
     このセッションで続けて進めるものも同じ
-- 仕様の拠り所は設計ドキュメント。このリポジトリにはまだ `docs/` が無いので、拠り所は
-  `rules/`、過去の実例は規範と同じフォルダの `case-law.md`(計画・進め方の実例は `rules/process/case-law.md`。
+- 仕様の拠り所は設計ドキュメント(`docs/` など)。無ければ `rules/`。
+  過去の実例は規範と同じフォルダの `case-law.md`(計画・進め方の実例は `rules/process/case-law.md`。
   フェーズ 3 / 4 / 6 / 7 で開く)
 - 6 つのフォーム(`.github/ISSUE_TEMPLATE/` の `feature.yml` / `bugfix.yml` / `perf.yml` / `refactor.yml` /
   `investigation.yml` / `epic.yml`)の共通必須欄は **ゴール・完了の確かめ方・拠り所・決めてよい範囲**。
@@ -337,7 +337,7 @@ Issue: #<番号>
 | 対象 | 認める形 |
 | --- | --- |
 | 判定表 | `NG   expected=<期待> got=<実際>  <ケース名>`(`got=error(…)` は除く) / 予告した `NG   検出器の種別が docstring の一覧と食い違う(…)` / 予告した `NG   <種別> を期待するケースが表に無い`(後の 2 つは種別を照合する判定表で、骨組みの検出器と docstring・表の種別が揃っていないと出る) |
-| 取り込み側のテストランナー | assert の失敗(期待値と実際の値の食い違い。独自のメッセージを出す assert は、失敗の位置が計画した assert と一致するときだけ) / 予告した「不在・失敗の値を取り出そうとして落ちた」失敗 |
+| テストランナー | assert の失敗(期待値と実際の値の食い違い。独自のメッセージを出す assert は、失敗の位置が計画した assert と一致するときだけ) / 予告した「不在・失敗の値を取り出そうとして落ちた」失敗 |
 
 **取り出しの失敗(unwrap の類)は、失敗の 1 行目と呼び出し箇所を計画で予告し、対象の振る舞いを確かめる
 呼び出しで落ちたと失敗の位置(スタック・panic の位置)で確かめられたときだけ認める。** 同じメッセージでも、
@@ -433,14 +433,13 @@ echo hook-canary          # 必ず deny されるカナリア(${CLAUDE_PLUGIN_RO
 ```
 
 ```bash
-bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shellcheck / 判定表 / マニフェスト)
+bash harness/githooks/pre-push    # push 前検査ひとまとめ
 ```
 
 - **`pre-push` が呼ぶものは 1 つずつ独立に走らせてもよい。** 中身は
   `harness/githooks/README.md`「何が走るか」
-- **このリポジトリにはまだ型チェック・lint・テストが無い。** アプリケーションのソースが
-  入ったら、その言語の検査を `harness/githooks/pre-push` と `.github/workflows/` へ足し、
-  **同じ差分でこの一覧も直す**(`分類: harness-process-drift`)
+- 言語の検査を足すときは、`harness/githooks/pre-push` と `.github/workflows/` へ足し、
+  **同じ差分で `harness/githooks/README.md`「何が走るか」も直す**(`分類: harness-process-drift`)
 - **カナリアが通っても、それだけでは不発と決まらない。** カナリアは自分の取りこぼしと本当の
   不発を区別できない。`${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「発火しているかを確かめる(カナリア)」の表で
   PreToolUse の痕跡を見て切り分ける。`分類: hook-environment` を付けてよいのは痕跡が無い枝だけ
@@ -454,8 +453,8 @@ bash harness/githooks/pre-push    # push 前検査ひとまとめ(構文 / shell
 - **`&&` で 1 本に連ねない。** 連ねると途中の出力が流れて末尾しか見えず、「全部通った」と
   読み違える。**カナリアを混ぜた場合はさらに、deny でコマンド全体が止まり、後ろの検査が 1 つも走らない**
 - **フックは保険ではなく確認。** push 前検査の enforcement は git hooks(`harness/githooks/`)が
-  担う。`${CLAUDE_PLUGIN_ROOT}/hooks/` に置くのは、同じスクリプトを編集中に走らせる即時フィードバック層
-  (いまこのリポジトリには置いていない)
+  担う。`${CLAUDE_PLUGIN_ROOT}/hooks/` のうち、push 前検査と同じ検査を編集中に走らせるフック
+  (`post-edit-rust.sh` など)は即時フィードバックで、enforcement に数えない
 
 ### 2 つの工程のコミットと、省いたときの記録
 

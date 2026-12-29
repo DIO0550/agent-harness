@@ -114,8 +114,8 @@ tools: Read, Grep, Glob, Bash
 ## ハーネス自身の手順との整合の観点
 
 `分類: harness-process-drift`。差分が `.github/scripts/` や `${CLAUDE_PLUGIN_ROOT}/hooks/` の検査内容を
-新設・変更していたら、対応する `rules/` の規範、または `implementation-flow` の push 前
-コマンド一覧への反映が**同じ差分に含まれているか**を確認する。含まれていないと、次にその
+新設・変更していたら、対応する `rules/` の規範、または
+`harness/githooks/README.md`「何が走るか」への反映が**同じ差分に含まれているか**を確認する。含まれていないと、次にその
 検査へ触れる人は CI が落ちて初めて存在を知ることになる(`tooling-rule-scope-gap` は
 「対象範囲の宣言」自体の欠落を指し、こちらは宣言済みの範囲内で実際に新設した検査が
 手順書へ反映されていない形)。

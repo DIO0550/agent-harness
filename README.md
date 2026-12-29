@@ -101,6 +101,7 @@ main への push の CI が赤くなる。**赤くなったら版を上げる PR
 | --- | --- |
 | [`rules/`](rules/) | 規範と判例を観点フォルダ `rules/<観点>/` に並べる。`paths:` の無い規範は `AGENTS.md` から常時、あるものは合うファイルを触ったときに読み込む（上限は `harness/records/always-loaded-cap`。`count.sh --ratchet` が突き合わせる）。判例の `case-law.md` は常時ロードしない |
 | [`harness/records/`](harness/records/) | マージ後の評価記録。`count.sh` が分類ごとの再発数を数える |
+| [`harness/flow/`](harness/flow/) | スキルの手順に足す・置き換える、agent-harness だけの段取り |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | マーケットプレイスの定義（`harness-core` を載せる） |
 | [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `harness-sync` / `claim-verification` / `grill` / `why` / `arena` / `verify-storybook` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |

@@ -8,19 +8,19 @@
 
 ## 書き換えない範囲
 
-下の 1 つ目のコマンドの pathspec が**書き換えない範囲**(テストとその共有物・判定表と
-その走行部)、2 つ目のコマンドが拾う行が**テストを走らせる配線**。配線を消すと、
-テストを書き換えずに走らなくできる。どちらもフェーズ 5 で親が走らせる。
+下の 1 つ目のコマンドの pathspec が**書き換えない範囲**(テストとその共有物・判定表)、
+2 つ目のコマンドが拾う行が**テストを走らせる配線**。配線を消すと、テストを書き換えずに
+走らなくできる。どちらもフェーズ 5 で親が走らせる。
 
 ```bash
 git diff <第 1 工程のコミット> HEAD -- \
-  ':(glob)**/__tests__/**' ':(glob)**/*-cases.sh' plugins/harness-core/hooks/lib/case-table.sh
-git diff -U0 <第 1 工程のコミット> HEAD -- harness/githooks/pre-push harness/githooks/run-case-tables.sh .github/workflows \
+  ':(glob)**/__tests__/**' ':(glob)**/*-cases.sh'
+git diff -U0 <第 1 工程のコミット> HEAD -- harness/githooks/pre-push .github/workflows \
   | grep -E '^-.*-cases\.sh'
 ```
 
-ソースを持つ取り込み側は、その言語のテストの置き場・テストのセットアップと、テストランナーの
-配線(設定ファイルの対象パターン等)を、同じ 2 つのコマンドへ足して使う。
+`__tests__/` と判定表のほかにテストの置き場・セットアップ・ランナーの設定(対象パターン等)を持つ
+リポジトリは、同じ 2 つのコマンドへ足して使う。
 
 書き換えない範囲で**しないこと**:
 

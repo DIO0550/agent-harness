@@ -127,14 +127,14 @@
 (`rules/<観点>/case-law.md`)が持つ。写し方は harness-record スキル Step 2。
 
 **表の「対応する規約」が `rules/architecture.md` / `rules/hooks.md` / `rules/components.md` /
-`rules/ui-verification.md` を指す行は、このリポジトリにまだ無い規範を指している**(フォルダ構成・
-React・Storybook を前提にした規範で、配っていない)。
+`rules/ui-verification.md` を指す行は、共通の規約では配っていない規範を指している**(フォルダ構成・
+React・Storybook を前提にした規範)。
 `rules/coding/coding.md` の「コンパニオンオブジェクトパターン」「エラーと不在の表現(Result / Option)」「不正な状態を
 型で表現できなくする(型による境界)」を指す行も、共通の `coding.md` には無い節を指している。スタック別の規約
 (TypeScript の `rules/typescript.md`「コンパニオンオブジェクト」「エラーと不在」「状態の表し方」、Rust の
 `rules/rust.md`「置き場所と公開」「エラーと不在」「検証込みの入口」と「語彙と状態の表し方」)が入っていれば、
 3 節の順にそちらを指す。
-その形が実際に起きたら、記録では分類だけを使い、規範を立てるかどうかは `harness-growth` が
+対象リポジトリに規範が無い形が実際に起きたら、記録では分類だけを使い、規範を立てるかどうかは `harness-growth` が
 判断する。語彙を残してあるのは、分類を後から作り直すと過去の記録と数が繋がらなくなるため。
 
 | 分類 | 対応する規約 |
@@ -214,7 +214,7 @@ React・Storybook を前提にした規範で、配っていない)。
 | `hook-environment` | `../../../hooks/README.md`「強制力の序列」(`echo hook-canary` が deny されず、`../../../hooks/` が発火しない実行環境だった形のうち、git hooks / CI の後工程が担保していて実害が無かった形。本来ブロック・検知するはずだった操作や欠陥が実際に素通りした形は `hook-environment-guard-miss`) |
 | `hook-environment-guard-miss` | `../../../hooks/README.md`「強制力の序列」(同上のうち、PreToolUse / PostToolUse が発火しなかったことで、本来その場でブロック・検知するはずだった操作や欠陥が実際に素通りし、コミットへの混入・禁止コマンドの実行・レビューまでの検知漏れなど後工程まで残った形) |
 | `tooling-rule-scope-gap` | rules/coding/coding.md「規約の適用範囲」(`rules/` の規律が `../../../hooks/` `.github/scripts/` などハーネス自身のツールにも及ぶかどうかが宣言されていない形。ネスト段数・重複禁止等の判断基準はあっても対象範囲が書かれておらず、対象を harness 自身のスクリプトへ広げると気づかれない) |
-| `harness-process-drift` | `implementation-flow`「フェーズ 7: PR」/ rules/coding/coding.md「規約の適用範囲」(`.github/scripts/` や `../../../hooks/` へ新設・変更した検査内容が、対応する `rules/` の規範・`implementation-flow` の push 前コマンド一覧のどちらにも反映されず、CI でしか気づけない形。`tooling-rule-scope-gap` は「対象範囲の宣言」自体の欠落を指し、こちらは宣言済みの範囲内で**実際に新設した検査が手順書へ反映されていない**形) |
+| `harness-process-drift` | `implementation-flow`「フェーズ 7: PR」/ rules/coding/coding.md「規約の適用範囲」(`.github/scripts/` や `../../../hooks/` へ新設・変更した検査内容が、対応する `rules/` の規範・`harness/githooks/README.md`「何が走るか」のどちらにも反映されず、CI でしか気づけない形。`tooling-rule-scope-gap` は「対象範囲の宣言」自体の欠落を指し、こちらは宣言済みの範囲内で**実際に新設した検査が手順書へ反映されていない**形) |
 | `tool-behavior-unverified` | rules/coding/coding.md「外部の挙動は動かして確かめる」(シェル・CLI・パーサ・外部フォーマットの実際の挙動を、小さく実行して確かめないまま前提にして書いた形。heredoc の並び・PR 本文中のプレースホルダの記法・`git status --porcelain` の状態記号・設定ファイルが許可するフィールド・シェルの実行モード・`grep` の抽出条件などを含む) |
 | `なし` | 既存の規約に対応が無い(＝規約の抜けの候補) |
 
