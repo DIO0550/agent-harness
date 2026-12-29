@@ -508,6 +508,49 @@ put build.gradle.kts 'plugins { kotlin("jvm"); id("org.springframework.boot") ve
 put src/main/kotlin/com/example/App.kt 'package com.example'
 check '["typescript"]' stacks "*.java の無い Kotlin の Spring Boot は java にも spring-boot にも数えない"
 
+# 名前が unreadable のディレクトリだけ読めない Python を、sitecustomize で os.scandir を差し替えて作る。
+# chmod 000 にはしない。root で走らせると読めてしまい、読めない状態にならない
+mkdir -p "$work/unreadable-directory"
+cat >"$work/unreadable-directory/sitecustomize.py" <<'PY'
+import os
+
+real_scandir = os.scandir
+
+
+def scandir(path="."):
+    if os.path.basename(path) == "unreadable":
+        raise PermissionError(13, "Permission denied", path)
+    return real_scandir(path)
+
+
+os.scandir = scandir
+PY
+
+new_fixture
+put data/unreadable/package.json '{"name":"unreadable"}'
+put tools/x/package.json '{"name":"x"}'
+report_case '[{"kind":"unreadable-directory","path":"data/unreadable"},{"kind":"nested-manifest","candidates":["tools/x/package.json"]}]' \
+  "$(detected ambiguous "$work/unreadable-directory")" \
+  "読めないディレクトリは ambiguous unreadable-directory（path 付き）で、読める所の入れ子も出る"
+
+new_fixture
+put data/unreadable/package.json '{"name":"unreadable"}'
+put node_modules/unreadable/package.json '{"name":"left-pad"}'
+report_case '[{"kind":"unreadable-directory","path":"data/unreadable"}]' \
+  "$(detected ambiguous "$work/unreadable-directory")" \
+  "node_modules の下の読めないディレクトリは unreadable-directory に数えない"
+
+new_fixture
+mkdir -p "$fixture/b/unreadable" "$fixture/a/unreadable" "$fixture/c/unreadable"
+report_case '[{"kind":"unreadable-directory","path":"a/unreadable"},{"kind":"unreadable-directory","path":"b/unreadable"},{"kind":"unreadable-directory","path":"c/unreadable"}]' \
+  "$(detected ambiguous "$work/unreadable-directory")" "読めないディレクトリが複数あれば、すべてを path の順に出す"
+
+fixture="$work/unreadable"
+new_fixture
+report_case '[{"kind":"unreadable-directory","path":"."}]' \
+  "$(detected ambiguous "$work/unreadable-directory")" "ルート自身を読めなければ path は ."
+fixture="$work/repo"
+
 # tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
 new_fixture
 mkdir -p "$work/no-tomllib"
