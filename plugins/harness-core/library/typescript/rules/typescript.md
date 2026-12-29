@@ -49,8 +49,27 @@ TypeScript の規範。共通の規範（`rules/coding/coding.md` ほか）に�
 - 検証済み・解決済みなどの前提は boolean ではなく、構造の違う型への変換で表す。消費側は前提とする状態の型を引数で求める
 - 構造が同じ型の別名（`type ResolvedProps = Props`）を作らない
 - 狭い型への `as` は、実行時にその事実を成り立たせる処理の戻り値 1 か所だけにする
-- ブランド型は構造で表せないときの最終手段にする
+- ブランド型は構造で表せないときの最終手段にする。書くなら `T & { readonly [Tag]: { readonly [K in Name]: true } }` の形の
+  `Brand<T, Name extends string>` を 1 か所に置き（`Tag` は export しない `unique symbol`）、`as` で付けるのは `create` の中だけにする
 - 型の保証が仕様の一部なら、型のテストで退行を検知する
+
+## モジュールの公開口
+
+`rules/structure/structure.md`「モジュールの公開口」の、TypeScript での表し方。
+
+- フォルダを 1 つのモジュールにするなら、公開の範囲は入口の `index.ts` で表し、外からはそれだけを import する
+  （サーバー・CLI・Lambda の本体など、実行の起点の `index.ts` は入口に数えない）
+- 入口の `index.ts` は外に要るものの re-export だけにし、本体を書かない。モジュールの中のファイル（テストを除く）は自分の入口を import しない
+- 型と同名の `const` は、`export { X }` で型と一緒に外へ出る。`const` を値として使わせないなら `export type { X }` にする
+- `export type` にしても、`typeof X` で `const` のシグネチャはたどれる。隠すと決めた内部の依存を引数・戻り値に持つ関数は、
+  公開する型の `const` ではなく、入口から出さないファイルに置く
+
+## 外の形の型
+
+`rules/structure/structure.md`「外の形とドメインの型を分ける」の、TypeScript での表し方。
+
+- 外の形の型は `Wire<名前>`（`WireCard`）と名付け、ドメインの型との変換はその同名の `const` に置く
+  （`WireCard.toCard(wire)`・`WireCard.fromCard(card)`）。ドメインの型の `const` に `fromWire`・`toWire` を置かない
 
 ## 書き方
 
@@ -58,6 +77,4 @@ TypeScript の規範。共通の規範（`rules/coding/coding.md` ほか）に�
 - `any` を使わない
 - `const` は SCREAMING_SNAKE_CASE ではなく PascalCase にする。対応表のキーを PascalCase にするのは、
   値が id や union の値そのもの（キーが値の別名）のときだけ
-- フォルダを 1 つのモジュールにするなら `index.ts` を入口にし、外から内部のファイルを直接 import しない。
-  `index.ts` から export するのは外に要るものだけ
 - lint を抑えるコメント（`biome-ignore`・`eslint-disable`・`oxlint-disable` の類）を書かない。抑えたくなったらコードを直す

@@ -21,7 +21,7 @@ tools: Read, Grep, Glob, Bash
 スタックが決まって規範を足すときの下敷きにするため。
 `rules/structure/structure.md` の規範は、ほかの `rules/` と同じく根拠にしてよい。移植元の語彙で書かれた下の観点のうち、
 それで返してよくなるのは deep import・公開の範囲に当たる部分だけ
-（`index.ts` 以外への実装の切り出し・`libs/` の名指しなど、ほかの部分は引き続き返さない）。
+（`libs/` の名指しなど、ほかの部分は引き続き返さない）。
 
 ---
 
@@ -87,7 +87,7 @@ tools: Read, Grep, Glob, Bash
 
 `分類: module-api`。**typecheck も lint も落ちないので、見なければ通る。**
 
-- **deep import・index.ts 以外への実装の切り出し・index.ts の export の増加が無いか**（移植元の
+- **deep import・index.ts の export の増加が無いか**（移植元の
   `rules/architecture.md`「モジュールの公開API」と、`rules/structure/structure.md`「モジュールの公開口」）
 
 ## 引数の約束の観点
