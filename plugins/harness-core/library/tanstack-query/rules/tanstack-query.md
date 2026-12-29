@@ -37,7 +37,7 @@ TanStack Query（v5）の規範。共通の規範（`rules/coding/coding.md` ほ
 - どの機能にも固有でないデータのファクトリは、機能の外の、その概念のデータ取得を持つモジュールに置く
 - 別の機能のファクトリの import は、機能どうしの import を禁じる lint の規則（参照してよいのは、直下の入れ子の機能の公開口だけ）を設定して止める
 - 生のキーで別の機能のクエリを指すと、機能どうしの import を lint で制限していてもすり抜ける。ESLint を使うなら、`@tanstack/eslint-plugin-query`（5.96.0 以降）の
-  `prefer-query-options` を有効にし、生のキーの配列を検出するよう設定する（`recommended` には入っていない）。変数に入れたキー・`predicate` と、
+  `prefer-query-options` を有効にし、生のキーの配列を検出するよう設定する（`recommended` には入っていない）。`invalidateQueries`・`setQueryData` などに渡す、変数に入れたキー・`predicate` と、
   同じファイルの `useQueryClient()`・`new QueryClient()` から辿れない client（import・引数・コールバックの `context.client`）での呼び出しは検出されない
 
 ## mutation
