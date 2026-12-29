@@ -18,8 +18,7 @@ script="$scripts_dir/check-candidates.py"
 # shellcheck source=../../../hooks/lib/case-table.sh
 source "$scripts_dir/../../../hooks/lib/case-table.sh" || exit 1
 
-# 一時リポジトリの組み方が変わらないよう、テンプレートの指定とこの環境の global / system の設定を外す。
-unset GIT_TEMPLATE_DIR
+# 一時リポジトリの組み方が変わらないよう、この環境の global / system の設定を外す。
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
 export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid

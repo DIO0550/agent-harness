@@ -44,20 +44,21 @@ table_result() {
 report_case "exit=0 変わらない" "$(table_result .github/scripts/check-plugin-version-bump-cases.sh)" \
   "linked worktree の GIT_DIR が渡っても、版の上げ忘れの判定表は渡されたリポジトリを変えず、すべて期待どおりになる"
 
-# リポジトリに固有の git の環境変数すべてと、固有ではない `GIT_TEMPLATE_DIR` に値を入れて case-table.sh を source する。
+# リポジトリに固有の git の環境変数すべてと、固有ではない `GIT_TEMPLATE_DIR`・`GIT_CEILING_DIRECTORIES` に値を入れて case-table.sh を
+# source する。`GIT_CEILING_DIRECTORIES` は、渡した値が届いていることを見る対照。
 #
 # @returns source した後に残っている、渡した変数の名前(`,` 区切り)
 remaining_git_variables() {
   local names assignments
-  names="$(git rev-parse --local-env-vars)"$'\nGIT_TEMPLATE_DIR'
+  names="$(git rev-parse --local-env-vars)"$'\nGIT_TEMPLATE_DIR\nGIT_CEILING_DIRECTORIES'
   mapfile -t assignments < <(printf '%s\n' "$names" | sed 's/$/=inherited/')
   # shellcheck disable=SC2016
   env "${assignments[@]}" bash -c '. "$1"; env' _ "$repo_root/plugins/harness-core/hooks/lib/case-table.sh" |
     cut -d= -f1 | grep -Fx -- "$names" | paste -sd, -
 }
 
-report_case "GIT_TEMPLATE_DIR" "$(remaining_git_variables)" \
-  "case-table.sh を source すると、git がリポジトリに固有とする環境変数は 1 つも残らず、固有ではない GIT_TEMPLATE_DIR は残る"
+report_case "GIT_CEILING_DIRECTORIES" "$(remaining_git_variables)" \
+  "case-table.sh を source すると、git がリポジトリに固有とする環境変数と GIT_TEMPLATE_DIR は 1 つも残らず、対照の GIT_CEILING_DIRECTORIES は残る"
 
 # 落ちる pre-commit を持つ template を global と system の両方の設定で渡し、`fixture_git` で commit を 1 つ作る。
 #

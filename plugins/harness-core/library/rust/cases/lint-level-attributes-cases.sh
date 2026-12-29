@@ -32,13 +32,13 @@ x_violation='crates/a/src/x.rs:1: #[allow(dead_code)]'
 place_tree() {
   rm -rf "$tree" || return 1
   mkdir -p "$tree/crates/a/src/m" "$tree/crates/a/tests/fixtures" || return 1
-  git init -q "$tree" || return 1
+  fixture_git "$tree" init -q || return 1
   printf 'pub fn f() {}\n' >"$tree/crates/a/src/lib.rs"
 }
 
 # 木の中のファイルをすべて追跡に入れる。
 track_tree() {
-  git -C "$tree" add -A
+  fixture_git "$tree" add -A
 }
 
 # 木を追跡に入れ、根をカレントにして引数なしで検査を当てて判定を書く。

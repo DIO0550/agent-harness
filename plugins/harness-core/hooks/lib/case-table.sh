@@ -3,9 +3,9 @@
 # 判定表の走行部。フックへ JSON を流し、期待どおりの判定になるかを 1 行ずつ報告する。
 # 走行部を使う表と、`report_case` / `report_cases_ran` だけを使い期待の語を自前で持つ表がある
 # (下の 4 つの期待はフックの表の話)。どれがどちらかは `hooks/README.md`「配線」。走行部も `report_case` だけでもない表
-# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`post-edit-rust-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`・`../skills/verify-storybook/scripts/verify-storybook-cases.sh`・`../library/rust/cases/lint-level-attributes-cases.sh`・`../library/rust/cases/lints-inheritance-cases.sh`・`../library/rust/cases/pre-push-checks-cases.sh`・`../skills/implementation-flow/scripts/diff-line-mutations-cases.sh`・`../scaffold/lib/scaffold-cases.sh`)も、何を使うかは同じ「配線」が持つ。
+# (`unrunnable-cases.sh`・`stdio-encoding-report-cases.sh`・`post-edit-rust-cases.sh`・`harness/githooks/inherited-git-env-cases.sh`・`harness/githooks/lint-shell-scripts-cases.sh`・`../skills/verify-storybook/scripts/verify-storybook-cases.sh`・`../library/rust/cases/lint-level-attributes-cases.sh`・`../library/rust/cases/lints-inheritance-cases.sh`・`../library/rust/cases/pre-push-checks-cases.sh`・`../skills/implementation-flow/scripts/diff-line-mutations-cases.sh`・`../scaffold/lib/scaffold-cases.sh`)も、何を使うかは同じ「配線」が持つ。
 #
-# 使い方: `source "…/case-table.sh" || exit 1` のあとで次のどれかを呼ぶ。source した時点で、git がリポジトリに固有とする環境変数(`GIT_DIR` など)が外れる。
+# 使い方: `source "…/case-table.sh" || exit 1` のあとで次のどれかを呼ぶ。source した時点で、git がリポジトリに固有とする環境変数(`GIT_DIR` など)と `GIT_TEMPLATE_DIR` が外れる。
 #   run_case_table <フックのパス>              # 標準入力から `期待|コマンド` の表を読む
 #   run_labeled_case_table <フックのパス>      # 標準入力から `期待|ケース名|コマンド` の表を読む
 #   hook_judge <フックのパス> <コマンド>       # 1 件だけ判定する
@@ -58,8 +58,9 @@ cases_reported=0
 # 呼び出し元(linked worktree からの push で GIT_DIR を渡す pre-push など)の git の環境変数を外す。残すと、判定表が一時リポジトリへ
 # 打つ `git init` や commit が、その指す先のリポジトリに当たる。git が無ければ外さずに続ける(そのときは表も git を打てない)。
 # `GIT_CONFIG_COUNT` で渡した `safe.directory` なども消える(global の設定に書けば効く)が、渡されたリポジトリを守るほうを優先する。
+# 固有の一覧に入らない `GIT_TEMPLATE_DIR` も外す。残すと、設定を外した git でも、走らせる人の template のフックを一時リポジトリへ写す。
 # shellcheck disable=SC2046
-unset $(git rev-parse --local-env-vars 2>/dev/null)
+unset $(git rev-parse --local-env-vars 2>/dev/null) GIT_TEMPLATE_DIR
 
 # フックへ 1 件流し、判定を標準出力へ書く。
 #
@@ -464,7 +465,8 @@ path_without() {
 }
 
 # 表が作る一時のリポジトリで git を打つ。走らせる人の global・system の設定(`init.templateDir`・署名など)を外し、commit の
-# 名前を決める。呼んだ git にだけ効き、表のほかの git と、表が自分で起動するフックや検査には及ぼさない。
+# 名前を決める(`GIT_COMMITTER_NAME` などの環境変数があれば、そちらが勝つ)。呼んだ git にだけ効き、表のほかの git と、
+# 表が自分で起動するフックや検査には及ぼさない。
 #
 # @param $1 git を打つディレクトリ(`init` なら作るリポジトリそのもの。無ければ git が落ちる)
 # @param $@ 残りは git へ渡す引数
@@ -472,5 +474,5 @@ fixture_git() {
   local dir="$1"
   shift
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$dir" -c user.name=case-table \
-    -c user.email=case-table@example.invalid -c commit.gpgsign=false "$@"
+    -c user.email=case-table@example.invalid "$@"
 }
