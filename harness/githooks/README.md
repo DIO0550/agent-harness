@@ -54,8 +54,11 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 - `pre-push` が道具や `origin/main` の欠けで検査を飛ばしたときは、判定表で NG が出なければ、残りの検査も走らせ、飛ばした検査と理由の一覧を標準エラーに出して exit 1 で終わる
 - 判定表には `CI=true` を渡すので、道具やロケールの欠けで飛ばす行は NG になる。検査の失敗と同じく、最初に NG の出た判定表で止まり、上の一覧は出ない（欠けたものは NG の行に出る）。python3 と jq があって shellcheck が無いときもこちらに当たる
 
-CI（`.github/workflows/lint.yml`）は shellcheck を飛ばさない。shellcheck が無ければ「道具の版」のステップで落ちる（`lint-shell-scripts.sh` も引数無しでは 127 で落ちる）。
-手元の POSIX ロケール（`LC_ALL=C` など）では、日本語を含む行に指摘があると shellcheck が `commitBuffer` の誤りで exit 2 になり、指摘の中身が出ない。中身は `LC_ALL=C.UTF-8` を付けて走らせ直すと出る（lint.yml はこのロケールで走らせる）。スクリプト側でロケールを固定しないのは、`C.UTF-8` が無い環境があるため。
+CI（`.github/workflows/lint.yml` の `shellcheck` ジョブ）は shellcheck を飛ばさない。shellcheck が無ければ「道具の版」のステップで落ちる（`lint-shell-scripts.sh` も引数無しでは 127 で落ちる）。
+手元の POSIX ロケール（`LC_ALL=C` など）では、日本語を含む行に指摘があると shellcheck が `commitBuffer` の誤りで exit 2 になり、指摘の中身が出ない。中身は `LC_ALL=C.UTF-8` を付けて走らせ直すと出る（`shellcheck` ジョブはこのロケールで走らせる）。スクリプト側でロケールを固定しないのは、`C.UTF-8` が無い環境があるため。
+
+同じ lint.yml の `manifest` ジョブは、版を固定した `claude` でマニフェストの検査を飛ばさずに走らせる。手元の `pre-push` は入っている版の `claude` を使うので、結果が食い違うことがある。
+`marketplace.json` の `source` が無いパスを指していても、`.` の検査は通る。
 
 CI（`.github/workflows/case-tables.yml`）は判定表（`run-case-tables.sh` が走らせるものと `issue-flow-kind-real-gh-cases.sh`）を飛ばさない。
 道具が無ければ「道具の版」のステップで落ち、判定表が道具やロケールの欠けで飛ばす行（作れなかったロケールの行・code-style の表・`post-edit-rust-cases.sh` の表（cargo・clippy・rustfmt・jq が無いとき）・`lints-inheritance-cases.sh` の表（cargo・jq が無いとき）・`diff-line-mutations-cases.sh` の cargo を使う行（cargo・cargo-mutants が無いとき）・`lint-level-attributes-cases.sh` の UTF-8 のロケールの行・`lint-shell-scripts-cases.sh` の shellcheck の有るケース・`verify-storybook-cases.sh` の Chrome・`WebSocket` を要る行と root で Chrome が起動しない行と表全体（node が無いとき））は `CI` が空でなければ skip ではなく NG になる（`case-table.sh` の `report_unrunnable`。`PRE_PUSH_REQUIRE_ALL=1` の `pre-push` もこれを使う）。

@@ -1,10 +1,10 @@
-# git が追跡するシェルスクリプトの構文と shellcheck を CI でも、飛ばさずに走らせる（手元の pre-push との違いとロケールは
-# harness/githooks/README.md「何が走るか」）。
+# git が追跡するシェルスクリプトの構文と shellcheck、プラグインのマニフェストの検査を CI でも、飛ばさずに走らせる
+# （手元の pre-push との違いとロケールは harness/githooks/README.md「何が走るか」）。
 #
 # - harness.yml には足さない。harness.yml は scaffold/templates の写しと同一であることを drift-cases.sh が照合し、
 #   書き出し先の取り込み側には lint-shell-scripts.sh が無い
 # - case-tables.yml には足さない。あちらのワークフローとジョブの名前は判定表を指す
-# - ジョブは shellcheck だけを持つ。別の検査はこのジョブに足さず、別のジョブかワークフローに置く
+# - 検査ごとにジョブを分ける。別の検査は既存のジョブに足さず、別のジョブかワークフローに置く
 # - 必須チェックへの登録はリポジトリ設定で、ここからは変えられない。登録したらジョブ名を変えない
 #
 # `edited` は入れない（`pr-closing-issue.yml` 冒頭の方針）。
@@ -43,3 +43,28 @@ jobs:
 
       - name: シェルスクリプトの構文と shellcheck
         run: bash harness/githooks/lint-shell-scripts.sh
+
+  manifest:
+    name: マニフェスト
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      # --ignore-scripts で入れただけでは本体が無く、claude は 126 で終わる。install.cjs が本体を置く。
+      - name: claude
+        run: |
+          npm install -g --ignore-scripts @anthropic-ai/claude-code@2.1.352
+          node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs"
+
+      - name: 道具の版
+        run: claude --version
+
+      - name: マーケットプレイスのマニフェスト
+        run: claude plugin validate --strict .
+
+      - name: プラグインのマニフェスト
+        run: claude plugin validate --strict plugins/harness-core
