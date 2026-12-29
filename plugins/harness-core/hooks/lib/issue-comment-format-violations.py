@@ -85,6 +85,23 @@ class RepositoryContext(NamedTuple):
     has_other_host: bool = False
 
 
+class RepositoryDefaults(NamedTuple):
+    """フラグや引数で明示されないホストとリポジトリを、gh が補う材料。
+
+    `RepositoryContext` は Git remote から分かることだけを持ち、こちらはコマンドに付いた代入（`env`）も持つ。
+    """
+
+    env: dict[str, str]
+    repositories: RepositoryContext
+
+
+class ApiRequest(NamedTuple):
+    """gh api が送るメソッドとエンドポイント。"""
+
+    method: str
+    endpoint: str
+
+
 class Destination(Enum):
     ISSUE = auto()
     PR = auto()
@@ -306,15 +323,11 @@ def selected_repository(value: str, host: str, remote: Remote | None) -> tuple[s
     return host.lower(), repository_name(value)
 
 
-def issue_comment_target(
-    argument: str, flags: list[tuple[str, str]], env: dict[str, str], repo: str | None, remote: Remote | None
-) -> Target | None:
-    """明示の URL、無ければ -R や GH_REPO の宛先が自リポジトリの Issue 形式かを確かめる。"""
+def issue_comment_target(argument: str, selected: tuple[str, str | None], repo: str | None) -> Target | None:
+    """明示の URL、番号だけなら選ばれたホストとリポジトリ（`selected`）が、自リポジトリの Issue を指すかを確かめる。"""
     number = numeric_github_id(argument)
     if number is not None:
-        selector = last_flag(flags, "repo") or gh_setting(env, "GH_REPO")
-        host = gh_setting(env, "GH_HOST")
-        return Target("issue", number) if selected_repository(selector, host, remote) == ("github.com", repo) else None
+        return Target("issue", number) if selected == ("github.com", repo) else None
     try:
         url = urlsplit(argument)
     except ValueError:
@@ -328,10 +341,7 @@ def issue_comment_target(
     return Target("issue", match[2])
 
 
-def cli_issue_comment(
-    env: dict[str, str], segment: lexer.Segment, args: tuple[str, ...], context: lexer.Context,
-    repositories: RepositoryContext,
-) -> Comment | None:
+def cli_issue_comment(args: tuple[str, ...], call: lexer.GhCall, defaults: RepositoryDefaults) -> Comment | None:
     """gh issue comment の投稿・編集を取り出す。画面で書く経路と削除は対象外。"""
     flags = lexer.parse_flags(args, ISSUE_COMMENT_FLAGS)
     positionals = [value for name, value in flags if name == ""]
@@ -341,23 +351,23 @@ def cli_issue_comment(
         return None
     if not any(name in {"body", "body-file"} for name, _ in flags):
         return None  # 本文を後から入力する呼び出しは、その入力を検査できない。
-    target = issue_comment_target(positionals[1], flags, env, context.self_repo, repositories.default)
+    selector = last_flag(flags, "repo") or gh_setting(defaults.env, "GH_REPO")
+    selected = selected_repository(selector, gh_setting(defaults.env, "GH_HOST"), defaults.repositories.default)
+    target = issue_comment_target(positionals[1], selected, call.context.self_repo)
     if target is None:
         return None
     bodies = lexer.sent_issue_body(
         [value for name, value in flags if name == "body"],
         [value for name, value in flags if name == "body-file"],
-        segment, context,
+        call,
     )
     return Comment(target, bodies[0] if bodies else None)
 
 
-def api_comment_target(endpoint: str, method: str, host: str, base_repo: str | None, repo: str) -> Target | None:
-    """gh api の Issue コメント投稿・編集の経路を、自リポジトリ分だけ取り出す。"""
-    if host != "github.com":
-        return None
-    path = endpoint.partition("?")[0]
-    suffix, kind = (rf"({NUMBER})/comments", "issue") if method == "POST" else (rf"comments/({NUMBER})", "comment")
+def api_comment_target(request: ApiRequest, base_repo: str | None, repo: str) -> Target | None:
+    """github.com 宛の gh api から、Issue コメント投稿・編集の経路を自リポジトリ分だけ取り出す。宛先のホストは呼び出し側が確かめておく。"""
+    path = request.endpoint.partition("?")[0]
+    suffix, kind = (rf"({NUMBER})/comments", "issue") if request.method == "POST" else (rf"comments/({NUMBER})", "comment")
     match = re.fullmatch(rf"/?repos/([^/]+/[^/]+)/issues/{suffix}/?", path)
     if match is None:
         return None
@@ -369,15 +379,13 @@ def api_comment_target(endpoint: str, method: str, host: str, base_repo: str | N
     return Target(kind, match[2]) if repository_name(repository) == repo else None
 
 
-def api_body(
-    flags: list[tuple[str, str]], segment: lexer.Segment, context: lexer.Context
-) -> str | lexer.Unreadable | None:
+def api_body(flags: list[tuple[str, str]], call: lexer.GhCall) -> str | lexer.Unreadable | None:
     """--input があればそこから本文を取り、無ければフィールドを読む。"""
     path = last_flag(flags, "input")
     if not path:
-        _, bodies = lexer.api_fields(flags, segment, context)
+        _, bodies = lexer.api_fields(flags, call)
         return bodies[0] if bodies else None
-    raw = lexer.stdin_body(segment, "--input -") if path == "-" else lexer.read_body_file(path, context)
+    raw = lexer.stdin_body(call.segment, "--input -") if path == "-" else lexer.read_body_file(path, call.context)
     if not isinstance(raw, str):
         return None
     try:
@@ -388,10 +396,7 @@ def api_body(
     return body if isinstance(body, str) else None
 
 
-def cli_api_comment(
-    env: dict[str, str], segment: lexer.Segment, args: tuple[str, ...], context: lexer.Context,
-    repositories: RepositoryContext,
-) -> Comment | None:
+def cli_api_comment(args: tuple[str, ...], call: lexer.GhCall, defaults: RepositoryDefaults) -> Comment | None:
     """自リポジトリ宛の共有 REST 経路から宛先と送信される本文を取り出す。"""
     flags = lexer.parse_flags(args, lexer.API_FLAGS)
     endpoint = next((value for name, value in flags if name == ""), "")
@@ -400,14 +405,15 @@ def cli_api_comment(
     if method not in {"POST", "PATCH"}:
         return None
     # API のホストは認証側で決まり、Git の origin や GH_REPO のホストとは独立する。
-    host = last_flag(flags, "hostname") or gh_setting(env, "GH_HOST")
-    base_host, base_repo = selected_repository(gh_setting(env, "GH_REPO"), "", repositories.default)
-    has_non_public_context = base_host != "github.com" or repositories.has_other_host
+    host = last_flag(flags, "hostname") or gh_setting(defaults.env, "GH_HOST")
+    base_host, base_repo = selected_repository(gh_setting(defaults.env, "GH_REPO"), "", defaults.repositories.default)
+    has_non_public_context = base_host != "github.com" or defaults.repositories.has_other_host
     if not host and has_non_public_context:
         return None  # 複数のホストがありうる環境の認証設定までは調べない。
-    host = (host or "github.com").lower()
-    target = api_comment_target(endpoint, method, host, base_repo, context.self_repo)
-    return Comment(target, api_body(flags, segment, context)) if target else None
+    if (host or "github.com").lower() != "github.com":
+        return None
+    target = api_comment_target(ApiRequest(method, endpoint), base_repo, call.context.self_repo)
+    return Comment(target, api_body(flags, call)) if target else None
 
 
 def bash_comments(command: str, context: lexer.Context, repositories: RepositoryContext) -> list[Comment]:
@@ -429,7 +435,8 @@ def bash_comments(command: str, context: lexer.Context, repositories: Repository
             return comments
         read_comment = {("gh", "issue"): cli_issue_comment, ("gh", "api"): cli_api_comment}.get(words[:2])
         if read_comment is not None:
-            comment = read_comment(env, segment, words[2:], context, repositories)
+            call = lexer.GhCall(segment, context)
+            comment = read_comment(words[2:], call, RepositoryDefaults(env, repositories))
             if comment is not None:
                 comments.append(comment)
         context = lexer.remember_written(segment, context)
