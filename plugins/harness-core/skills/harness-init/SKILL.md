@@ -70,6 +70,7 @@ cat .git/harness-init/detect.json
 | `nested-manifest` | workspace に数えられない `package.json` / `Cargo.toml` がある | `check_commands` |
 | `pnpm-workspace` | `pnpm-workspace.yaml` の `packages` をブロック形式で読めない | `check_commands` |
 | `unreadable-manifest` | スタックの判定に読むマニフェスト(ルート・workspace の `package.json`、ルート・`src-tauri` の `Cargo.toml`、java のときのビルドファイル(`pom.xml`・`build.gradle`・`build.gradle.kts`・`libs.versions.toml`))のうち `path` のものが、あるのに読めない | 無し。人が直してから Step 2 をやり直す |
+| `unreadable-directory` | `path` のディレクトリ(`.` はルート自身)の中を読めず、下のマニフェスト・ビルドファイル・`*.java` を数えていない | `check_commands`。検出漏れのスタックがあれば `stacks` も。読めるようにして Step 2 をやり直してもよい |
 
 答えを `.git/harness-init/answers.json` に書く。answers は object で、キーは `summary`(必須。空白だけでない
 1 行)・`stacks`(文字列のリスト)・`check_commands`(文字列のリスト)だけ(`stacks` と `check_commands` は
