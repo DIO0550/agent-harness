@@ -3,7 +3,8 @@
 # `scaffold/templates/` と `library/common/` の写しが、agent-harness の原本と食い違っていないかの判定表。
 # あわせて、対象リポジトリへ書き出す範囲（各スタックの rules を含む）に agent-harness・移植元の固有の綴りが
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
-# （`moved_section_reference_count.py`）を見る。プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
+# （`moved_section_reference_count.py`）を見る。規約のファイルへの名指しが実在する規約を指すか
+# （`unresolved_rule_references.py`）も見る。プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
 # agent-harness に実在するかも数える。`harness-init` が検出するパッケージマネージャと、スタックから決まる
 # 道具（cargo・Maven・Gradle・SwiftPM）に、`release-age.md` の表の行があるかも見る。Issue フォームの `flow:*` が
 # implementation-flow の「作業の種類」の表と 1 対 1 で合うか（`issue_form_label_mismatches.py`）も見る。
@@ -24,7 +25,7 @@
 # `.claude/settings.json`（agent-harness はディレクトリをソースにする）、`case-law.md`（agent-harness は自分の判例を
 # 育て、library は空の枠のまま）、`always-loaded-cap`（リポジトリごとの値）、`AGENTS.md`。
 #
-# 報告は `hooks/lib/case-table.sh` の `report_case`。stack.json と frontmatter の読み取りと、節への名指し・
+# 報告は `hooks/lib/case-table.sh` の `report_case`。stack.json と frontmatter の読み取りと、規約のファイルと節への名指し・
 # `release-age.md`・Issue フォームの照合に python3 を使う。
 
 # grep の式の中のバッククォートは Markdown の字句で、展開させない。
@@ -38,6 +39,7 @@ repo_root="$(cd "$plugin_root/../.." && pwd)"
 templates="$plugin_root/scaffold/templates"
 library="$plugin_root/library/common"
 moved_section_reference_count="$lib_dir/moved_section_reference_count.py"
+unresolved_rule_references="$lib_dir/unresolved_rule_references.py"
 issue_form_label_mismatches="$lib_dir/issue_form_label_mismatches.py"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
@@ -402,6 +404,109 @@ report_case 1 "$(moved_reference_count_in_fixture AGENTS.md 'rules/a.md「乙」
   "文書を指す symlink のファイルは数えず、名指しは 1 件"
 report_case 0 "$(python3 "$moved_section_reference_count" "$repo_root/rules" "$repo_root" 2>&1)" \
   "agent-harness で、規約の節への名指しのうち移った節を指すものは 0 件"
+
+# 規約 2 本（`rules/a/a.md` と、library のスタックだけが持つ `library/react/rules/c.md`）と、同じ中身の文書を一時ディレクトリに置き、
+# そのディレクトリを変数 `rule_reference_fixture` に入れる。一時ディレクトリを作れなければ、呼んだシェルを 1 で終える。
+#
+# @param $1 文書の中身
+# @param $2… 文書のパス（一時ディレクトリからの相対パス）
+rule_reference_fixture_with_documents() {
+  local content="$1" document
+  shift
+  rule_reference_fixture="$(mktemp -d "$work/references.XXXXXX")" || exit 1
+  mkdir -p "$rule_reference_fixture/rules/a" "$rule_reference_fixture/library/react/rules"
+  printf '%s\n' '# 規約 A' >"$rule_reference_fixture/rules/a/a.md"
+  printf '%s\n' '# 規約 C' >"$rule_reference_fixture/library/react/rules/c.md"
+  for document in "$@"; do
+    mkdir -p "$(dirname "$rule_reference_fixture/$document")"
+    printf '%s\n' "$content" >"$rule_reference_fixture/$document"
+  done
+}
+
+# `rule_reference_fixture` を走査の根にして、`unresolved_rule_references.py` の出力を書く。
+unresolved_rule_references_of_fixture() {
+  python3 "$unresolved_rule_references" "$rule_reference_fixture" \
+    "$rule_reference_fixture/rules" "$rule_reference_fixture/library/react/rules" 2>&1
+}
+
+# 文書 `doc.md` を 1 本置いたフィクスチャで、`unresolved_rule_references.py` の出力を書く。
+#
+# @param $1 文書の中身
+unresolved_rule_references_in_document() {
+  rule_reference_fixture_with_documents "$1" doc.md
+  unresolved_rule_references_of_fixture
+}
+
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document 'rules/a/b.md を見る')" \
+  "どこにも無い規約の名指しは、文書と名指しを書く"
+report_case 'doc.md=rules/a.md' "$(unresolved_rule_references_in_document 'rules/a.md を見る')" \
+  "rules/a/a.md があっても、観点フォルダを落とした rules/a.md の名指しは書く"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document 'rules/a/a.md・rules/c.md・rules/a/b.md を見る')" \
+  "rules にある規約と library のスタックだけにある規約の名指しは書かず、どちらにも無い規約の名指しだけを書く"
+report_case 'doc.md=rules/a/b.md,doc.md=rules/a/d.md,doc.md=rules/a/e.md' \
+  "$(unresolved_rule_references_in_document '@rules/a/b.md・library/common/rules/a/d.md・../../rules/a/e.md を見る')" \
+  "@・library/common/・../../ が前に付いた名指しも書く"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document 'myrules/a/d.md・rules/a/b.md を見る')" \
+  "rules の直前が英字の myrules/ は名指しに数えない"
+report_case 'doc.md=rules/a/b.md' \
+  "$(unresolved_rule_references_in_document 'rules/<x>.md・rules/**/*.md・rules/$name/x.md・rules/a/b.md を見る')" \
+  "<…>・*・\$ を含む名前は名指しに数えない"
+report_case 'doc.md=rules/a/b.md' \
+  "$(unresolved_rule_references_in_document 'rules/architecture.md・rules/hooks.md・rules/components.md・rules/ui-verification.md・rules/a/b.md を見る')" \
+  "取り込み側にしか無い 4 つの規約の名指しは書かない"
+
+rule_reference_fixture_with_documents 'rules/coding.md を見る' \
+  plugins/harness-core/agents/code-reviewer.md \
+  plugins/harness-core/agents/plan-reviewer.md \
+  plugins/harness-core/skills/implementation-flow/reviewer-instructions.md \
+  other/plugins/harness-core/agents/code-reviewer.md
+report_case 'other/plugins/harness-core/agents/code-reviewer.md=rules/coding.md' "$(unresolved_rule_references_of_fixture)" \
+  "rules/coding.md の名指しは決めた 3 文書では書かず、パスの末尾だけが同じ別の文書では書く"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' doc.md harness/records/pr-1.md hooks/some-cases.sh
+ln -s doc.md "$rule_reference_fixture/link.md"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  "記録 pr-*.md・判定表 *-cases.*・symlink の中の名指しは書かない"
+
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document $'see\nrules/a/b.md\nsee\nrules/a/b.md')" \
+  "英字で終わる行の次の行頭にある名指しも書き、同じ文書の同じ名指しは 1 件にまとめる"
+
+report_case 'doc.md=rules/a/b.md' \
+  "$(unresolved_rule_references_in_document 'my-rules/a/d.md・my_rules/a/e.md・v2rules/a/f.md・rules/a/b.md を見る')" \
+  "rules の直前が - ・_・数字の別のフォルダは名指しに数えない"
+report_case 'doc.md=rules/a/B_2.md' "$(unresolved_rule_references_in_document 'rules/a/B_2.md を見る')" \
+  "大文字・_・数字を含む規約の名指しも書く"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document 'rules/a/d.mdx・rules/a/e.md.tmpl・rules/a/b.md を見る')" \
+  ".md の後ろに別の拡張子が続く .mdx と .md.tmpl は名指しに数えない"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document 'See rules/a/b.md.')" \
+  "英文の文末のピリオドが付いた名指しも書く"
+report_case 'doc.md=rules/a/hooks.md' "$(unresolved_rule_references_in_document 'rules/hooks.md・rules/a/hooks.md を見る')" \
+  "agent-harness に無くてよい規約と名前だけが同じ、観点フォルダの中の規約の名指しは書く"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' docs/pr-1.md harness/records/README.md hooks/x-cases.d/n.md
+report_case 'docs/pr-1.md=rules/a/b.md,harness/records/README.md=rules/a/b.md,hooks/x-cases.d/n.md=rules/a/b.md' \
+  "$(unresolved_rule_references_of_fixture)" \
+  "記録の置き場の外の pr-*.md・記録の置き場の pr-*.md 以外・*-cases.* という名前のフォルダの中の文書では書く"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' doc.md .git/doc.md
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  ".git の下の名指しは書かない"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' doc.md hooks/y-cases.txt
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  "シェル以外の判定表 *-cases.txt の中の名指しは書かない"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' doc.md
+printf '\xff rules/a/b.md\n' >"$rule_reference_fixture/binary.md"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  "UTF-8 として読めない文書の中の名指しは書かない"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' .claude/worktrees/w/doc.md .claude/doc.md docs/worktrees/doc.md
+report_case '.claude/doc.md=rules/a/b.md,docs/worktrees/doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  ".claude/worktrees の下の名指しは書かず、.claude の直下と別の場所の worktrees という名前のフォルダの中では書く"
+
+report_case none "$(python3 "$unresolved_rule_references" "$repo_root" "$repo_root/rules" "$plugin_root"/library/*/rules 2>&1)" \
+  "agent-harness の規約のファイルへの名指しは、実在する規約か、取り込み側にしか無い規約を指す"
 
 # プラグインのスキル・エージェントの文中のインラインコード（バッククォート 1 つ）に、パス区切りの無い名前で書いたスクリプト名
 # （`.sh` / `.py` / `.cjs`）を重複を除いて 1 行に 1 つ書く。
