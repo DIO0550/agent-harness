@@ -82,7 +82,7 @@ NotRegular = "not-regular"
 TempSuffix = ".harness-sync"
 CommitShaPattern = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 Sha256Pattern = re.compile(r"[0-9a-f]{64}")
-# 呼び出し元（git の hook など）が渡したこれらは `git -C` の作業ツリーより優先されるので、プラグインの git を引くときは外す
+# 呼び出し元（git の hook など）が渡したこれらは `git -C` の作業ツリーより優先されるので、git を引くときは外す
 GitLocationVariables = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 AnswerKeys = ("summary", "stacks", "check_commands")
 StringListAnswerKeys = ("stacks", "check_commands")
@@ -94,6 +94,8 @@ ResolvingAnswer = {
     "nested-xcode-project": "stacks",
     "pnpm-workspace": "check_commands",
     "unreadable-directory": "check_commands",
+    "gradle-wrapper": "check_commands",
+    "unexecutable-wrapper": "check_commands",
 }
 
 

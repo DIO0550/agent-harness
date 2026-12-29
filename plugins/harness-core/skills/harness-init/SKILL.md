@@ -60,6 +60,11 @@ cat .git/harness-init/detect.json
 1. **何を作るリポジトリか、1 行**(`summary`。必須)
 2. `ambiguous` の各項目(下の表の答えのキーで受ける)
 3. `check_commands` がこれでよいか(push 前に走らせる検査。library に CI の準備手順があるツールのものは CI でも走る。足す・外すなら答えで置き換える)
+   - `swift test` は、テストが 1 件も無いパッケージでは失敗する。無ければ外す
+   - iOS など Apple の SDK が要る Swift パッケージは、CI の runner(Linux)で通らない。`swift build` / `swift test` を外す。代わりに
+     `xcodebuild` のコマンドを書けば、pre-push だけで走る(CI には入らず、Step 5 で `ci-unprepared` に出る)
+   - Maven・Gradle の検査は、CI ではルートの `.java-version` の JDK(無ければ runner の既定。`ubuntu-24.04` では 17)、pre-push では
+     手元の JDK で走る。CI の版を決めたいなら `.java-version` を置く
 4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)を
    作るか(作るのは Step 8 で人が行う)
 
@@ -72,6 +77,8 @@ cat .git/harness-init/detect.json
 | `pnpm-workspace` | `pnpm-workspace.yaml` の `packages` をブロック形式で読めない | `check_commands` |
 | `unreadable-manifest` | スタックの判定に読むマニフェスト(ルート・workspace の `package.json`、ルート・`src-tauri` の `Cargo.toml`、java のときのビルドファイル(`pom.xml`・`build.gradle`・`build.gradle.kts`・`libs.versions.toml`))のうち `path` のものが、あるのに読めない | 無し。人が直してから Step 2 をやり直す |
 | `unreadable-directory` | `path` のディレクトリ(`.` はルート自身)の中を読めず、下のマニフェスト・ビルドファイル・`*.java`・`*.xcodeproj` / `*.xcworkspace` を数えていない | `check_commands`。検出漏れのスタックがあれば `stacks` も。読めるようにして Step 2 をやり直してもよい |
+| `gradle-wrapper` | ルートに Gradle のビルドファイルか設定ファイルがあるのに `gradlew` が無い(どの版の Gradle で検査するか決まらない) | 推奨は、wrapper を足して(`gradle wrapper`)Step 2 をやり直す。足さないなら `check_commands`。`gradle check` は pre-push だけで走る(CI には入らず `ci-unprepared` に出る) |
+| `unexecutable-wrapper` | `candidates` の `mvnw` / `gradlew` に、作業ツリーか git の index で実行権が無い。作業ツリーに無ければ pre-push が「無いため飛ばします」と出して検査せず、index に無ければ CI が落ちる | 推奨は、`chmod +x <名前>` と `git update-index --chmod=+x <名前>` をコミットして Step 2 をやり直す。直さないなら `check_commands` |
 
 答えを `.git/harness-init/answers.json` に書く。answers は object で、キーは `summary`(必須。空白だけでない
 1 行)・`stacks`(文字列のリスト)・`check_commands`(文字列のリスト)だけ(`stacks` と `check_commands` は
