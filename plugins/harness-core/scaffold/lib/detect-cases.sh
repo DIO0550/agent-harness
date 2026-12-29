@@ -60,6 +60,14 @@ put() {
   printf '%s\n' "$2" >"$fixture/$1"
 }
 
+# フィクスチャの中に、実行権の付いたシェルスクリプトを書く。
+#
+# @param $1 フィクスチャからの相対パス
+put_executable() {
+  put "$1" '#!/bin/sh'
+  chmod +x "$fixture/$1"
+}
+
 # フィクスチャを git のリポジトリにし、origin を付ける（`-` なら origin を付けない）。
 #
 # @param $1 origin の URL
@@ -502,6 +510,7 @@ check '["typescript"]' stacks "build の下の生成された *.java だけな�
 new_fixture
 put settings.gradle "include 'app'"
 put app/src/main/java/com/example/App.java 'package com.example; class App {}'
+put_executable gradlew
 ln -s missing "$fixture/app/build.gradle"
 check '[{"kind":"unreadable-manifest","path":"app/build.gradle"}]' ambiguous \
   "java のときに読めないビルドファイル（壊れたシンボリックリンクの app/build.gradle）は ambiguous unreadable-manifest（path 付き）"
@@ -705,6 +714,113 @@ mkdir -p "$fixture/packages/a"
 ln -s missing "$fixture/packages/a/package.json"
 check '[{"kind":"nested-manifest","candidates":["packages/a/package.json"]}]' ambiguous \
   "workspaces に当たるリンク切れの package.json は nested-manifest に出る"
+
+# SwiftPM・Maven・Gradle の検査コマンドと、wrapper について聞くこと
+
+new_fixture
+put Package.swift '// swift-tools-version:5.9'
+check '["swift build","swift test"]' check_commands "ルートの Package.swift があれば swift build と swift test"
+
+new_fixture
+put App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+put Packages/Feature/Package.swift '// swift-tools-version:5.9'
+check '[]' check_commands "Package.swift がルートより下だけなら swift の検査コマンドを出さない"
+
+new_fixture
+put pom.xml '<project/>'
+put src/App.java 'class App {}'
+check '["mvn -B verify"]' check_commands "ルートの pom.xml があり mvnw が無ければ mvn -B verify"
+
+new_fixture
+put pom.xml '<project/>'
+put src/App.java 'class App {}'
+put_executable mvnw
+check '["./mvnw -B verify"]' check_commands "ルートに mvnw があれば Maven を ./mvnw で走らせる"
+
+new_fixture
+put settings.gradle.kts 'include("app")'
+put app/src/App.java 'class App {}'
+put_executable gradlew
+check '["./gradlew check"]' check_commands "ルートが settings.gradle.kts だけでも gradlew があれば ./gradlew check"
+
+new_fixture
+put pom.xml '<project/>'
+put build.gradle 'plugins { id "java" }'
+put src/App.java 'class App {}'
+put_executable gradlew
+check '["mvn -B verify","./gradlew check"]' check_commands "pom.xml と build.gradle の両方があれば Maven・Gradle の順に両方の検査コマンドを出す"
+
+new_fixture
+put build.gradle.kts 'plugins { kotlin("jvm") }'
+put_executable gradlew
+check '[]' check_commands "*.java が無ければ（Kotlin だけ）gradlew があっても検査コマンドを出さない"
+
+new_fixture
+put build.gradle 'plugins { id "java" }'
+put src/App.java 'class App {}'
+check '[{"kind":"gradle-wrapper","candidates":["gradle check"]}]' ambiguous "Gradle のルートに gradlew が無ければ ambiguous gradle-wrapper"
+
+new_fixture
+put build.gradle 'plugins { id "java" }'
+put src/App.java 'class App {}'
+check '[]' check_commands "Gradle のルートに gradlew が無ければ検査コマンドを出さない"
+
+# ルートに Maven と Gradle の両方があり、mvnw と gradlew が実行できるフィクスチャを作る。
+new_wrapper_fixture() {
+  new_fixture
+  put pom.xml '<project/>'
+  put build.gradle 'plugins { id "java" }'
+  put src/App.java 'class App {}'
+  put_executable mvnw
+  put_executable gradlew
+}
+
+# フィクスチャを git のリポジトリにし、mvnw と gradlew を実行権付き（index の mode が 100755）で追跡する。
+track_wrappers() {
+  fixture_git "$fixture" init -q
+  fixture_git "$fixture" add mvnw gradlew
+  fixture_git "$fixture" update-index --chmod=+x mvnw gradlew
+}
+
+new_wrapper_fixture
+chmod -x "$fixture/gradlew"
+check '[{"kind":"unexecutable-wrapper","candidates":["gradlew"]}]' ambiguous \
+  "git のリポジトリでなく、gradlew だけに実行権が無ければ ambiguous unexecutable-wrapper に gradlew だけを出す"
+
+new_wrapper_fixture
+chmod -x "$fixture/mvnw"
+check '[{"kind":"unexecutable-wrapper","candidates":["mvnw"]}]' ambiguous \
+  "git のリポジトリでなく、mvnw だけに実行権が無ければ ambiguous unexecutable-wrapper に mvnw だけを出す"
+
+new_wrapper_fixture
+track_wrappers
+fixture_git "$fixture" update-index --chmod=-x mvnw
+check '[{"kind":"unexecutable-wrapper","candidates":["mvnw"]}]' ambiguous \
+  "作業ツリーでは実行できても、git の index が 100644 の wrapper は unexecutable-wrapper に出す"
+
+new_wrapper_fixture
+track_wrappers
+chmod -x "$fixture/mvnw"
+check '[{"kind":"unexecutable-wrapper","candidates":["mvnw"]}]' ambiguous \
+  "git の index が 100755 でも、作業ツリーに実行権の無い wrapper は unexecutable-wrapper に出す"
+
+new_fixture
+put build.gradle.kts 'plugins { kotlin("jvm") }'
+check '[]' ambiguous "*.java が無ければ（Kotlin だけ）gradlew が無くても wrapper について聞かない"
+
+other_git_tree="$work/other-git-tree"
+mkdir -p "$other_git_tree"
+fixture_git "$other_git_tree" init -q
+fixture_git "$other_git_tree" remote add origin "https://github.com/other/repo.git"
+new_fixture
+with_origin "https://github.com/o/r.git"
+report_case '"o/r"' "$(GIT_DIR="$other_git_tree/.git" detected github)" \
+  "GIT_DIR が別のリポジトリを指していても、github は対象のリポジトリの origin から取る"
+
+mkdir -p "$work/no-git"
+new_fixture
+with_origin "https://github.com/o/r.git"
+report_case 'null' "$(PATH="$(path_without git "$work/no-git")" detected github)" "git が無ければ github は null"
 
 # tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
 new_fixture

@@ -6,7 +6,6 @@
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -15,6 +14,11 @@ try:
     import tomllib
 except ImportError:
     tomllib = None
+
+# 下の import がプラグインの作業ツリーに __pycache__ を書き、git status に出るのを止める
+sys.dont_write_bytecode = True
+
+from scaffold import git_output
 
 ManifestNames = ("package.json", "Cargo.toml")
 Lockfiles = {
@@ -27,7 +31,8 @@ Lockfiles = {
 CheckScripts = ("typecheck", "lint", "test:run")
 UnscannedDirectories = {"node_modules", "target", ".git", "dist", "build", ".swiftpm", ".build"}
 XcodeProjectSuffixes = (".xcodeproj", ".xcworkspace")
-JavaRootBuildFiles = ("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")
+GradleRootBuildFiles = ("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")
+JavaRootBuildFiles = ("pom.xml", *GradleRootBuildFiles)
 JavaBuildFileNames = ("pom.xml", "build.gradle", "build.gradle.kts", "libs.versions.toml")
 ScannedNames = frozenset(ManifestNames + JavaBuildFileNames)
 SpringBootMarker = b"org.springframework.boot"
@@ -189,13 +194,62 @@ def cargo_commands(root, cargo_roots):
     return commands
 
 
+def swift_package_commands(root):
+    """ルートの Package.swift を検査するコマンドを並べる。Package.swift が無ければ空。"""
+    return ["swift build", "swift test"] if os.path.isfile(root / "Package.swift") else []
+
+
+def maven_commands(root):
+    """ルートの pom.xml を検査するコマンドを返す。ルートに mvnw があればそれで走らせる。pom.xml が無ければ空。"""
+    if not os.path.isfile(root / "pom.xml"):
+        return []
+    runner = "./mvnw" if os.path.isfile(root / "mvnw") else "mvn"
+    return [f"{runner} -B verify"]
+
+
+def is_gradle_root(root):
+    """ルートに Gradle のビルドファイルか設定ファイルがあれば True を返す。"""
+    return any(os.path.isfile(root / name) for name in GradleRootBuildFiles)
+
+
+def gradle_commands(root):
+    """ルートの Gradle のビルドを wrapper で検査するコマンドを返す。Gradle のルートでないか、gradlew が無ければ空。"""
+    has_wrapper = is_gradle_root(root) and os.path.isfile(root / "gradlew")
+    return ["./gradlew check"] if has_wrapper else []
+
+
+def is_unexecutable(root, name):
+    """ルートの name が、作業ツリーで実行できないか、git に実行権の無い通常のファイルとして追跡されていれば True を返す。
+
+    作業ツリーの実行権は pre-push に、index の実行権は CI に効く。`core.fileMode=false` では 2 つが食い違っても `git status` に出ない。
+    """
+    if not os.access(root / name, os.X_OK):
+        return True
+    tracked = git_output(root, ["ls-files", "--stage", "--", name]) or ""
+    return tracked.startswith("100644 ")
+
+
+def wrapper_ambiguities(root, commands):
+    """Maven・Gradle の wrapper について人に聞くことを ambiguous の項目で返す。
+
+    @param commands Maven・Gradle の検査コマンド
+    """
+    ambiguous = []
+    lacks_gradle_wrapper = is_gradle_root(root) and not os.path.isfile(root / "gradlew")
+    if lacks_gradle_wrapper:
+        ambiguous.append({"kind": "gradle-wrapper", "candidates": ["gradle check"]})
+    wrappers = [command.split(" ", 1)[0].removeprefix("./") for command in commands if command.startswith("./")]
+    unexecutable = [name for name in wrappers if is_unexecutable(root, name)]
+    if unexecutable:
+        ambiguous.append({"kind": "unexecutable-wrapper", "candidates": unexecutable})
+    return ambiguous
+
+
 def github_of(root):
-    """origin が GitHub なら `owner/repo` を返す。それ以外・origin が無ければ None。"""
+    """origin が GitHub なら `owner/repo` を返す。それ以外・origin が無い・git が無ければ None。"""
     # `git remote get-url` は url.<base>.insteadOf を当てた後の URL を返し、書かれた origin と食い違うので使わない
-    completed = subprocess.run(
-        ["git", "-C", str(root), "config", "--get", "remote.origin.url"], capture_output=True, text=True, check=False
-    )
-    matched = re.fullmatch(r"(?:git@github\.com:|https://github\.com/)([^/]+/[^/]+?)(\.git)?/?", completed.stdout.strip())
+    origin = git_output(root, ["config", "--get", "remote.origin.url"]) or ""
+    matched = re.fullmatch(r"(?:git@github\.com:|https://github\.com/)([^/]+/[^/]+?)(\.git)?/?", origin)
     return matched.group(1) if matched else None
 
 
@@ -367,11 +421,15 @@ def detect(root):
     xcode_projects = [] if "swift" in stacks else xcode_project_paths(root, tree)
     if xcode_projects:
         ambiguous.append({"kind": "nested-xcode-project", "candidates": xcode_projects})
+    java_commands = maven_commands(root) + gradle_commands(root) if "java" in stacks else []
+    if "java" in stacks:
+        ambiguous += wrapper_ambiguities(root, java_commands)
+    rust_commands = cargo_commands(root, [path.parent for path in cargo_paths])
 
     return {
         "stacks": sorted(stacks),
         "package_manager": package_manager,
-        "check_commands": script_commands(scripts, runner) + cargo_commands(root, [path.parent for path in cargo_paths]),
+        "check_commands": script_commands(scripts, runner) + rust_commands + swift_package_commands(root) + java_commands,
         "ambiguous": ambiguous,
         "github": github_of(root),
     }

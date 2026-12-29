@@ -1139,6 +1139,64 @@ run_scaffold apply "$real_library" >/dev/null
 report_case '["Checkout","clippy と rustfmt を入れる","Tauri のシステムライブラリを入れる","cargo test"]' "$(stack_checks_of names)" \
   "実ライブラリで rust と tauri を選ぶと、cargo の検査の前に Tauri のシステムライブラリを入れる"
 
+new_repo
+printf '%s\n' '{"stacks":["swift"],"package_manager":null,"check_commands":["swift build","swift test"],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply "$real_library" >/dev/null
+report_case '["Checkout","swift build","swift test"]' "$(stack_checks_of names)" \
+  "実ライブラリで swift を選ぶと、準備の step を置かずに swift の検査を CI に入れる"
+
+new_repo
+printf '%s\n' '{"stacks":["java"],"package_manager":null,"check_commands":["mvn -B verify","./mvnw -B verify","./gradlew check"],"ambiguous":[],"github":null}' >"$detect_json"
+run_scaffold apply "$real_library" >/dev/null
+report_case '["Checkout","JDK を選ぶ（.java-version。無ければ runner の既定）","mvn -B verify","./mvnw -B verify","./gradlew check"]' "$(stack_checks_of names)" \
+  "実ライブラリで java を選ぶと、Maven・Gradle の検査の前に JDK を選ぶ step を 1 つだけ置く"
+
+new_repo
+printf '%s\n' '{"stacks":["java"],"package_manager":null,"check_commands":["gradle check","./gradlew check"],"ambiguous":[],"github":null}' >"$detect_json"
+report_case '["ci_setup/gradle"]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" ci-unprepared-paths)" \
+  "wrapper を使わない gradle は ci-unprepared に出し、./gradlew は出さない"
+
+for kind in gradle-wrapper unexecutable-wrapper; do
+  new_repo
+  report_case 0 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","check_commands":["mvn -B verify"]}' \
+    "{\"stacks\":[],\"package_manager\":null,\"check_commands\":[],\"ambiguous\":[{\"kind\":\"$kind\",\"candidates\":[\"x\"]}],\"github\":null}")" \
+    "ambiguous $kind は check_commands で解ける"
+done
+
+# 実ライブラリの java の JDK を選ぶ step を、CI と同じ `bash -e` で走らせる。runner の代わりに、8 と 21 の JDK の場所と、
+# 何もせず成功する `java` を渡す。
+#
+# @param $1 .java-version の中身（`-` なら置かない）
+# @returns `exit=<終了コード>` に、GITHUB_ENV へ書いた行と `PATH+=<GITHUB_PATH へ書いた行>` を空白で繋いだもの
+#          （書かなかったものは付けない）。step が実ライブラリに無ければ `no-step`
+jdk_step_result() {
+  local step_dir="$work/jdk-step" status written_env written_path
+  rm -rf "${step_dir:?}"
+  mkdir -p "$step_dir/repo" "$step_dir/bin"
+  printf '%s\n' '#!/bin/sh' >"$step_dir/bin/java"
+  chmod +x "$step_dir/bin/java"
+  : >"$step_dir/env"
+  : >"$step_dir/path"
+  [ "$1" = "-" ] || printf '%s\n' "$1" >"$step_dir/repo/.java-version"
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ci_setup"]["mvn"][0]["run"])' \
+    "$real_library/java/stack.json" >"$step_dir/step.sh" 2>/dev/null || {
+    printf 'no-step'
+    return 0
+  }
+  (cd "$step_dir/repo" && env -u JAVA_HOME PATH="$step_dir/bin:$PATH" GITHUB_ENV="$step_dir/env" GITHUB_PATH="$step_dir/path" \
+    JAVA_HOME_8_X64=/jdk8 JAVA_HOME_21_X64=/jdk21 bash -e "$step_dir/step.sh" >/dev/null 2>&1)
+  status=$?
+  written_env="$(cat "$step_dir/env")"
+  written_path="$(cat "$step_dir/path")"
+  printf 'exit=%s%s%s' "$status" "${written_env:+ $written_env}" "${written_path:+ PATH+=$written_path}"
+}
+
+report_case "exit=0 JAVA_HOME=/jdk21 PATH+=/jdk21/bin" "$(jdk_step_result temurin-21.0.2)" \
+  ".java-version のメジャー版の JDK を JAVA_HOME と PATH に選ぶ"
+report_case "exit=0 JAVA_HOME=/jdk8 PATH+=/jdk8/bin" "$(jdk_step_result 1.8)" ".java-version が 1.8 なら JDK 8 を選ぶ"
+report_case "exit=1" "$(jdk_step_result 24)" ".java-version の JDK が runner に無ければ失敗する"
+report_case "exit=0" "$(jdk_step_result -)" ".java-version が無ければ、JDK を変えずに成功する"
+
 # ---- harness-sync（init の記録・sync-plan・sync-diff・sync-apply） ----
 
 changed_library_dir="$work/library2"
