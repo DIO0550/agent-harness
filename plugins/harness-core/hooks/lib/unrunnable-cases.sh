@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# 判定表が道具やロケールの欠けで走らせられない行の判定表。道具を欠けさせて code-style の表とロケールの行を走らせ、
+# 判定表が道具やロケールの欠けで走らせられない行の判定表。道具を欠けさせて code-style の表と文字コードを変えた行を走らせ、
 # 環境変数 `CI` が空なら skip の行を出して 0 で終わり、空でなければ NG の行を出して 0 以外で終わるかを確かめる。
+# ただし python3 が無いときの文字コードを変えた行は、`CI` が空でも NG の行を出して 0 以外で終わるかを確かめる。
 # 道具を外すのに使う `path_without` が、相対・空の項目がある PATH でも、外すコマンドだけを外すかも確かめる。
 #
 # 使い方: bash plugins/harness-core/hooks/lib/unrunnable-cases.sh(agent-harness のリポジトリルートから)
@@ -38,9 +39,9 @@ path_lacking() {
 # NG / skip の行の中から語を探す(ok の行のケース名に同じ語があっても拾わない)。
 #
 # @param $1 判定表の出力 / $2 終了コード / $3 欠けたものを表す語(`typescript が無い` など)
-# @returns 語を含む NG の行があり 0 以外で終われば `落とす`、語を含む skip の行があり 0 で終われば `飛ばす`、
-#          それ以外は `exit=<終了コード>(<見つかった行の種類>)`。ロケールの行の本文が 3 で終わったときもこれになる(3 の意味は
-#          `stdio-encoding-report-cases.sh` の `encoding_report_outcome`)
+# @returns 語を含む NG の行だけがあり 0 でも 3 でもない終了コードで終われば `落とす`、語を含む skip の行だけがあり 0 で終われば
+#          `飛ばす`、それ以外は `exit=<終了コード>(<見つかった行の種類>)`。文字コードを変えた行の本文が 3 で終わったときもこれになる
+#          (3 の意味は `stdio-encoding-report-cases.sh` の `encoding_report_outcome`)
 skip_verdict() {
   local output="$1" status="$2" missing="$3" ng_line skip_line exit_kind=nonzero
   ng_line="$(grep '^NG ' <<<"$output" | grep -m1 -F -e "$missing")"
