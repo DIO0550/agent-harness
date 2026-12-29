@@ -429,6 +429,10 @@ put apps/web/package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-ro
 check '["react","tanstack-router","typescript"]' stacks "workspace のパッケージの @tanstack/react-router でも tanstack-router"
 
 new_fixture
+put package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-router":"1.172.1"}}'
+check '["javascript","react","tanstack-router"]' stacks "typescript が無くても @tanstack/react-router があれば tanstack-router"
+
+new_fixture
 put package.json '{"dependencies":{"vue":"3.5.0","@tanstack/vue-router":"1.172.1"},"devDependencies":{"typescript":"5.0.0"}}'
 check '["typescript"]' stacks "React 以外の版（@tanstack/vue-router）は tanstack-router に数えない"
 
