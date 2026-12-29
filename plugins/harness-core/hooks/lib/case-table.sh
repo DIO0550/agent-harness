@@ -56,7 +56,7 @@ cases_failed=0
 cases_reported=0
 
 # 呼び出し元(linked worktree からの push で GIT_DIR を渡す pre-push など)の git の環境変数を外す。残すと、判定表が一時リポジトリへ
-# 打つ `git init` や commit が、その指す先のリポジトリに当たる。git が無ければ外さずに続ける(そのときは表も git を打てない)。
+# 打つ `git init` や commit が、その指す先のリポジトリに当たる。git が無ければ固有の環境変数は外さずに続ける(そのときは表も git を打てない)。
 # `GIT_CONFIG_COUNT` で渡した `safe.directory` なども消える(global の設定に書けば効く)が、渡されたリポジトリを守るほうを優先する。
 # 固有の一覧に入らない `GIT_TEMPLATE_DIR` も外す。残すと、設定を外した git でも、走らせる人の template のフックを一時リポジトリへ写す。
 # shellcheck disable=SC2046

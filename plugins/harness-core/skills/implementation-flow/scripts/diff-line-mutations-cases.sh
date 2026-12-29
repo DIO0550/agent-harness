@@ -271,8 +271,8 @@ report_cargo_cases() {
     "テストの無い関数を足した差分の走りは \`cargo mutants の終了コード: 2\` の行を出す"
   report_case 1 "$(grep -cFx 'MISSED src/lib.rs:4:35: replace > with == in is_big' <<<"$run_output")" \
     "\`MISSED\` の行は \`<ファイル>:<行>:<列>: <変異の文>\`"
-  report_case 0 "$(find "$main_repo/src" -newer "$root/before-run" -name '*.rs' | wc -l | tr -d ' ')" \
-    "作業ツリーのソースを書き換えずに変異を走らせる(走った後に mtime が進んだ \`.rs\` の数)"
+  report_case 1 "$(find "$main_repo/src" -name '*.rs' ! -newer "$root/before-run" | wc -l | tr -d ' ')" \
+    "作業ツリーのソースを書き換えずに変異を走らせる(走った後に mtime が進んでいない \`.rs\` の数)"
   report_case 0 "$(git -C "$main_repo" status --porcelain | wc -l | tr -d ' ')" \
     "走らせた後、作業ツリーに何も残さない(\`git status --porcelain\` の行数)"
   remove_out_dir

@@ -11,7 +11,7 @@ set -uo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 
-# case-table.sh が外すことを確かめる表なので、それに頼らず自分で外す。頼ると、壊れたときに囮の `git init` が本物に当たる。
+# case-table.sh が外すことを確かめる表なので、リポジトリに固有の環境変数は、それに頼らず自分で外す。頼ると、壊れたときに囮の `git init` が本物に当たる。
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 # shellcheck source=../../plugins/harness-core/hooks/lib/case-table.sh
