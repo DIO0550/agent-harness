@@ -329,6 +329,9 @@ pass||.|別リポジトリの Issue URL は自リポジトリの cwd でも照�
 deny|issues/1|.|API の --hostname は GH_HOST に優先する|GH_HOST=github.example.invalid gh api --hostname github.com 'repos/@SELF/issues/1/comments' -f body=bad
 pass||.|GH_REPO が別ホストで API のホストが未指定なら照会しない|GH_REPO=github.example.invalid/someone/elsewhere gh api 'repos/@SELF/issues/1/comments' -f body=bad
 pass||enterprise|公開ホストの GH_REPO でも別ホストの remote があれば照会しない|GH_REPO=github.com/@SELF gh api 'repos/@SELF/issues/1/comments' -f body=bad
+deny|issues/1|enterprise|GH_HOST で公開 GitHub を明示した API も別ホストの cwd の名前でプレースホルダーを展開する|GH_HOST=github.com gh api 'repos/{owner}/{repo}/issues/1/comments' -f body=bad
+pass||.|gh api の --input のファイルが正しい JSON なら照会せずに通す|cat >payload.json <<'EOF'@@{"body":"## 着手\nセッション: %URL%"}@@EOF@@gh api 'repos/@SELF/issues/1/comments' --input payload.json
+deny|issues/1|.|API のホストの大文字小文字は区別しない|GH_HOST=GitHub.com gh api 'repos/@SELF/issues/1/comments' -f body=bad
 BASH_BOUNDARY
 report_cases_ran BASH_BOUNDARY "$cases_before"
 
