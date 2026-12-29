@@ -44,8 +44,7 @@
 - 文字列・コメント・doc の中の綴りも拾う(Rust は層 2 と同じく `allow` などの名前の関数の定義と修飾しない呼び出しも拾う)
 - 既存の抑制の理由(`--` 以降)だけを書き換える編集も、`key` が変わるので止める
 
-TS / JSX の綴りは design-composer(4e4680a)の `.claude/hooks/lib/lint-suppressions.py` の `SUPPRESSION` の写しで、
-`biome-ignore-end` を除いた点だけが違う(許可する例外と `@lint-suppress-ok` は持ってこない)。
+TS / JSX の綴りの写し元は、agent-harness の `README.md`「写し元」が持つ。
 `library/typescript/githooks/added-lint-suppressions.sh`(層 2)は同じ綴りと `key`(前後から落とす字も `str.strip()` と同じ)を
 awk で持ち、片方を直したら両方を直す。lint-suppression-cases.sh の照合が見るのは、サンプルの行で拾う行の集合と、列挙した
 書き換え前→後の組で報告する行の集合だけで、組に無い書き換えの `key` の一致は見ない。Rust の式は

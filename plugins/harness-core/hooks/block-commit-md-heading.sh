@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 #
 # コミット本文の行頭 `#` の禁止: `git commit` を含むコマンドで、本文の行頭（桁 0）が `#` の行を拒否する PreToolUse フック。
-# 由来: d-market-git / git-workflow-plugin の no-commit-md-heading.sh（1135a0d）
 #
 # 方針: 本文の見出しは `<見出し>:` を単独行に置く。
 #

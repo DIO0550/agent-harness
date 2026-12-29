@@ -151,3 +151,26 @@ claude plugin validate --strict . && claude plugin validate --strict plugins/har
 - `harness/evals/`（常時ロードの記述を削ったときの回答を比べる実験）。課題と採点が TypeScript の
   テスト配置・命名と、移植元のテスト規約スキャン・固定コミットに結びついている。手法を使うなら、
   取り込む側の規約に合わせて課題と採点器から作り直す。試作を比べる `arena.py` だけは `arena` スキルのスクリプトに作り直した
+
+## 写し元
+
+写し元のファイルを個別に追うものを挙げる（写し元が直ったときに追うため）。すべての写しの一覧ではなく、ほかのフック・スキル・エージェントにも design-composer から取り込んだものがある。写し先は `plugins/harness-core/` からの相対パス。
+
+| 写し先 | 写し元 | commit |
+| --- | --- | --- |
+| `hooks/lib/rust-code-style-violations.py` の字句の分け方 | tightrope の `harness/githooks/lib/rust-tokens.sh` | `c4f157b` |
+| 同上 | tightrope の `harness/githooks/lib/rust-lexical.sh` | `5c0efc1` |
+| 同じファイルの `SYMBOLS_BEFORE_UNARY` / `KEYWORDS_BEFORE_UNARY` | tightrope の `harness/githooks/lib/chained-conditions.sh` の `symbol_before_unary` / `keyword_before_unary` | `d3a0259` |
+| 同じファイルの `SEPARATORS` | tightrope の `harness/githooks/lib/nested-value-if.sh` の `statement_separator` | `5c0efc1` |
+| `hooks/lib/lint-suppression-violations.py` の TS / JSX の綴り | design-composer の `.claude/hooks/lib/lint-suppressions.py` の `SUPPRESSION`（`biome-ignore-end`・許可する例外・`@lint-suppress-ok` は写していない） | `4e4680a` |
+| `hooks/block-git-add-all.sh` | [d-market-git](https://github.com/DIO0550/d-market-git) の git-workflow-plugin の `no-git-add-all.sh`（design-composer を経て取り込み、止めすぎる形を直した。下の 2 行も同じ） | `1135a0d` |
+| `hooks/block-commit-md-heading.sh` | 同じプラグインの `no-commit-md-heading.sh` | `1135a0d` |
+| `hooks/block-protected-branch-edit.sh` | 同じプラグインの `branch-protection.sh` | `1135a0d` |
+| `hooks/post-edit-rust.sh` | tightrope の `.claude/hooks/post-edit-rust.sh`（判断の形だけ） | 記録が無い |
+| `hooks/block-run-without-install.sh` | design-composer の `block-npx.sh`（止める対象を広げた） | 記録が無い |
+
+コードのほかに、次の記述の出どころ。
+
+- `hooks/README.md`「カバー範囲と残る穴」のスラッシュコマンドの実測: [design-composer #1277 のコメント](https://github.com/DIO0550/design-composer/issues/1277#issuecomment-6708032746)
+- `hooks/block-git-during-verification-agent.sh` を置いた理由の実例: design-composer の pr-391
+- `hooks/post-edit-rust.sh` の timeout の 300 秒: tightrope の `.claude/settings.json` の `post-edit-rust.sh` の timeout に揃えた

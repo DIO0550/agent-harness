@@ -4,9 +4,8 @@
 # PreToolUse フック(matcher: Bash)。分類 `subagent-control`。マーカーは
 # track-verification-agent-activity.sh が置き、どのエージェントが対象かもそちらが持つ。
 #
-# pr-391 #18: 実装検証のエージェントがミューテーションを当てている最中に git add が
-# 走り、その瞬間の書き換えをコミットへ取り込んで CI が 4 ファイル 19 件落ちた
-# (design-composer の pr-391)。implementer が実装を書いている最中も同じ形になる。
+# 検証のエージェントがミューテーションを当てている最中に git add が走ると、その瞬間の書き換えが
+# コミットに入り CI が落ちる(実際に起きた)。implementer が実装を書いている最中も同じ形になる。
 # implementation-flow「サブエージェントの使い方」の「返ってきたら git status を見る」は
 # 戻ってきた**後**の話で、**実行中**にコミットするなとは書かれていなかった穴を塞ぐ。
 # 印がある間は、呼び出し元(親かサブエージェントか)を問わず止める。印がいつ消えるかは
@@ -68,5 +67,5 @@ done
 # 手前で切るが `\` は残りうり、TMPDIR は制約されないので、JSON の文字列として `\` と `"` をエスケープする。
 lock_dir_json="${lock_dir//\\/\\\\}"
 lock_dir_json="${lock_dir_json//\"/\\\"}"
-reason="作業ツリーを書き換えるサブエージェントが実行中です(分類: subagent-control。pr-391 #18 で同じ形が CI を落としています)。ミューテーション実測や実装の途中でコミットすると、その瞬間の書き換えが取り込まれます。サブエージェントの完了を待ってから git add / commit / push を実行してください。実行中の印は ${lock_dir_json}/active.* にあります。該当するサブエージェントが動いていないなら、中断で残った印です。消すかどうかは利用者に確認してください。"
+reason="作業ツリーを書き換えるサブエージェントが実行中です(分類: subagent-control)。ミューテーション実測や実装の途中でコミットすると、その瞬間の書き換えが取り込まれます。サブエージェントの完了を待ってから git add / commit / push を実行してください。実行中の印は ${lock_dir_json}/active.* にあります。該当するサブエージェントが動いていないなら、中断で残った印です。消すかどうかは利用者に確認してください。"
 printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PreToolUse",\n    "permissionDecision": "deny",\n    "permissionDecisionReason": "%s"\n  }\n}\n' "$reason"

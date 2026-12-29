@@ -15,11 +15,11 @@ tools: Read, Grep, Glob, Bash
 - `rules/testing/testing.md` — assert は「落ちうるか」と「1 つの仕様か」で見る
 - `rules/structure/structure.md` とスタック別の規約
 
-下の観点のうち「モジュールの公開 API」と、`Result` / `Option`・型による境界に触れる箇所は、移植元（design-composer）の
-`rules/architecture.md` / `rules/coding.md` の TypeScript 固有の節を前提にしている。対応する規範がこのリポジトリに入るまでは、その観点の
-指摘は返さない（`rules/` に何があるかで判断する）。観点の文面を残してあるのは、
-スタックが決まって規範を足すときの下敷きにするため。
-`rules/structure/structure.md` の規範は、ほかの `rules/` と同じく根拠にしてよい。移植元の語彙で書かれた下の観点のうち、
+下の観点のうち「モジュールの公開 API」と、`Result` / `Option`・型による境界に触れる箇所は、
+`rules/architecture.md` / `rules/coding.md` の TypeScript 固有の節を前提にしている。対応する規範が `rules/` に入るまでは、その観点の
+指摘は返さない（`rules/` に何があるかで判断する）。
+`rules/structure/structure.md` の規範は、ほかの `rules/` と同じく根拠にしてよい。`rules/architecture.md` /
+`rules/coding.md` の TypeScript 固有の節を前提にした観点のうち、
 それで返してよくなるのは deep import・公開の範囲に当たる部分だけ
 （`libs/` の名指しなど、ほかの部分は引き続き返さない）。
 
@@ -87,8 +87,7 @@ tools: Read, Grep, Glob, Bash
 
 `分類: module-api`。**typecheck も lint も落ちないので、見なければ通る。**
 
-- **deep import・index.ts の export の増加が無いか**（移植元の
-  `rules/architecture.md`「モジュールの公開API」と、`rules/structure/structure.md`「モジュールの公開口」）
+- **deep import・index.ts の export の増加が無いか**（`rules/architecture.md`「モジュールの公開API」と、`rules/structure/structure.md`「モジュールの公開口」）
 
 ## 引数の約束の観点
 

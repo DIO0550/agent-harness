@@ -38,7 +38,7 @@ harness-core プラグインの `harness-record` の `templates/record.md`「出
 再発を数えられるのは、介入した回の記録に次の行が入っているため。
 
 ```markdown
-- 対策済: `naming` 層=rules at pr-168
+- 対策済: `naming` 層=rules at pr-<番号>
 ```
 
 介入した回の記録に書く。
