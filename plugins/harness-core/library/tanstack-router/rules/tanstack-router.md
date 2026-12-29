@@ -38,11 +38,11 @@ TanStack Router（v1、React）の規範。共通の規範（`rules/coding/codin
 - 形か取りうる値が決まっている param（数値の id・UUID・言語コードなど）は、その param をパスに持つルート（`$id` の区間を定義するルート）の `params.parse` で検証し、要るなら変換する。
   loader とコンポーネントは、子のルートのものも含めて検証済みの値だけを読む（子のルートの `params.parse` に置くと、親の loader が検証前の値で走る。
   `Number()` で変換するだけだと、不正な値が `NaN` のまま届く）
-- 形が合わず、渡す先になる別のルートも無い値は、その URL の指す対象が無いものとして、`params.parse` の中で `throw notFound()` する
+- 形が合わない URL を渡す別のルートが同じ位置に無いなら、形の合わない値は URL の指す対象が無いものとして、`params.parse` の中で `throw notFound()` する
   （そのルートの `beforeLoad`・`loader` は走らず、`notFoundComponent` が描かれる）。
   失敗を `Result` で返すと成功として扱われ、元の文字列のまま先へ進む。スキーマの `parse` をそのまま渡すと、失敗が `errorComponent` に届く
-- 形が合わない URL を同じ位置の別のルート（`/posts/$postId` に対する `/posts/$slug` など）に渡すときだけ、throw せずに `false` を返す
-  （throw では渡らない。`false` は実験的な機能で、渡す先が無いと、そのルートではなく上の階層の `notFoundComponent` が描かれる）
+- 渡す別のルートが同じ位置にあるとき（`/posts/$postId` に対する `/posts/$slug` など）だけ、throw せずに `false` を返す。同じ位置で `params.parse` を持つルートが複数あるなら、どれも `false` を返す
+  （throw では渡らず、ルートの並びによっては、別のルートに合う URL まで `notFoundComponent` になる。`false` は実験的な機能で、渡す先が無いと、そのルートではなく上の階層の `notFoundComponent` が描かれる）
 - 値を変換するなら、URL の形へ戻す `params.stringify` も対で書く（無いと `String()` の形でリンクが作られ、`Date` などは元の形に戻らない。型検査では気づけない）
 - `notFoundComponent` で読む param は、変換前の文字列のことがある（TypeScript の型は変換後のまま）ので、変換後の値として使わない
 - `params.parse` は 1 回の遷移で何度も呼ばれるので、値の形だけを見る純粋な関数にする。対象があるかは loader で確かめる
@@ -61,7 +61,9 @@ TanStack Router（v1、React）の規範。共通の規範（`rules/coding/codin
 
 ## 遷移と失敗
 
-- `redirect()`・`notFound()` は return せずに throw する（return しても Router は同じに扱うが、通常の戻り値と見分けにくく、TypeScript ではその型が loader のデータや context の型に混ざる）
+- `redirect()`・`notFound()` は return せずに throw する
+  （`beforeLoad`・`loader` では return しても Router は同じに扱うが、通常の戻り値と見分けにくく、TypeScript ではその型が loader のデータや context の型に混ざる。
+  `params.parse` で return すると、検証済みの値として扱われる）
 - `redirect()`・`notFound()` を投げるのは `beforeLoad`・`loader` の本体だけにする（`params.parse` の `notFound()` は除く）。呼び出した先の関数は判定の結果を値で返す（投げると、どこへ遷移しうるかがルートの定義から読めない）。
   TanStack Query の `queryFn` からも投げない（`retry` の設定によっては、再試行が終わるまで遷移しない）
 - コンポーネントの描画中にも投げない（`redirect()` は遷移せず `errorComponent` に届く。`notFound()` は届くが、描画を始めてから切り替わる）
