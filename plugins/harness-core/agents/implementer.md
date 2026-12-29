@@ -24,6 +24,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 - `${CLAUDE_PLUGIN_ROOT}/skills/claim-verification/SKILL.md` — 事実の主張を書いたら確かめる手順
 - `rules/process/process.md`「実装を始める前に」の読む順と、そこが指す `rules/` の節
 - `rules/structure/structure.md`（あれば）— モジュールの境界・置き場所を作る・変えるときは、`paths:` が触るファイルに合わなくても開く
+- `rules/structure/entity-identity.md`（あれば）— スキーマ・マイグレーション・ORM のエンティティを足す・分ける・まとめるときは、`paths:` が触るファイルに合わなくても開く
 - `rules/process/dependencies.md`（あれば）— 依存を足す・更新するときは、`paths:` のファイルを開く前でも読む
 - `rules/process/github-actions.md`（あれば）— ワークフロー・action の定義を足す・変えるときは、`paths:` のファイルを開く前でも読む
 - 種類のファイル(`${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/SKILL.md`「作業の種類」の表)があれば、その全体 —
