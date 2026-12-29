@@ -59,7 +59,7 @@ TypeScript の規範。共通の規範（`rules/coding/coding.md` ほか）に�
 
 - フォルダを 1 つのモジュールにするなら、公開の範囲は入口の `index.ts` で表し、外からはそれだけを import する
   （サーバー・CLI・Lambda の本体など、実行の起点の `index.ts` は入口に数えない）
-- 入口の `index.ts` は外に要るものの re-export だけにし、本体を書かない。モジュールの中のファイルは自分の入口を import しない
+- 入口の `index.ts` は外に要るものの re-export だけにし、本体を書かない。モジュールの中のファイル（テストを除く）は自分の入口を import しない
 - 型と同名の `const` は、`export { X }` で型と一緒に外へ出る。`const` を値として使わせないなら `export type { X }` にする
 - `export type` にしても、`typeof X` で `const` のシグネチャはたどれる。隠すと決めた内部の依存を引数・戻り値に持つ関数は、
   公開する型の `const` ではなく、入口から出さないファイルに置く
@@ -70,7 +70,6 @@ TypeScript の規範。共通の規範（`rules/coding/coding.md` ほか）に�
 
 - 外の形の型は `Wire<名前>`（`WireCard`）と名付け、ドメインの型との変換はその同名の `const` に置く
   （`WireCard.toCard(wire)`・`WireCard.fromCard(card)`）。ドメインの型の `const` に `fromWire`・`toWire` を置かない
-  （ドメインが外の形を知ることになる）
 
 ## 書き方
 
