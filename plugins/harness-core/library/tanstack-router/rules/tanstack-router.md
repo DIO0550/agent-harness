@@ -13,7 +13,7 @@ TanStack Router（v1、React）の規範。共通の規範（`rules/coding/codin
   （`__root.tsx`・`index.tsx`・`posts.$postId.tsx` など）にし、関数名に揃えない
 - TypeScript なら、`rules/typescript.md`「エラーと不在」の「例外を投げない」と「同じモジュールの中で `throw` と `Result` を混ぜない」:
   `validateSearch` を関数で書くなら、検証の失敗は throw で表す（Router は throw を見て `errorComponent` を描く。`Result` を返すと、それが検証済みの値として扱われる）。
-  `Result` を throw に直してよいのは、この関数の中に限る
+  Router に渡す関数のうち、`Result` を throw に直してよいのは `validateSearch` の中だけにする
 
 ## ルートの定義
 
