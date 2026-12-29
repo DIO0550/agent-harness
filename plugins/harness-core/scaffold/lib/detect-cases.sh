@@ -408,7 +408,7 @@ check '["react","tanstack-query","typescript"]' stacks "workspace のパッケ�
 
 new_fixture
 put package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-table":"8.21.0","@tanstack/react-router":"1.170.0"},"devDependencies":{"typescript":"5.0.0"}}'
-check '["react","typescript"]' stacks "@tanstack/react-query の無い TanStack の他のライブラリ（react-table・react-router）は tanstack-query に数えない"
+check '["react","tanstack-router","typescript"]' stacks "TanStack の他のライブラリ（react-table・react-router）は tanstack-query に数えず、react-router は tanstack-router に数える"
 
 new_fixture
 put package.json '{"dependencies":{"vue":"3.5.0","@tanstack/vue-query":"5.90.0"},"devDependencies":{"typescript":"5.0.0"}}'
@@ -417,6 +417,28 @@ check '["typescript"]' stacks "React 以外の版（@tanstack/vue-query）は ta
 new_fixture
 put package.json '{"dependencies":{"react":"18.0.0","react-query":"3.39.0"},"devDependencies":{"typescript":"5.0.0"}}'
 check '["react","typescript"]' stacks "改名前の react-query（v3 まで）は tanstack-query に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-router":"1.172.1"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","tanstack-router","typescript"]' stacks_if_unambiguous "@tanstack/react-router の依存で tanstack-router が react に重なる（ambiguous は空）"
+
+new_fixture
+put package.json '{"name":"root","devDependencies":{"typescript":"5.0.0"}}'
+put pnpm-workspace.yaml $'packages:\n  - \'apps/*\''
+put apps/web/package.json '{"dependencies":{"react":"19.0.0","@tanstack/react-router":"1.172.1"}}'
+check '["react","tanstack-router","typescript"]' stacks "workspace のパッケージの @tanstack/react-router でも tanstack-router"
+
+new_fixture
+put package.json '{"dependencies":{"vue":"3.5.0","@tanstack/vue-router":"1.172.1"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["typescript"]' stacks "React 以外の版（@tanstack/vue-router）は tanstack-router に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0","react-router":"7.0.0"},"devDependencies":{"typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks "別のライブラリの react-router は tanstack-router に数えない"
+
+new_fixture
+put package.json '{"dependencies":{"react":"19.0.0"},"devDependencies":{"@tanstack/react-router-devtools":"1.167.0","typescript":"5.0.0"}}'
+check '["react","typescript"]' stacks "@tanstack/react-router の無い開発用の部品（@tanstack/react-router-devtools）は tanstack-router に数えない"
 
 new_fixture
 put package.json '{"devDependencies":{"@cucumber/cucumber":"13.3.0","typescript":"5.0.0"}}'
