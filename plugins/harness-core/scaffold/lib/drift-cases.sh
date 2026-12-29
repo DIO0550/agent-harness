@@ -5,7 +5,8 @@
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
 # （`moved_section_reference_count.py`）を見る。プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
 # agent-harness に実在するかも数える。`harness-init` が検出するパッケージマネージャと、スタックから決まる
-# 道具（cargo・Maven・Gradle・SwiftPM）に、`release-age.md` の表の行があるかも見る。
+# 道具（cargo・Maven・Gradle・SwiftPM）に、`release-age.md` の表の行があるかも見る。Issue フォームの `flow:*` が
+# implementation-flow の「作業の種類」の表と 1 対 1 で合うか（`issue_form_label_mismatches.py`）も見る。
 #
 # 規約は観点ごとのフォルダ `rules/<観点>/` に、規範の `.md` と判例の `case-law.md` を並べて置く。library の `case-law.md` は
 # 対象リポジトリへ書き出す空の枠で、判例を持たない。各観点の `case-law.md` が自分だけを `paths:` に持つこと・library の枠が
@@ -24,7 +25,7 @@
 # 育て、library は空の枠のまま）、`always-loaded-cap`（リポジトリごとの値）、`AGENTS.md`。
 #
 # 報告は `hooks/lib/case-table.sh` の `report_case`。stack.json と frontmatter の読み取りと、節への名指し・
-# `release-age.md` の照合に python3 を使う。
+# `release-age.md`・Issue フォームの照合に python3 を使う。
 
 # grep の式の中のバッククォートは Markdown の字句で、展開させない。
 # shellcheck disable=SC2016
@@ -37,6 +38,7 @@ repo_root="$(cd "$plugin_root/../.." && pwd)"
 templates="$plugin_root/scaffold/templates"
 library="$plugin_root/library/common"
 moved_section_reference_count="$lib_dir/moved_section_reference_count.py"
+issue_form_label_mismatches="$lib_dir/issue_form_label_mismatches.py"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
@@ -167,6 +169,48 @@ print(",".join(sorted((set(Lockfiles.values()) | stack_tools) - listed)) or "non
 
 report_case none "$(tools_without_release_age_row)" \
   "harness-init が検出するパッケージマネージャとスタックから決まる道具は、どれも release-age.md の表に行がある"
+
+# 「作業の種類」の表（`flow:feature` と `flow:perf` の 2 行）と、それに合うフォーム（`feature.yml`・`perf.yml` と、`flow:*` の無い
+# `epic.yml`）を一時ディレクトリに置き、ファイルを 1 つ差し替えてから `issue_form_label_mismatches.py` の出力を書く。
+# 一時ディレクトリを作れなければ、呼んだサブシェルを 1 で終える。
+#
+# @param $1 差し替えるファイル（`SKILL.md` か `forms/<フォーム>`）
+# @param $2 差し替える中身。空ならファイルを消す
+form_label_mismatches_in_fixture() {
+  local fixture
+  fixture="$(mktemp -d "$work/forms.XXXXXX")" || exit 1
+  mkdir "$fixture/forms"
+  printf '%s\n' '| `flow:feature` | [`feature.md`](feature.md) | 3 |' '| `flow:perf` | [`perf.md`](perf.md) | 1 |' >"$fixture/SKILL.md"
+  printf '%s\n' 'labels:' '  - flow:feature' 'body:' >"$fixture/forms/feature.yml"
+  printf '%s\n' 'labels:' '  - flow:perf' 'body:' >"$fixture/forms/perf.yml"
+  printf '%s\n' 'labels:' '  - epic' 'body:' >"$fixture/forms/epic.yml"
+  if [ -n "$2" ]; then
+    printf '%s\n' "$2" >"$fixture/$1"
+  else
+    rm "$fixture/$1"
+  fi
+  python3 "$issue_form_label_mismatches" "$fixture/SKILL.md" "$fixture/forms" 2>&1
+}
+
+report_case none "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - slow\n  - flow:perf\nbody:\n  - flow:feature')" \
+  "種類の表と 1 対 1 で合うフォームは、flow:* でないラベルと labels の外の flow:* があっても食い違いに数えない"
+report_case 'perf.yml=flow:feature' "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - flow:feature\nbody:')" \
+  "フォームに別の種類の flow:* が付いていたら食い違い"
+report_case 'perf.yml=none' "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - slow\nbody:')" \
+  "種類のフォームに flow:* が無ければ食い違い"
+report_case 'perf.yml=flow:perf flow:feature' "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - flow:perf\n  - flow:feature\nbody:')" \
+  "種類のフォームに flow:* が 2 つ付いていたら食い違い"
+report_case 'perf.yml=missing' "$(form_label_mismatches_in_fixture forms/perf.yml '')" \
+  "種類の表の行に対応するフォームが無ければ食い違い"
+report_case 'epic.yml=flow:feature' "$(form_label_mismatches_in_fixture forms/epic.yml $'labels: [epic, "flow:feature"]\nbody:')" \
+  "種類の表に無いフォームに flow:* が付いていたら、labels を [..] で書いていても食い違い"
+report_case 'perf.yml=none' "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - workflow:perf\nbody:')" \
+  "flow: を途中に含むだけのラベルは、種類のラベルに数えない"
+report_case 'feature.yml=flow:feature,perf.yml=flow:perf' "$(form_label_mismatches_in_fixture SKILL.md '表の無い文書')" \
+  "種類の表の行を読めなければ、flow:* の付いたフォームがすべて食い違い"
+# `scaffold/templates` の写しは、上の同一性の行が元と揃うことを見るので、ここでは当てない。
+report_case none "$(python3 "$issue_form_label_mismatches" "$plugin_root/skills/implementation-flow/SKILL.md" "$repo_root/.github/ISSUE_TEMPLATE" 2>&1)" \
+  "agent-harness の Issue フォームの flow:* は、implementation-flow の種類の表と 1 対 1 で合う"
 
 # 観点フォルダ（rules の直下のフォルダ）のうち、`case-law.md` の `paths:` が `rules/<観点>/case-law.md` の 1 本だけでないものを
 # `<観点>=<paths の並び>` で `,` で繋いで書く。すべて揃っていれば `none`、観点フォルダが無ければそう書く。
@@ -359,6 +403,9 @@ report_case 0 "$(python3 "$moved_section_reference_count" "$repo_root/rules" "$r
 #
 # 見ない形: パス付きの名前（`${CLAUDE_PLUGIN_ROOT}/…`・`harness/records/count.sh` など `/` を含むもの）、
 # コードブロック（``` か ~~~ の囲み）の中、改行をまたぐインラインコード。
+# 名前以外も含むインラインコード（`bash foo.sh`・`foo.sh --x`・`*-cases.sh` など）も見ない。
+#
+# 囲みの入れ子は見分けず、囲みの行ごとに中と外を入れ替える。4 連バッククォートの囲みの中に ``` の囲みがあれば、内側の中は文中として見る。
 plugin_inline_script_names() {
   find "$plugin_root/skills" "$plugin_root/agents" -type f -name '*.md' -exec awk '
     FNR == 1 { fenced = 0 }
@@ -379,6 +426,30 @@ plugin_inline_script_names_missing_count() {
 
 report_case 0 "$(plugin_inline_script_names_missing_count)" \
   "プラグインのスキル・エージェントがインラインコードで名指すスクリプト名は agent-harness に実在する"
+
+# スキルとエージェントの文書を 1 本ずつ置き、スクリプトを 1 本も置かないフィクスチャで、`plugin_inline_script_names_missing_count` の
+# 出力を書く。
+#
+# @param $1 スキルの文書の中身
+# @param $2 （任意）エージェントの文書の中身
+plugin_inline_script_names_missing_count_in_fixture() {
+  local fixture
+  fixture="$(mktemp -d "$work/inline.XXXXXX")" || exit 1
+  local plugin_root="$fixture" repo_root="$fixture"
+  mkdir -p "$fixture/skills/some-skill" "$fixture/agents"
+  printf '%s\n' "$1" >"$fixture/skills/some-skill/SKILL.md"
+  printf '%s\n' "${2:-}" >"$fixture/agents/agent.md"
+  plugin_inline_script_names_missing_count
+}
+
+report_case 2 "$(plugin_inline_script_names_missing_count_in_fixture '`no-such-a.sh` を見る' '`no-such-b.sh` を見る')" \
+  "実在しないスクリプト名は、スキルの名指しもエージェントの名指しも数える"
+report_case 3 "$(plugin_inline_script_names_missing_count_in_fixture '`no-such-a.sh`・`no-such-b.py`・`no-such-c.cjs`')" \
+  "実在しないスクリプト名は、.sh・.py・.cjs のどれも数える"
+report_case 1 "$(plugin_inline_script_names_missing_count_in_fixture $'  ```bash\n  `no-such-a.sh`\n  ```\n~~~\n`no-such-b.sh`\n~~~\n`no-such-c.sh`')" \
+  "バッククォート 3 つの囲みと ~~~ の囲みの中のスクリプト名は数えず、その後ろの文中の名指しは数える"
+report_case 1 "$(plugin_inline_script_names_missing_count_in_fixture '`a/no-such-a.sh`・`bash no-such-b.sh`・`no-such-c.sh --x`・`*-no-such-d.sh`・`no-such-e.sh`')" \
+  "パス・引数・glob の付いたインラインコードは数えず、名前だけのインラインコードは数える"
 
 # 対象リポジトリへ書き出す範囲で、綴りを含む行の数
 #

@@ -92,6 +92,7 @@ ResolvingAnswer = {
     "test-script": "check_commands",
     "nested-manifest": "check_commands",
     "pnpm-workspace": "check_commands",
+    "unreadable-directory": "check_commands",
 }
 
 

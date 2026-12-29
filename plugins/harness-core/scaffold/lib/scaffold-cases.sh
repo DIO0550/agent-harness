@@ -469,6 +469,11 @@ report_case 0 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポ�
   "ambiguous package-manager は check_commands で解ける"
 
 new_repo
+report_case 0 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","check_commands":["npm run lint"]}' \
+  '{"stacks":[],"package_manager":null,"check_commands":[],"ambiguous":[{"kind":"unreadable-directory","path":"data/unreadable"}],"github":null}')" \
+  "ambiguous unreadable-directory は check_commands で解ける"
+
+new_repo
 report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ"}' \
   '{"stacks":[],"package_manager":null,"check_commands":[],"ambiguous":[{"kind":"test-script","candidates":["npm run test"]}],"github":null}')" \
   "ambiguous test-script を answers が解いていなければ exit 2"
