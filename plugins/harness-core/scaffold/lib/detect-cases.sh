@@ -272,7 +272,7 @@ check '["swift"]' stacks_if_unambiguous "ルートの Package.swift で swift（
 
 new_fixture
 put App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
-check '["swift"]' stacks "ルートの *.xcodeproj で swift"
+check '["swift"]' stacks_if_unambiguous "ルートの *.xcodeproj で swift"
 
 new_fixture
 put App.xcworkspace/contents.xcworkspacedata '<Workspace version = "1.0"></Workspace>'
@@ -288,6 +288,43 @@ put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
 put ios/App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
 put Packages/Feature/Package.swift '// swift-tools-version:5.9'
 check '["typescript"]' stacks "ルートより下の *.xcodeproj・Package.swift は swift に数えない"
+
+new_fixture
+put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
+put ios/App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+check '[{"kind":"nested-xcode-project","candidates":["ios/App.xcodeproj"]}]' ambiguous \
+  "ルートより下だけに *.xcodeproj があれば ambiguous nested-xcode-project"
+
+new_fixture
+put ios/App.xcodeproj/project.xcworkspace/contents.xcworkspacedata '<Workspace version = "1.0"></Workspace>'
+put ios/App.xcworkspace/contents.xcworkspacedata '<Workspace version = "1.0"></Workspace>'
+check '[{"kind":"nested-xcode-project","candidates":["ios/App.xcodeproj","ios/App.xcworkspace"]}]' ambiguous \
+  "*.xcodeproj の中の project.xcworkspace は候補に数えず、隣の *.xcworkspace は数える"
+
+new_fixture
+put ios/App.xcworkspace/contents.xcworkspacedata '<Workspace version = "1.0"></Workspace>'
+put ios/Alpha/App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+check '[{"kind":"nested-xcode-project","candidates":["ios/Alpha/App.xcodeproj","ios/App.xcworkspace"]}]' ambiguous \
+  "nested-xcode-project の候補はパスの順に並ぶ"
+
+new_fixture
+put ios/App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+put docs/Sample.xcodeproj '// 通常のファイル'
+check '[{"kind":"nested-xcode-project","candidates":["ios/App.xcodeproj"]}]' ambiguous \
+  "ルートより下の *.xcodeproj という名前の通常のファイルは候補に数えない"
+
+new_fixture
+put Packages/Feature/Package.swift '// swift-tools-version:5.9'
+put Packages/Feature/.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata '<Workspace version = "1.0"></Workspace>'
+put Packages/Feature/.build/checkouts/Dep/Dep.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+put tools/x/package.json '{"name":"x"}'
+check '[{"kind":"nested-manifest","candidates":["tools/x/package.json"]}]' ambiguous \
+  "ローカルの SwiftPM パッケージの .swiftpm と .build の下の Xcode プロジェクトは候補に数えない"
+
+new_fixture
+put Package.swift '// swift-tools-version:5.9'
+put Example/Example.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+check '["swift"]' stacks_if_unambiguous "ルートの Package.swift で swift が付いていれば、下の *.xcodeproj を聞かない"
 
 new_fixture
 put package.json '{"devDependencies":{"typescript":"5.0.0"}}'
