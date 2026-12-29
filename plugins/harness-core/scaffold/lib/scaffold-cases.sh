@@ -2436,7 +2436,7 @@ run_scaffold apply "$real_library" >/dev/null
 rm -rf "${work:?}/origin.git"
 {
   fixture_git "$repo" init -q -b main && commit_repo generated &&
-    fixture_git "$work" init -q --bare -b main "$work/origin.git" &&
+    mkdir -p "$work/origin.git" && fixture_git "$work/origin.git" init -q --bare -b main &&
     fixture_git "$repo" remote add origin "$work/origin.git" && fixture_git "$repo" push -q origin main &&
     fixture_git "$repo" checkout -q -b feature &&
     put src/a.ts $'// eslint-disable-next-line no-console\nconsole.log(1);' && commit_repo suppression
