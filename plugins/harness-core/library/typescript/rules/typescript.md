@@ -1,7 +1,7 @@
 ---
 paths:
   - "**/*.{ts,tsx,mts,cts}"
-  - "**/{vitest,jest}.config.*"
+  - "**/{vite,vitest,jest}.config.*"
 ---
 # TypeScript の規約
 
@@ -84,6 +84,7 @@ TypeScript の規範。共通の規範（`rules/coding/coding.md` ほか）に�
 
 - テストランナーの設定で `.claude/worktrees/` を対象から外す。外さないと、エージェントの worktree にある別のブランチのテストまで拾い、
   手元の変更と関係なく落ちる。worktree の中で走らせたときは、そこのテストが走る形にする
-  - Vitest（`vitest.config.*`）: `test.exclude` を `[...configDefaults.exclude, "**/.claude/worktrees/**"]` にする
+  - Vitest（`vitest.config.*`。無くて `vite.config.*` に書いているならそのファイル）: `test.exclude` に `"**/.claude/worktrees/**"` を足す
+    （未設定なら `[...configDefaults.exclude, "**/.claude/worktrees/**"]`）
   - Jest（`jest.config.*`）: `modulePathIgnorePatterns` に `"<rootDir>/.claude/worktrees/"` を足す。`testPathIgnorePatterns` で外すと、
     テストは外れても worktree の `__mocks__` が使われうる

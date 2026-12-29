@@ -167,7 +167,7 @@ exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude
 `rules/process/github-actions.md` が Step 2 で `added` に出た回も、どちらを選んでも、
 [GitHub Actions の許可の設定](../harness-init/actions-policy.md)の「公開か非公開かを見る」から始めて「止まりうるものを調べる」までを走らせ、結果を控える。設定は変えない。
 
-`rules/typescript.md` が Step 2 の `actions` に出た回は(`added` だけでなく `upstream-changed` や `both-changed` でも)、どれを選んでも、
+`rules/typescript.md` が Step 2 の `actions` に出た回は(`added` だけでなく `upstream-changed` や `both-changed` でも。既に入っているリポジトリには、この節が変更として届くため)、どれを選んでも、
 [worktree のテストを拾わない設定](../harness-init/worktree-tests.md)の「判定する」で、ランナーごとの判定を控える。
 
 ## Step 9: 渡す
