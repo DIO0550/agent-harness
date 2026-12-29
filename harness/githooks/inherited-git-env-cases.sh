@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# 呼び出し元から git の環境変数が渡っても、判定表が別のリポジトリに触らないことの判定表。
+# 呼び出し元から git の環境変数が渡っても判定表が別のリポジトリに触らないことと、走らせる人の git の設定が `fixture_git` に効かない
+# ことの判定表。
 #
 # 使い方: bash harness/githooks/inherited-git-env-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。版の上げ忘れの判定表の行が `NG` なら、`got` で読み分ける。
@@ -57,6 +58,24 @@ remaining_git_variables() {
 
 report_case "GIT_TEMPLATE_DIR" "$(remaining_git_variables)" \
   "case-table.sh を source すると、git がリポジトリに固有とする環境変数は 1 つも残らず、固有ではない GIT_TEMPLATE_DIR は残る"
+
+# 落ちる pre-commit を持つ template を global と system の両方の設定で渡し、`fixture_git` で commit を 1 つ作る。
+#
+# @returns commit した人の `名前 <メール>`。commit できなければ空
+committer_under_user_config() {
+  local template="$work/template" config="$work/user.config" repo="$work/fixture"
+  mkdir -p "$template/hooks" "$repo" && printf '#!/bin/sh\nexit 1\n' >"$template/hooks/pre-commit" &&
+    chmod +x "$template/hooks/pre-commit" && git config -f "$config" init.templateDir "$template" || return 1
+  (
+    unset GIT_CONFIG_NOSYSTEM GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+    export GIT_CONFIG_GLOBAL="$config" GIT_CONFIG_SYSTEM="$config"
+    fixture_git "$repo" init -q && fixture_git "$repo" commit -q --allow-empty -m a &&
+      fixture_git "$repo" log -1 --format='%cn <%ce>'
+  )
+}
+
+report_case "case-table <case-table@example.invalid>" "$(committer_under_user_config)" \
+  "走らせる人の global と system の設定が落ちる pre-commit の template を指していても、fixture_git は case-table の名前で commit できる"
 
 # 判定表が case-table.sh を source する行の形。grep と awk の両方に渡すので、`\` を使わずに書く。
 # `|| exit 1` まで求めるのは、判定表は `set -e` を使わず、source に失敗しても git の環境変数が残ったまま先へ進むため。

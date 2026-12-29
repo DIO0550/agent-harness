@@ -256,6 +256,8 @@ report_cargo_cases() {
     commit_all test)
   report_case '変異 0 件||0' "$(verdict_of "$tested_repo" HEAD~1)" "テストだけを足した差分は「変異 0 件」"
 
+  # 走りがソースを書いたかを後で見るための印。mtime の粒度に依らないよう、ソースと印を同じ昔の時刻に揃える。
+  touch -t 200001010000 "$main_repo/src/lib.rs" "$root/before-run"
   run_script "$main_repo" HEAD~1
   report_case '走らせた|5+0|5' "$(mutation_verdict)" \
     "テストの無い関数を足した差分は、終了コード 2 で生き残りを \`MISSED\` で並べて「走らせた」"
@@ -269,8 +271,8 @@ report_cargo_cases() {
     "テストの無い関数を足した差分の走りは \`cargo mutants の終了コード: 2\` の行を出す"
   report_case 1 "$(grep -cFx 'MISSED src/lib.rs:4:35: replace > with == in is_big' <<<"$run_output")" \
     "\`MISSED\` の行は \`<ファイル>:<行>:<列>: <変異の文>\`"
-  # `--in-place` で走らせたときにこの行が落ちるのは、一時リポジトリに未追跡の `Cargo.lock` が残るため。
-  # 一時リポジトリが `Cargo.lock` を commit するか無視するようになったら、`--in-place` を付けてもこの行は落ちない。
+  report_case 0 "$(find "$main_repo/src" -newer "$root/before-run" -name '*.rs' | wc -l | tr -d ' ')" \
+    "作業ツリーのソースを書き換えずに変異を走らせる(走った後に mtime が進んだ \`.rs\` の数)"
   report_case 0 "$(git -C "$main_repo" status --porcelain | wc -l | tr -d ' ')" \
     "走らせた後、作業ツリーに何も残さない(\`git status --porcelain\` の行数)"
   remove_out_dir
