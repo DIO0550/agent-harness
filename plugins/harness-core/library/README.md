@@ -34,8 +34,8 @@ library/<スタック>/
 フォルダが無いスタックは `unsupported-stack` になり、そのスタックについては共通の規範だけが置かれる。
 
 検査コマンドのうち、選んだスタックのどれかの `ci_setup` にツールがあるものは、そのツールの準備手順（スタックの順に並べ、同じ中身の歩は 1 回だけ）の後に
-`.github/workflows/stack-checks.yml` で走る。準備手順の無いツールの検査コマンドは CI に入れず、ツールごとに `ci_setup/<ツール>` の `ci-unprepared` として
-plan に出る（pre-push では今まで通り走る）。CI に入る検査コマンドが 1 つも無ければ `stack-checks.yml` は書き出さない。
+`.github/workflows/stack-checks.yml`（Linux の runner）で走る。macOS にしか無い `xcodebuild` のものだけは `.github/workflows/stack-checks-macos.yml`（macOS の runner）で走る。準備手順の無いツールの検査コマンドは CI に入れず、ツールごとに `ci_setup/<ツール>` の `ci-unprepared` として
+plan に出る（pre-push では今まで通り走る）。2 つのワークフローは、それぞれ入る検査コマンドが 1 つも無ければ書き出さない。
 
 選んだスタックが `githooks/` を持てば、その中身を `harness/githooks/<スタック>/` へ書き出し、生成する pre-push が検査コマンドより前に、
 入口を持つスタックごとにスタックの順（`common`、`stacks` の順）で `bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null` を呼ぶ

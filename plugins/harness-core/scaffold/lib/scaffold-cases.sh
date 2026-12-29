@@ -1211,6 +1211,56 @@ report_case "exit=0 JAVA_HOME=/jdk8 PATH+=/jdk8/bin" "$(jdk_step_result 1.8)" ".
 report_case "exit=1" "$(jdk_step_result 24)" ".java-version の JDK が runner に無ければ失敗する"
 report_case "exit=0" "$(jdk_step_result -)" ".java-version が無ければ、JDK を変えずに成功する"
 
+# macOS で走らせる検査（xcodebuild）。ci-xcode は xcodebuild と fixture-tool に、別々の準備手順を持つ。
+xcode_check="xcodebuild test -project App.xcodeproj -scheme 'My App' -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO"
+macos_workflow=.github/workflows/stack-checks-macos.yml
+mkdir -p "$fixture_library/ci-xcode"
+printf '%s\n' '{"name":"ci-xcode","rules":[],"ci_setup":{"xcodebuild":[{"name":"macOS の準備","run":"true macos"}],"fixture-tool":[{"name":"Linux の準備","run":"true linux"}]}}' >"$fixture_library/ci-xcode/stack.json"
+
+new_repo
+apply_with_checks '["ci-xcode"]' "[\"$xcode_check\",\"fixture-tool --check\"]"
+report_case "[\"Checkout\",\"macOS の準備\",\"$xcode_check\"]" "$(workflow_steps_of stack-checks-macos.yml names)" \
+  "xcodebuild の検査コマンドは stack-checks-macos.yml で走らせる"
+
+new_repo
+apply_with_checks '["ci-xcode"]' "[\"$xcode_check\"]"
+report_case absent "$(link_state_of .github/workflows/stack-checks.yml)" "CI で走らせるのが xcodebuild だけなら stack-checks.yml を書き出さない"
+
+new_repo
+apply_with_checks '["ci-xcode"]' "[\"$xcode_check\",\"fixture-tool --check\"]"
+report_case '["Checkout","Linux の準備","fixture-tool --check"]' "$(stack_checks_of names)" "xcodebuild の検査コマンドは stack-checks.yml に入れない"
+
+new_repo
+apply_with_checks '["ci-xcode"]' '["fixture-tool --check"]'
+report_case absent "$(link_state_of "$macos_workflow")" "xcodebuild の検査コマンドが無ければ stack-checks-macos.yml を書き出さない"
+
+new_repo
+apply_with_checks '["ci-xcode"]' "[\"$xcode_check\",\"fixture-tool --check\"]"
+report_case 'stack-checks.yml:ubuntu-24.04 stack-checks-macos.yml:macos-26' \
+  "$(for name in stack-checks.yml stack-checks-macos.yml; do printf '%s:%s\n' "$name" "$(sed -n 's/^    runs-on: //p' "$repo/.github/workflows/$name" 2>/dev/null)"; done | paste -sd ' ')" \
+  "stack-checks.yml は ubuntu、stack-checks-macos.yml は macOS の runner で走らせる"
+
+new_repo
+apply_with_checks '["ci-xcode"]' "[\"$xcode_check\",\"fixture-tool --check\"]"
+report_case 2 "$(sed -n 's/^  group: //p' "$repo"/.github/workflows/stack-checks.yml "$repo"/.github/workflows/stack-checks-macos.yml 2>/dev/null | sort -u | wc -l | tr -d ' ')" \
+  "stack-checks.yml と stack-checks-macos.yml の concurrency の group は別で、互いを取り消さない"
+
+new_repo
+answer_checks '["ci-alpha"]' "[\"other-tool --check\",\"fixture-tool --check\",\"$xcode_check\"]"
+report_case '["ci_setup/other-tool","ci_setup/xcodebuild"]' "$(planned ci-unprepared-paths)" \
+  "準備手順の無いツールは、どちらの runner のものも ci-unprepared に出す"
+
+new_repo
+printf '{"stacks":["swift"],"package_manager":null,"check_commands":["%s"],"ambiguous":[],"github":null}\n' "$xcode_check" >"$detect_json"
+run_scaffold apply "$real_library" >/dev/null
+report_case "[\"Checkout\",\"$xcode_check\"]" "$(workflow_steps_of stack-checks-macos.yml names)" \
+  "実ライブラリで swift を選ぶと、準備の step を置かずに xcodebuild の検査を macOS の CI に入れる"
+
+new_repo
+report_case 0 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","check_commands":[]}' \
+  '{"stacks":[],"package_manager":null,"check_commands":[],"ambiguous":[{"kind":"xcode-scheme","candidates":[{"path":"App.xcodeproj","schemes":[]}]}],"github":null}')" \
+  "ambiguous xcode-scheme は、xcodebuild を入れない check_commands の答えでも解ける"
+
 # ---- harness-sync（init の記録・sync-plan・sync-diff・sync-apply） ----
 
 changed_library_dir="$work/library2"
@@ -1727,6 +1777,16 @@ report_case null "$(record_value 'record["source_commit"]')" \
   "installPath が一致する entry の gitCommitSha が commit の形でない（短い sha）と使わず、.git の無い写しでは source_commit は null"
 
 # S: sync-plan（フィクスチャのライブラリで apply した後、写したライブラリを変えて当てる）
+
+new_repo
+printf '{"stacks":["ci-xcode"],"package_manager":null,"check_commands":["%s","fixture-tool --check"],"ambiguous":[],"github":null}\n' "$xcode_check" >"$detect_json"
+copy_library
+printf '%s\n' '{"name":"ci-xcode","rules":[],"ci_setup":{"fixture-tool":[{"name":"Linux の準備","run":"true linux"}]}}' >"$changed_library_dir/ci-xcode/stack.json"
+run_scaffold apply "$changed_library_dir" >/dev/null
+copy_library
+report_case "[\"$macos_workflow\"]" "$(synced paths)" \
+  "xcodebuild を CI に入れない版で書き出したリポジトリに、sync-plan は stack-checks-macos.yml だけを出す"
+report_case added "$(synced action-of "$macos_workflow")" "xcodebuild を CI に入れない版で書き出したリポジトリに、stack-checks-macos.yml は added で出る"
 
 applied_repo
 changed_library
