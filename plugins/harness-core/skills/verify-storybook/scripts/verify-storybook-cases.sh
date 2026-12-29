@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 #
-# `verify-storybook.mjs` の判定表。偽の静的 Storybook を組み、ケースごとに CLI を node で走らせ、終了コード・使い方の出先・
-# `report.json` が期待どおりかを 1 コマンドで確かめる。
+# `verify-storybook.mjs` の判定表。1 つ目の表は偽の静的 Storybook を組み、ケースごとに CLI(2 行は CLI の部品を直に呼ぶ検査)を
+# node で走らせ、終了コード・使い方の出先・`report.json` を見る。2 つ目の表は CLI を走らせず、偽の `report.json` と差し替えた
+# uid で `unrunnable_reason` が書く理由を見る。表の外の 2 件は、期待が `browser-start` を名指す行を走らせられない行に
+# しないことと、SKILL.md「結果の読み方」の表が報告の `kind` をすべて並べることを見る。どれも期待どおりかを 1 コマンドで
+# 確かめる。
 #
 # 使い方: bash plugins/harness-core/skills/verify-storybook/scripts/verify-storybook-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら振る舞いが変わっている。
 #
-# 期待は `verdict` が書く 1 語で、`key=value` を空白で並べる。`exit` と `usage` を先に並べ、`report.json` が無ければ `report=none` で
-# 打ち切る。Chrome・`WebSocket` が無い、root で sandbox を外さない Chrome しか無い、で走らせられない行は `report_unrunnable` で
-# 報告する(`CI` が空なら skip、空でなければ NG)。報告は `hooks/lib/case-table.sh` の `report_case` / `report_cases_ran` /
-# `report_unrunnable` を使う。
+# 1 つ目の表の期待は `verdict` が書く 1 語で、`key=value` を空白で並べる。`exit` と `usage` を先に並べ、`report.json` が
+# 無ければ `report=none` で打ち切る。Chrome・`WebSocket` が無い、root で sandbox を外さない Chrome しか無い、で走らせられない
+# 行は `report_unrunnable` で報告する(`CI` が空なら skip、空でなければ NG)。報告は `hooks/lib/case-table.sh` の `report_case` /
+# `report_cases_ran` / `report_unrunnable` を使う。
 set -uo pipefail
 
 scripts_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -79,15 +82,24 @@ server.listen(0, "127.0.0.1", () => {
 });
 JS
 
-# 起動すると標準エラーに 1 行書いて 1 で終わる偽の Chrome。`--version` には 0 で答える。
-start_failing_chrome="$work/start-failing-chrome"
-cat >"$start_failing_chrome" <<'SH' || exit 1
+# 起動されると標準エラーに 1 行書いて 1 で終わる偽の Chrome を書く。書けなければ判定表を 1 で終える。
+#
+# @param $1 書く先のパス
+# @param $2 `--version` に答える終了コード
+# @param $3 標準エラーに書く 1 行(`'` と `\` を含まない)
+place_failing_chrome() {
+  cat >"$1" <<SH || exit 1
 #!/bin/sh
-[ "$1" != --version ] || exit 0
-echo '偽の Chrome は起動しません' >&2
+[ "\$1" != --version ] || exit $2
+echo '$3' >&2
 exit 1
 SH
-chmod +x "$start_failing_chrome" || exit 1
+  chmod +x "$1" || exit 1
+}
+
+# `CHROME_BIN` に渡す偽の Chrome。
+start_failing_chrome="$work/start-failing-chrome"
+place_failing_chrome "$start_failing_chrome" 0 '偽の Chrome は起動しません'
 
 # 起動するとすぐ 1 で終わり、1 秒後にプロファイルの `DevToolsActivePort` へ接続できないポートを書く偽の Chrome。
 # 終了を見て待ちを打ち切れば `browser-start`、打ち切らずに待てばポートを読んで先へ進む。
@@ -104,25 +116,13 @@ exit 1
 SH
 chmod +x "$early_exit_chrome" || exit 1
 
-# `--version` を通らない偽の Chrome(`CHROME_BIN` に渡す)と、PATH の `google-chrome` に置く偽の Chrome。どちらも起動されると
-# 自分がどちらかを標準エラーに書いて 1 で終わる。
+# `CHROME_BIN` に渡す、`--version` を通らない偽の Chrome と、node と偽の `google-chrome` を置いた PATH 用のディレクトリ。
+# どちらの Chrome も起動されると、自分がどちらかを標準エラーに書く。
 version_failing_chrome="$work/version-failing-chrome"
-cat >"$version_failing_chrome" <<'SH' || exit 1
-#!/bin/sh
-[ "$1" != --version ] || exit 1
-echo 'CHROME_BIN の Chrome を起動した' >&2
-exit 1
-SH
-chmod +x "$version_failing_chrome" || exit 1
-path_chrome="$work/path-chrome"
-mkdir "$path_chrome" && ln -s "$(command -v node)" "$path_chrome/node" || exit 1
-cat >"$path_chrome/google-chrome" <<'SH' || exit 1
-#!/bin/sh
-[ "$1" != --version ] || exit 0
-echo 'PATH の Chrome を起動した' >&2
-exit 1
-SH
-chmod +x "$path_chrome/google-chrome" || exit 1
+place_failing_chrome "$version_failing_chrome" 1 'CHROME_BIN の Chrome を起動した'
+chrome_on_path_dir="$work/chrome-on-path"
+mkdir "$chrome_on_path_dir" && ln -s "$(command -v node)" "$chrome_on_path_dir/node" || exit 1
+place_failing_chrome "$chrome_on_path_dir/google-chrome" 0 'PATH の Chrome を起動した'
 
 # 環境変数 `FAKE_UID` の値を書くだけの `id` を置いたディレクトリ。PATH の先頭に置き、`unrunnable_reason` が見る uid を差し替える。
 fake_id="$work/fake-id"
@@ -178,13 +178,12 @@ import vm from "node:vm";
 
 const [script, , out] = process.argv.slice(2);
 const { captureFrame } = await import(pathToFileURL(join(dirname(script), "capture-frame.mjs")).href);
-let callbacks = [];
+const callbacks = [];
 let frames = 0;
 let framesBeforeCapture = null;
 const context = vm.createContext({ requestAnimationFrame: (callback) => { callbacks.push(callback); } });
 const ticker = setInterval(() => {
-  const due = callbacks;
-  callbacks = [];
+  const due = callbacks.splice(0);
   if (due.length > 0) {
     frames += 1;
     due.forEach((callback) => callback());
@@ -391,7 +390,8 @@ set_cli_arguments() {
 #           `cdp-mismatch` は起動した Chrome とは別の接続先を返す偽の Chrome を `CHROME_BIN` に渡す
 #           `start-failing` は起動すると標準エラーに 1 行書いて終わる偽の Chrome を `CHROME_BIN` に渡す
 #           `early-exit` は CDP のポートを書く前に終わる偽の Chrome を `CHROME_BIN` に渡す
-#           `version-failing` は `--version` を通らない偽の Chrome を `CHROME_BIN` に、偽の `google-chrome` だけを置いた PATH を渡す
+#           `version-failing` は `--version` を通らない偽の Chrome を `CHROME_BIN` に、node と偽の `google-chrome` を置いた
+#           PATH を渡す
 #           `frame-count` は CLI の代わりに `captureFrame` を偽の CDP で直に呼ぶ検査を走らせる(引数は CLI のパスに続けて渡す)
 #           `static-files` は CLI の代わりに `withStaticFiles` を直に呼ぶ検査を走らせる(引数は CLI のパスに続けて渡す)
 # @param $2 ケースのディレクトリ(作業ディレクトリにする)
@@ -405,7 +405,7 @@ run_cli() {
     cdp-mismatch) launcher=(env CHROME_BIN="$mismatched_chrome" node) ;;
     start-failing) launcher=(env CHROME_BIN="$start_failing_chrome" node) ;;
     early-exit) launcher=(env CHROME_BIN="$early_exit_chrome" node) ;;
-    version-failing) launcher=(env CHROME_BIN="$version_failing_chrome" PATH="$path_chrome" node) ;;
+    version-failing) launcher=(env CHROME_BIN="$version_failing_chrome" PATH="$chrome_on_path_dir" node) ;;
     frame-count) launcher=(env -u CHROME_BIN PATH="$node_only" node "$frame_count_probe") ;;
     static-files) launcher=(env -u CHROME_BIN PATH="$node_only" node "$static_files_probe") ;;
     *) launcher=(false) ;;
