@@ -61,8 +61,8 @@ cat .git/harness-init/detect.json
 2. `ambiguous` の各項目(下の表の答えのキーで受ける)
 3. `check_commands` がこれでよいか(push 前に走らせる検査。library に CI の準備手順があるツールのものは CI でも走る。足す・外すなら答えで置き換える)
    - `swift test` は、テストが 1 件も無いパッケージでは失敗する。無ければ外す
-   - iOS など Apple の SDK が要る Swift パッケージは、CI の runner(Linux)で通らない。`swift build` / `swift test` を外す。代わりに
-     `xcodebuild` のコマンドを書けば、pre-push だけで走る(CI には入らず、Step 5 で `ci-unprepared` に出る)
+   - iOS など Apple の SDK が要る Swift パッケージは、`stack-checks.yml` の runner(Linux)で通らない。`swift build` / `swift test` を外し、代わりに
+     `xcodebuild` のコマンド(下の「`xcodebuild` のコマンドの形」)を書く。CI では `stack-checks-macos.yml`(macOS の runner)で走る。pre-push では Mac 以外は飛ばす
    - Maven・Gradle の検査は、CI ではルートの `.java-version` の JDK(無ければ runner の既定。`ubuntu-24.04` では 17)、pre-push では
      手元の JDK で走る。CI の版を決めたいなら `.java-version` を置く
 4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)を
@@ -73,12 +73,32 @@ cat .git/harness-init/detect.json
 | `package-manager` | `packageManager` 欄が無く、lockfile が 2 種類以上ある(検査コマンドの `<pm> run` が決まらない) | `check_commands` |
 | `test-script` | `test:run` が無く `test` だけある(watch で止まらないか分からない) | `check_commands` |
 | `nested-manifest` | workspace に数えられない `package.json` / `Cargo.toml` がある | `check_commands` |
-| `nested-xcode-project` | ルートに `Package.swift` も Xcode プロジェクトも無く、`candidates` のルートより下にだけ `*.xcodeproj` / `*.xcworkspace` がある(React Native の `ios/` など。Swift の規約を入れるか分からない) | `stacks`。detect の値を置き換えるので、入れるなら detect の `stacks` に `swift` を足した全部、入れないなら detect の `stacks` のまま書く |
+| `nested-xcode-project` | ルートに `Package.swift` も Xcode プロジェクトも無く、`candidates` のルートより下にだけ `*.xcodeproj` / `*.xcworkspace` がある(React Native の `ios/` など。Swift の規約を入れるか分からない) | `stacks`。detect の値を置き換えるので、入れるなら detect の `stacks` に `swift` を足した全部、入れないなら detect の `stacks` のまま書く。入れるなら `xcode-scheme` と同じ 3 つを聞き、`check_commands` も書く(候補にスキームは出ないので、`<path>/xcshareddata/xcschemes/` を見る) |
+| `xcode-scheme` | ルートに Xcode のプロジェクトがあり、どのスキームをどう検査するか決まらない。`schemes` は `path` の中に置かれた共有スキーム | `check_commands`。次の 3 つを聞いて `xcodebuild` のコマンドを組む。(1) project か workspace か。CocoaPods なら workspace。workspace の `schemes` が空でも、中の project のスキームを使える (2) スキーム。どの候補にも無ければ、Xcode で共有(Shared)してコミットしてから Step 2 をやり直す (3) テストまでか、ビルドだけか。対象は macOS か iOS Simulator か。CI は macOS の runner で走り、private のリポジトリでは Linux より 1 分あたりの料金が高いことも伝える |
 | `pnpm-workspace` | `pnpm-workspace.yaml` の `packages` をブロック形式で読めない | `check_commands` |
 | `unreadable-manifest` | スタックの判定に読むマニフェスト(ルート・workspace の `package.json`、ルート・`src-tauri` の `Cargo.toml`、java のときのビルドファイル(`pom.xml`・`build.gradle`・`build.gradle.kts`・`libs.versions.toml`))のうち `path` のものが、あるのに読めない | 無し。人が直してから Step 2 をやり直す |
-| `unreadable-directory` | `path` のディレクトリ(`.` はルート自身)の中を読めず、下のマニフェスト・ビルドファイル・`*.java`・`*.xcodeproj` / `*.xcworkspace` を数えていない | `check_commands`。検出漏れのスタックがあれば `stacks` も。読めるようにして Step 2 をやり直してもよい |
+| `unreadable-directory` | `path` のディレクトリ(`.` はルート自身)の中を読めず、下のマニフェスト・ビルドファイル・`*.java`・`*.xcodeproj` / `*.xcworkspace`・共有スキームを数えていない | `check_commands`。検出漏れのスタックがあれば `stacks` も。読めるようにして Step 2 をやり直してもよい |
 | `gradle-wrapper` | ルートに Gradle のビルドファイルか設定ファイルがあるのに `gradlew` が無い(どの版の Gradle で検査するか決まらない) | 推奨は、wrapper を足して(`gradle wrapper`)Step 2 をやり直す。足さないなら `check_commands`。`gradle check` は pre-push だけで走る(CI には入らず `ci-unprepared` に出る) |
 | `unexecutable-wrapper` | `candidates` の `mvnw` / `gradlew` に、作業ツリーか git の index で実行権が無い。作業ツリーに無ければ pre-push が「無いため飛ばします」と出して検査せず、index に無ければ CI が落ちる | 推奨は、`chmod +x <名前>` と `git update-index --chmod=+x <名前>` をコミットして Step 2 をやり直す。直さないなら `check_commands` |
+
+`xcodebuild` のコマンドの形(`<…>` を埋める。workspace なら `-project '<path>'` を `-workspace '<path>'` に、Xcode のプロジェクトが無く
+`Package.swift` だけなら `-project '<path>'` を外す。その `<スキーム>` は Mac の `xcodebuild -list` で見る):
+
+```bash
+# macOS のテスト
+xcodebuild test -project '<path>' -scheme '<スキーム>' -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+# iOS Simulator のテスト。<機種> は手元の Mac と CI の runner(macos-26)の両方にあるもの(例: iPhone 17)
+xcodebuild test -project '<path>' -scheme '<スキーム>' -destination 'platform=iOS Simulator,name=<機種>' CODE_SIGNING_ALLOWED=NO
+# iOS のビルドだけ
+xcodebuild build -project '<path>' -scheme '<スキーム>' -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+```
+
+CI は `pod install` を走らせない。`Pods/` をコミットしていない CocoaPods のリポジトリでは、CI の `xcodebuild` は落ちる見込みだと伝える。
+
+`check_commands` の答えは detect の値を丸ごと置き換え、答えのキーが `check_commands` の項目をすべて解いた扱いにする。
+
+- detect の値のうち残すもの(`swift build`・`swift test` など)も含めた全部を書く。`xcodebuild` を入れないなら、detect の値をそのまま書く
+- **すべての項目の答えを人から得てから書く。** 「直して Step 2 をやり直す」を選んだ項目が 1 つでもあれば、answers を書かずに先に直す
 
 答えを `.git/harness-init/answers.json` に書く。answers は object で、キーは `summary`(必須。空白だけでない
 1 行)・`stacks`(文字列のリスト)・`check_commands`(文字列のリスト)だけ(`stacks` と `check_commands` は
@@ -217,7 +237,8 @@ echo hook-canary
 4. 人の作業
    - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
      ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する。`stack-checks.yml` を書き出したときは、
-     ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する。`stack-githooks.yml` を書き出したときは、
+     ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する。`stack-checks-macos.yml` を書き出したときは、
+     ワークフロー `stack-checks-macos` のジョブ「スタックの検査（macOS）」も登録する。`stack-githooks.yml` を書き出したときは、
      ワークフロー `stack-githooks` のジョブ「library のスタックの githooks」も登録する。`pr-closing-issue` のもう 1 つのジョブ
      「同じ Issue を閉じる PR の知らせ」は、重なりがあっても赤にならないので登録しない(PR にコメントを書くため、このジョブだけが `pull-requests: write` を持つ)
    - 公式以外の action と SHA で固定していない action を、GitHub の設定で止める。[GitHub Actions の許可の設定](actions-policy.md)の「公開か非公開かを見る」「止まりうるものを調べる」を走らせ、「渡す」に書いたものを渡す
