@@ -86,10 +86,12 @@ done <<'CASES'
 0|-d|plugins/harness-core/skills/arena/scripts/check-candidates-cases.sh|一時フォルダを 1 つも作れないとき、試作の検査の判定表は何も消さずに終わる
 0|-d|.github/scripts/check-plugin-version-bump-cases.sh|一時フォルダを 1 つも作れないとき、版の上げ忘れの判定表は何も書かずに終わる
 0|-d|plugins/harness-core/skills/implementation-flow/scripts/select-reviewers-cases.sh|一時フォルダを 1 つも作れないとき、検証エージェントの選び方の判定表は何も書かずに終わる
+0|-d|plugins/harness-core/skills/implementation-flow/scripts/diff-line-mutations-cases.sh|一時フォルダを 1 つも作れないとき、差分の行の変異の判定表は何も書かずに終わる
 0|引数無し|.github/scripts/check-pr-closing-issue-cases.sh|一時ファイルを 1 つも作れないとき、閉じる Issue の検査の判定表は何も書かずに終わる
 1|repo.XXXX|plugins/harness-core/skills/arena/scripts/check-candidates-cases.sh|ケースのフォルダを作れないとき、試作の検査の判定表は何も書かずに終わる
 1|repo.XXXX|.github/scripts/check-plugin-version-bump-cases.sh|ケースのフォルダを作れないとき、版の上げ忘れの判定表は何も書かずに終わる
 1|repo.XXXX|plugins/harness-core/skills/implementation-flow/scripts/select-reviewers-cases.sh|ケースのフォルダを作れないとき、検証エージェントの選び方の判定表は何も書かずに終わる
+1|repo.XXXX|plugins/harness-core/skills/implementation-flow/scripts/diff-line-mutations-cases.sh|ケースのフォルダを作れないとき、差分の行の変異の判定表は何も書かずに終わる
 1|project.XXXXXX|plugins/harness-core/hooks/lib/code-style-cases.sh|ケースのフォルダを作れないとき、コード規約の判定表は何も書かずに終わる
 1|project.XXXXXX|plugins/harness-core/hooks/lib/lint-suppression-cases.sh|ケースのフォルダを作れないとき、lint 抑制の判定表は何も書かずに終わる
 CASES
