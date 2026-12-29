@@ -154,7 +154,7 @@ claude plugin validate --strict . && claude plugin validate --strict plugins/har
 
 ## 写し元
 
-ほかのリポジトリから写したコードの写し元。写し元が直ったときに追うために残す。写し先は `plugins/harness-core/` からの相対パス。
+写し元のファイルを個別に追うものを挙げる（写し元が直ったときに追うため）。すべての写しの一覧ではなく、ほかのフック・スキル・エージェントにも design-composer から取り込んだものがある。写し先は `plugins/harness-core/` からの相対パス。
 
 | 写し先 | 写し元 | commit |
 | --- | --- | --- |
@@ -173,3 +173,4 @@ claude plugin validate --strict . && claude plugin validate --strict plugins/har
 
 - `hooks/README.md`「カバー範囲と残る穴」のスラッシュコマンドの実測: [design-composer #1277 のコメント](https://github.com/DIO0550/design-composer/issues/1277#issuecomment-6708032746)
 - `hooks/block-git-during-verification-agent.sh` を置いた理由の実例: design-composer の pr-391
+- `hooks/post-edit-rust.sh` の timeout の 300 秒: tightrope の `.claude/settings.json` の `post-edit-rust.sh` の timeout に揃えた

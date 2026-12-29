@@ -5,7 +5,7 @@
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
 # （`moved_section_reference_count.py`）を見る。規約のファイルへの名指しが実在する規約を指すか
 # （`unresolved_rule_references.py`）も見る。プラグインのスキル・エージェント・フック（判定表の `*-cases.*` を除く）に、
-# 他リポジトリの固有名と PR 番号が残っていないかも数える（PR 番号は、templates と各スタックの rules・githooks でも数える）。
+# 他リポジトリの固有名（design-composer・tightrope・d-market）と PR 番号が残っていないかも数える（PR 番号は、templates と各スタックの rules・githooks でも数える）。
 # プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
 # agent-harness に実在するかも数える。`harness-init` が検出するパッケージマネージャと、スタックから決まる
 # 道具（cargo・Maven・Gradle・SwiftPM）に、`release-age.md` の表の行があるかも見る。Issue フォームの `flow:*` が
@@ -594,6 +594,7 @@ plugin_lines_with() {
 plugin_range="スキル・エージェント・フック（判定表を除く）"
 report_case 0 "$(plugin_lines_with -i 'design.composer')" "${plugin_range}に design-composer（Design Composer を含む）が無い"
 report_case 0 "$(plugin_lines_with -i -F 'tightrope')" "${plugin_range}に tightrope が無い"
+report_case 0 "$(plugin_lines_with -i -F 'd-market')" "${plugin_range}に d-market が無い"
 report_case 0 "$(plugin_lines_with -E 'pr-[0-9]{2,}')" "${plugin_range}に 2 桁以上の pr-<番号> が無い"
 
 # common 以外のスタックの rules で、判例を名指す行の数。スタックのフォルダが無ければ 0。
