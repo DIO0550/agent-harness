@@ -359,6 +359,9 @@ report_case 0 "$(python3 "$moved_section_reference_count" "$repo_root/rules" "$r
 #
 # 見ない形: パス付きの名前（`${CLAUDE_PLUGIN_ROOT}/…`・`harness/records/count.sh` など `/` を含むもの）、
 # コードブロック（``` か ~~~ の囲み）の中、改行をまたぐインラインコード。
+# 名前以外も含むインラインコード（`bash foo.sh`・`foo.sh --x`・`*-cases.sh` など）も見ない。
+#
+# 囲みの入れ子は見分けず、囲みの行ごとに中と外を入れ替える。4 連バッククォートの囲みの中に ``` の囲みがあれば、内側の中は文中として見る。
 plugin_inline_script_names() {
   find "$plugin_root/skills" "$plugin_root/agents" -type f -name '*.md' -exec awk '
     FNR == 1 { fenced = 0 }
@@ -379,6 +382,30 @@ plugin_inline_script_names_missing_count() {
 
 report_case 0 "$(plugin_inline_script_names_missing_count)" \
   "プラグインのスキル・エージェントがインラインコードで名指すスクリプト名は agent-harness に実在する"
+
+# スキルとエージェントの文書を 1 本ずつ置き、スクリプトを 1 本も置かないフィクスチャで、`plugin_inline_script_names_missing_count` の
+# 出力を書く。
+#
+# @param $1 スキルの文書の中身
+# @param $2 （任意）エージェントの文書の中身
+plugin_inline_script_names_missing_count_in_fixture() {
+  local fixture
+  fixture="$(mktemp -d "$work/inline.XXXXXX")" || exit 1
+  local plugin_root="$fixture" repo_root="$fixture"
+  mkdir -p "$fixture/skills/some-skill" "$fixture/agents"
+  printf '%s\n' "$1" >"$fixture/skills/some-skill/SKILL.md"
+  printf '%s\n' "${2:-}" >"$fixture/agents/agent.md"
+  plugin_inline_script_names_missing_count
+}
+
+report_case 2 "$(plugin_inline_script_names_missing_count_in_fixture '`no-such-a.sh` を見る' '`no-such-b.sh` を見る')" \
+  "実在しないスクリプト名は、スキルの名指しもエージェントの名指しも数える"
+report_case 3 "$(plugin_inline_script_names_missing_count_in_fixture '`no-such-a.sh`・`no-such-b.py`・`no-such-c.cjs`')" \
+  "実在しないスクリプト名は、.sh・.py・.cjs のどれも数える"
+report_case 1 "$(plugin_inline_script_names_missing_count_in_fixture $'  ```bash\n  `no-such-a.sh`\n  ```\n~~~\n`no-such-b.sh`\n~~~\n`no-such-c.sh`')" \
+  "バッククォート 3 つの囲みと ~~~ の囲みの中のスクリプト名は数えず、その後ろの文中の名指しは数える"
+report_case 1 "$(plugin_inline_script_names_missing_count_in_fixture '`a/no-such-a.sh`・`bash no-such-b.sh`・`no-such-c.sh --x`・`*-no-such-d.sh`・`no-such-e.sh`')" \
+  "パス・引数・glob の付いたインラインコードは数えず、名前だけのインラインコードは数える"
 
 # 対象リポジトリへ書き出す範囲で、綴りを含む行の数
 #

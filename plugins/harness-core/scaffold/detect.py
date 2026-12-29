@@ -100,21 +100,23 @@ def cargo_members(cargo_manifests):
 
 
 class ScannedTree(NamedTuple):
-    """root の下を node_modules などの下を除いて歩いた結果。`named_files` は名前が `ManifestNames` か `JavaBuildFileNames` に合うファイルのパス、`has_java_source` は *.java が 1 つでもあるか。"""
+    """root の下を node_modules などの下を除いて歩いた結果。`named_files` は名前が `ManifestNames` か `JavaBuildFileNames` に合うファイルのパス、`has_java_source` は *.java が 1 つでもあるか、`unreadable_directories` は中を読めず、下を数えていないディレクトリのパス。"""
 
     named_files: list
     has_java_source: bool
+    unreadable_directories: list
 
 
 def scanned_tree_of(root):
     """node_modules などの下を除いて root の下を 1 度だけ歩いた結果を返す。"""
     named_files = []
     has_java_source = False
-    for directory, subdirectories, files in os.walk(root):
+    walk_errors = []
+    for directory, subdirectories, files in os.walk(root, onerror=walk_errors.append):
         subdirectories[:] = [name for name in subdirectories if name not in UnscannedDirectories]
         named_files.extend(Path(directory) / name for name in files if name in ScannedNames)
         has_java_source = has_java_source or any(name.endswith(".java") for name in files)
-    return ScannedTree(named_files, has_java_source)
+    return ScannedTree(named_files, has_java_source, [Path(error.filename) for error in walk_errors])
 
 
 def package_manager_candidates(root, package):
@@ -260,6 +262,15 @@ def unreadable_manifests(root, read_manifests):
     return [{"kind": "unreadable-manifest", "path": path} for path in unreadable]
 
 
+def unreadable_directories(root, tree):
+    """中を読めなかったディレクトリを、`path` の順に ambiguous の項目で返す。`path` は root からの相対パスで、root 自身は `.`。
+
+    @param tree `scanned_tree_of` が root を歩いた結果
+    """
+    unreadable = sorted(path.relative_to(root).as_posix() for path in tree.unreadable_directories)
+    return [{"kind": "unreadable-directory", "path": path} for path in unreadable]
+
+
 def detect(root):
     """root を調べた結果を、出力する JSON の形の dict で返す。"""
     is_tauri = (root / "src-tauri" / "tauri.conf.json").is_file()
@@ -285,6 +296,7 @@ def detect(root):
     stacks |= found_java_stacks
 
     ambiguous = unreadable_manifests(root, {**read_manifests, **dict.fromkeys(unreadable_build_files)})
+    ambiguous += unreadable_directories(root, tree)
     managers = package_manager_candidates(root, package)
     package_manager = managers[0] if len(managers) == 1 else None
     runner = package_manager or "npm"
