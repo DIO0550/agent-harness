@@ -138,3 +138,6 @@ spaced_python_dir="$spaced_tmp_parent/with space/\"quoted\" \$dollar"
 mkdir "$spaced_python_dir"
 ln -s "$(command -v python3)" "$spaced_python_dir/python3"
 PATH="$spaced_python_dir:$PATH" bash plugins/harness-core/hooks/lib/code-style-cases.sh
+
+echo "pre-push: 道具の欠けで検査を飛ばした pre-push の終わり方の判定表"
+bash harness/githooks/pre-push-cases.sh
