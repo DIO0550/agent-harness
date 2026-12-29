@@ -31,15 +31,24 @@ TanStack Query（v5）の規範。共通の規範（`rules/coding/coding.md` ほ
 ## Query Key
 
 - `queryKey` には `queryFn` が依存する値をすべて入れる。ESLint を使うなら、`@tanstack/eslint-plugin-query` の `exhaustive-deps` で含め忘れを検出するよう設定する
-- キーは機能名 → 種別（`list`・`detail`）→ 具体値の順に並べ、無効化したい単位を前方一致で切り出せる形にする
-- キーと `queryFn` は分けず、機能ごとに `queryOptions` のファクトリとして置き、キーはそこからだけ作る（コンポーネントに生のキーの配列を書かない）。
+- キーは持ち主の名（機能名。どの機能にも固有でないデータなら、その概念の名）→ 種別（`list`・`detail`）→ 具体値の順に並べ、無効化したい単位を前方一致で切り出せる形にする
+- キーと `queryFn` は分けず、持ち主ごとに `queryOptions` のファクトリとして置き、キーはそこからだけ作る（コンポーネントに生のキーの配列を書かない）。
   階層の途中（無効化に使う単位）はキーだけを返し、末端だけを `queryOptions` にする
+- どの機能にも固有でないデータのファクトリは、機能の外の、その概念のデータ取得を持つモジュールに置く
+- 別の機能のファクトリの import は、機能どうしの import を禁じる lint の規則（参照してよいのは、直下の入れ子の機能の公開口だけ）を設定して止める
+- 生のキーで別の機能のクエリを指すと、機能どうしの import を lint で制限していてもすり抜ける。ESLint を使うなら、`@tanstack/eslint-plugin-query`（5.96.0 以降）の
+  `prefer-query-options` を有効にし、生のキーの配列を検出するよう設定する（`recommended` には入っていない）。変数に入れたキー・`predicate` と、
+  同じファイルの `useQueryClient()`・`new QueryClient()` から辿れない client（import・引数・コールバックの `context.client`）での呼び出しは検出されない
 
 ## mutation
 
 - mutation の後は、関連するクエリを `invalidateQueries` で取り直すのを基本にする。レスポンスが更新後のエンティティを返すなら、
   詳細は `setQueryData` で書き込み、一覧など影響の広いものは invalidate する
 - invalidate の Promise は `onSuccess`・`onSettled` から return し、取り直しが終わるまで `isPending` を保つ
+- mutation を持つ機能が直接 invalidate・書き換えをするのは、参照してよいファクトリ（自分・直下の入れ子の機能・どの機能にも固有でないデータ）のクエリだけにする。
+  兄弟など、それ以外の機能のクエリは、両方を使う上位がコールバックを差し込んで取り直す。コールバックは、取り直す相手ではなく起きたこと（`onOrderPlaced` など）で名付ける
+- 差し込まれたコールバックは、`mutate(…, { onSuccess })` ではなく `useMutation` の `onSuccess`・`onSettled` から呼ぶ（`mutate` の側は、呼び出したコンポーネントがアンマウントされると呼ばれない）。
+  コールバックの Promise も、自分の invalidate と `Promise.all` でまとめて return する（差し込む上位の側も、invalidate の Promise を return する）
 - 楽観的更新は、表示する箇所が 1 つ（同じコンポーネントか `useMutationState` で届く範囲）なら `variables` を描く方式にし、
   複数の箇所へ一斉に反映したいときだけキャッシュを書き換える方式にする
 - キャッシュを書き換える方式では、`onMutate` の最初の `cancelQueries`・現在の値の退避・`setQueryData`・`onError` での復元・`onSettled` での invalidate をそろえて書く
