@@ -18,13 +18,45 @@ cd "$(git rev-parse --show-toplevel)"
 
 # 1 つずつ独立に実行する。&& で連ねると途中の出力が流れて末尾しか見えない。
 #
-# ツールが無い環境では、そのツールを使う検査だけを飛ばして黙って通す
+# 道具や origin/main が無い環境では、それを使う検査だけを飛ばして通す
 # （検査できないことを理由に止めても検査の質は上がらないため）。
+# `PRE_PUSH_REQUIRE_ALL=1` を付けると、飛ばした検査が 1 つでもあれば 0 以外で終わる。
+
+require_all="${PRE_PUSH_REQUIRE_ALL:-0}"
+case "$require_all" in
+  0 | 1) ;;
+  *)
+    echo "pre-push: PRE_PUSH_REQUIRE_ALL に指定できるのは 0 か 1 だけです（指定された値: $require_all）" >&2
+    exit 2
+    ;;
+esac
+
+skipped_checks=()
+
+# 検査を飛ばしたことを出し、`skipped_checks` に控える。
+#
+# @param $1 飛ばした検査
+# @param $2 飛ばした理由
+skip_check() {
+  echo "pre-push: $1を飛ばします（$2）"
+  skipped_checks+=("$1（$2）")
+}
+
+# 渡した道具のうち、この環境に無いものを標準出力へ書く。
+#
+# @param $@ 道具のコマンド名
+# @returns `<道具> が無い` を `、` でつないだもの。すべて揃っていれば空
+missing_tools_of() {
+  local tool missing=""
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null 2>&1 || missing="${missing:+$missing、}$tool が無い"
+  done
+  printf '%s' "$missing"
+}
 
 echo "pre-push: シェルスクリプトの構文と shellcheck"
-if ! command -v shellcheck >/dev/null 2>&1; then
-  echo "pre-push: shellcheck が無いため shellcheck は飛ばします（構文は見ます）"
-fi
+missing="$(missing_tools_of shellcheck)"
+[ -z "$missing" ] || skip_check "shellcheck の検査" "$missing"
 bash harness/githooks/lint-shell-scripts.sh --skip-missing-shellcheck
 
 # 常時ロードの上限と記録の集計は python3 / jq を使わないので、その有無で飛ばさない。
@@ -35,33 +67,44 @@ echo "pre-push: 記録の集計の判定表"
 bash harness/records/count-cases.sh
 
 # 判定表は、検出器の判定が変わっていないことを終了コードで示す。
-# いずれも python3 / jq を使うので、無い環境では飛ばす。
-if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-  bash harness/githooks/run-case-tables.sh
+# `CI` が空でなければ、判定表は道具の欠けで飛ばす行を NG にする（`case-table.sh` の `report_unrunnable`）。
+# サブシェルで渡すのは、後の検査の環境まで変えないため。
+missing="$(missing_tools_of python3 jq)"
+if [ -z "$missing" ]; then
+  (
+    [ "$require_all" = 0 ] || export CI=true
+    bash harness/githooks/run-case-tables.sh
+  )
 else
-  echo "pre-push: python3 / jq が無いため判定表は飛ばします"
+  skip_check "判定表" "$missing"
 fi
 
-# jq だけを使うので、判定表と別に jq の有無で飛ばす。
-if command -v jq >/dev/null 2>&1; then
-  if git rev-parse --verify -q origin/main >/dev/null; then
-    echo "pre-push: プラグインの版の上げ忘れ"
-    bash .github/scripts/check-plugin-version-bump.sh origin/main
-  else
-    echo "pre-push: origin/main が無いため版の上げ忘れの検査は飛ばします"
-  fi
+missing="$(missing_tools_of jq)"
+git rev-parse --verify -q origin/main >/dev/null || missing="${missing:+$missing、}origin/main が無い"
+if [ -z "$missing" ]; then
+  echo "pre-push: プラグインの版の上げ忘れ"
+  bash .github/scripts/check-plugin-version-bump.sh origin/main
 else
-  echo "pre-push: jq が無いため版の上げ忘れの検査は飛ばします"
+  skip_check "版の上げ忘れの検査" "$missing"
 fi
 
-# マニフェスト(マーケットプレイスとプラグイン)の検査。claude が無い環境では飛ばす。
+# マニフェスト(マーケットプレイスとプラグイン)の検査。
 # command が存在しないスクリプトを指していても通るので、配線は上の判定表が見る。
-if command -v claude >/dev/null 2>&1; then
+missing="$(missing_tools_of claude)"
+if [ -z "$missing" ]; then
   echo "pre-push: マーケットプレイスのマニフェスト"
   claude plugin validate --strict .
 
   echo "pre-push: プラグインのマニフェスト"
   claude plugin validate --strict plugins/harness-core
 else
-  echo "pre-push: claude が無いためマニフェストの検査は飛ばします"
+  skip_check "マニフェストの検査" "$missing"
 fi
+
+[ "$require_all" = 1 ] || exit 0
+[ "${#skipped_checks[@]}" -gt 0 ] || exit 0
+{
+  echo "pre-push: PRE_PUSH_REQUIRE_ALL=1 が付いているので、次の検査を飛ばしたままでは通しません"
+  printf '  - %s\n' "${skipped_checks[@]}"
+} >&2
+exit 1
