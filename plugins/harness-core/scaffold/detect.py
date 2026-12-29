@@ -273,6 +273,14 @@ def cargo_roots_of(root, is_tauri):
     return roots
 
 
+def has_root_xcode_project(root, tree):
+    """ルートの直下に *.xcodeproj / *.xcworkspace のディレクトリがあれば True を返す。
+
+    @param tree `scanned_tree_of` が root を歩いた結果
+    """
+    return any(path.parent == root for path in tree.xcode_projects)
+
+
 def has_swift_project(root, tree):
     """ルートに Package.swift か、*.xcodeproj / *.xcworkspace のディレクトリがあれば True を返す。
 
@@ -280,7 +288,7 @@ def has_swift_project(root, tree):
     """
     if os.path.isfile(root / "Package.swift"):
         return True
-    return any(path.parent == root for path in tree.xcode_projects)
+    return has_root_xcode_project(root, tree)
 
 
 def java_stacks(root, tree):
@@ -360,6 +368,26 @@ def xcode_project_paths(root, tree):
     return sorted(path.relative_to(root).as_posix() for path in tree.xcode_projects)
 
 
+def xcode_schemes_directory(project):
+    """*.xcodeproj / *.xcworkspace の、共有スキームを置くディレクトリのパスを返す。"""
+    return project / "xcshareddata" / "xcschemes"
+
+
+def xcode_scheme_candidates(root, tree):
+    """ルートに *.xcodeproj / *.xcworkspace があれば、歩いて見つけたものすべての、パスと共有スキームの名前を返す。ルートに無ければ空。
+
+    下のものも並べるのは、ルートの workspace が下の project を束ねるとき、スキームが project の側に置かれるため。
+
+    @param tree `scanned_tree_of` が root を歩いた結果
+    """
+    if not has_root_xcode_project(root, tree):
+        return []
+    return [
+        {"path": path, "schemes": sorted(scheme.stem for scheme in xcode_schemes_directory(root / path).glob("*.xcscheme"))}
+        for path in xcode_project_paths(root, tree)
+    ]
+
+
 def unreadable_manifests(root, read_manifests):
     """読もうとしたマニフェスト（{パス: 中身}）のうち、あるのに読めなかったものを ambiguous の項目で返す。"""
     unreadable = sorted(path.relative_to(root).as_posix() for path, manifest in read_manifests.items() if manifest is None)
@@ -405,7 +433,10 @@ def detect(root):
     ambiguous = unreadable_manifests(root, {**read_manifests, **dict.fromkeys(unreadable_build_files)})
     readable_cargo_manifests = {path: manifest for path, manifest in cargo_manifests.items() if manifest is not None}
     cargo_candidates = cargo_member_candidates(readable_cargo_manifests)
-    ambiguous += unreadable_directories(root, tree, [root, root / "src-tauri", *package_candidates, *cargo_candidates])
+    schemes = xcode_scheme_candidates(root, tree)
+    scheme_directories = [xcode_schemes_directory(root / candidate["path"]) for candidate in schemes]
+    probed = [root, root / "src-tauri", *package_candidates, *cargo_candidates, *scheme_directories]
+    ambiguous += unreadable_directories(root, tree, probed)
     managers = package_manager_candidates(root, package)
     package_manager = managers[0] if len(managers) == 1 else None
     runner = package_manager or "npm"
@@ -425,6 +456,8 @@ def detect(root):
     xcode_projects = [] if "swift" in stacks else xcode_project_paths(root, tree)
     if xcode_projects:
         ambiguous.append({"kind": "nested-xcode-project", "candidates": xcode_projects})
+    if schemes:
+        ambiguous.append({"kind": "xcode-scheme", "candidates": schemes})
     java_commands = maven_commands(root) + gradle_commands(root) if "java" in stacks else []
     if "java" in stacks:
         ambiguous += wrapper_ambiguities(root, java_commands)

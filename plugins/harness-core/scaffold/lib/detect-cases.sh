@@ -280,7 +280,7 @@ check '["swift"]' stacks_if_unambiguous "ルートの Package.swift で swift（
 
 new_fixture
 put App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
-check '["swift"]' stacks_if_unambiguous "ルートの *.xcodeproj で swift"
+check '["swift"]' stacks "ルートの *.xcodeproj で swift"
 
 new_fixture
 put App.xcworkspace/contents.xcworkspacedata '<Workspace version = "1.0"></Workspace>'
@@ -614,7 +614,7 @@ mkdir -p "$work/unreadable-directory"
 cat >"$work/unreadable-directory/sitecustomize.py" <<'PY'
 import os
 
-unlistable_names = {"unreadable"}
+unlistable_names = {"unreadable", "xcschemes"}
 unsearchable_names = {*unlistable_names, "unsearchable", "src-tauri"}
 real_scandir = os.scandir
 real_stat = os.stat
@@ -873,6 +873,55 @@ mkdir -p "$work/no-git"
 new_fixture
 with_origin "https://github.com/o/r.git"
 report_case 'null' "$(PATH="$(path_without git "$work/no-git")" detected github)" "git が無ければ github は null"
+
+# Xcode の共有スキーム
+
+new_fixture
+put 'App.xcodeproj/xcshareddata/xcschemes/My App.xcscheme' '<Scheme/>'
+put App.xcodeproj/xcshareddata/xcschemes/Core.xcscheme '<Scheme/>'
+put App.xcodeproj/xcshareddata/xcschemes/.DS_Store ''
+put App.xcodeproj/xcuserdata/me.xcuserdatad/xcschemes/Private.xcscheme '<Scheme/>'
+check '[{"kind":"xcode-scheme","candidates":[{"path":"App.xcodeproj","schemes":["Core","My App"]}]}]' ambiguous \
+  "ルートに *.xcodeproj があれば、共有スキームだけを名前の順に並べて ambiguous xcode-scheme"
+
+new_fixture
+put App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+check '[{"kind":"xcode-scheme","candidates":[{"path":"App.xcodeproj","schemes":[]}]}]' ambiguous \
+  "共有スキームが無くても、schemes を空にして xcode-scheme に出す"
+
+new_fixture
+put App.xcworkspace/xcshareddata/xcschemes/All.xcscheme '<Scheme/>'
+put App.xcodeproj/xcshareddata/xcschemes/App.xcscheme '<Scheme/>'
+put Pods/Pods.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+check '[{"kind":"xcode-scheme","candidates":[{"path":"App.xcodeproj","schemes":["App"]},{"path":"App.xcworkspace","schemes":["All"]},{"path":"Pods/Pods.xcodeproj","schemes":[]}]}]' ambiguous \
+  "workspace と project が並べば（CocoaPods）、どちらも置かれたスキームとともにパスの順に出す"
+
+new_fixture
+put App.xcworkspace/contents.xcworkspacedata '<Workspace version = "1.0"></Workspace>'
+put App/App.xcodeproj/xcshareddata/xcschemes/App.xcscheme '<Scheme/>'
+check '[{"kind":"xcode-scheme","candidates":[{"path":"App.xcworkspace","schemes":[]},{"path":"App/App.xcodeproj","schemes":["App"]}]}]' ambiguous \
+  "ルートの workspace が下の project を束ねていれば、下の project のスキームも候補に出す"
+
+new_fixture
+put ios/App.xcodeproj/xcshareddata/xcschemes/App.xcscheme '<Scheme/>'
+check '["nested-xcode-project"]' ambiguous_kinds "Xcode プロジェクトがルートより下だけなら xcode-scheme を出さない"
+
+new_fixture
+put Package.swift '// swift-tools-version:5.9'
+put App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+check '["xcode-scheme"]' ambiguous_kinds "ルートに Package.swift があっても、ルートの *.xcodeproj のスキームは聞く"
+
+new_fixture
+put Package.swift '// swift-tools-version:5.9'
+put App.xcodeproj/project.pbxproj '// !$*UTF8*$!'
+check '["swift build","swift test"]' check_commands "ルートに Package.swift と *.xcodeproj があれば、検査コマンドは swift の 2 つだけ"
+
+new_fixture
+put App.xcodeproj/xcshareddata/xcschemes/App.xcscheme '<Scheme/>'
+put App/App.xcodeproj/xcshareddata/xcschemes/App.xcscheme '<Scheme/>'
+report_case '["unreadable-directory","unreadable-directory","xcode-scheme"]' \
+  "$(ambiguous_without_permission | python3 -c 'import json,sys; print(json.dumps([item["kind"] for item in json.load(sys.stdin)], separators=(",", ":")))' 2>/dev/null || printf 'error(json)')" \
+  "共有スキームの置き場を読めなければ、schemes を空で出すだけにせず unreadable-directory にも出す"
 
 # tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
 new_fixture

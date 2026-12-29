@@ -58,6 +58,9 @@ ScopedRulesTarget = "../rules"
 ExecutableMode = 0o755
 PrePushPath = "harness/githooks/pre-push"
 StackChecksPath = ".github/workflows/stack-checks.yml"
+MacosStackChecksPath = ".github/workflows/stack-checks-macos.yml"
+# macOS にしか無いツール。検査コマンドは MacosStackChecksPath で走らせる
+MacosTools = frozenset({"xcodebuild"})
 StackGithooksWorkflowPath = ".github/workflows/stack-githooks.yml"
 CiStepKeys = {"name", "run"}
 ActionsExpressionOpener = "${{"
@@ -96,6 +99,7 @@ ResolvingAnswer = {
     "unreadable-directory": "check_commands",
     "gradle-wrapper": "check_commands",
     "unexecutable-wrapper": "check_commands",
+    "xcode-scheme": "check_commands",
 }
 
 
@@ -252,18 +256,30 @@ def tool_of(command):
 
 
 class CiChecks(NamedTuple):
-    """stack-checks.yml に置く準備手順と検査コマンド、CI に入れなかった検査コマンド。"""
+    """1 つのワークフローに置く準備手順と検査コマンド、CI に入れなかった検査コマンド。"""
 
     setup_steps: list
     commands: list
     unprepared: dict
 
 
-def ci_checks(library, values):
-    """CI で走らせる準備手順と検査コマンド、準備手順が無いツールを返す（ライブラリは library_problems を通ったもの）。"""
+def ci_checks_by_workflow(library, values):
+    """検査コマンドを走らせるワークフローのパスごとに `CiChecks` を返す（ライブラリは library_problems を通ったもの）。"""
     setups = [read_stack(stack_dir).get("ci_setup", {}) for stack_dir in selected_stacks(library, values["stacks"])]
-    steps, prepared, unprepared = [], [], {}
+    commands = {StackChecksPath: [], MacosStackChecksPath: []}
     for command in values["check_commands"]:
+        path = MacosStackChecksPath if tool_of(command) in MacosTools else StackChecksPath
+        commands[path].append(command)
+    return {path: ci_checks(setups, own) for path, own in commands.items()}
+
+
+def ci_checks(setups, commands):
+    """commands のうち準備手順のあるものとその準備手順、準備手順が無いツールを返す。
+
+    @param setups 選んだスタックの `ci_setup`（スタックの順）
+    """
+    steps, prepared, unprepared = [], [], {}
+    for command in commands:
         tool = tool_of(command)
         has_setup = any(tool in setup for setup in setups)
         if not has_setup:
@@ -282,7 +298,7 @@ def workflow_step(name, run):
 
 
 def stack_check_steps(steps, commands):
-    """stack-checks.yml の checkout の後に置く step を返す。"""
+    """検査コマンドを走らせるワークフローの、checkout の後に置く step を返す。"""
     setup = [workflow_step(step["name"], step["run"]) for step in steps]
     checks = [workflow_step(command, command) for command in commands]
     return "\n\n".join(setup + checks)
@@ -379,7 +395,7 @@ def generated_files(library, values, templates=Templates):
                 imported_rule_names.append(name)
     files.update(stack_githooks_files(library, values["stacks"]))
     placeholders = placeholder_values(values, imported_rule_names)
-    ci = ci_checks(library, values)
+    ci_by_workflow = ci_checks_by_workflow(library, values)
     githooks_entries = stack_githooks_entries(library, values["stacks"])
     for template in sorted(path for path in templates.rglob("*") if path.is_file()):
         relative = template.relative_to(templates).as_posix()
@@ -398,7 +414,8 @@ def generated_files(library, values, templates=Templates):
             if not githooks_entries:
                 continue
             own = {**placeholders, "stack_githooks_steps": stack_githooks_steps(githooks_entries)}
-        if path == StackChecksPath:
+        if path in ci_by_workflow:
+            ci = ci_by_workflow[path]
             if not ci.commands:
                 continue
             own = {**placeholders, "stack_check_steps": stack_check_steps(ci.setup_steps, ci.commands)}
@@ -583,10 +600,10 @@ def planned_entries(root, library, values):
         for stack in values["stacks"]
         if not (library / stack).is_dir()
     ]
-    unprepared = ci_checks(library, values).unprepared
     ci_unprepared = [
         {"path": f"ci_setup/{tool}", "action": "ci-unprepared", "reason": f"library に {tool} の CI の準備手順が無い（pre-push だけで走らせる）: {', '.join(commands)}"}
-        for tool, commands in unprepared.items()
+        for ci in ci_checks_by_workflow(library, values).values()
+        for tool, commands in ci.unprepared.items()
     ]
     return sorted(entries, key=lambda entry: entry["path"]) + unsupported + ci_unprepared
 
