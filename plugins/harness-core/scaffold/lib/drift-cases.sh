@@ -204,8 +204,11 @@ report_case 'perf.yml=missing' "$(form_label_mismatches_in_fixture forms/perf.ym
   "種類の表の行に対応するフォームが無ければ食い違い"
 report_case 'epic.yml=flow:feature' "$(form_label_mismatches_in_fixture forms/epic.yml $'labels: [epic, "flow:feature"]\nbody:')" \
   "種類の表に無いフォームに flow:* が付いていたら、labels を [..] で書いていても食い違い"
+report_case 'perf.yml=none' "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - workflow:perf\nbody:')" \
+  "flow: を途中に含むだけのラベルは、種類のラベルに数えない"
 report_case 'feature.yml=flow:feature,perf.yml=flow:perf' "$(form_label_mismatches_in_fixture SKILL.md '表の無い文書')" \
   "種類の表の行を読めなければ、flow:* の付いたフォームがすべて食い違い"
+# `scaffold/templates` の写しは、上の同一性の行が元と揃うことを見るので、ここでは当てない。
 report_case none "$(python3 "$issue_form_label_mismatches" "$plugin_root/skills/implementation-flow/SKILL.md" "$repo_root/.github/ISSUE_TEMPLATE" 2>&1)" \
   "agent-harness の Issue フォームの flow:* は、implementation-flow の種類の表と 1 対 1 で合う"
 

@@ -1,4 +1,4 @@
-"""Issue フォームに付いた `flow:*` ラベルのうち、implementation-flow の「作業の種類」の表と合わないフォームを書く。"""
+"""Issue フォームのうち、`flow:*` ラベルが implementation-flow の「作業の種類」の表と合わないものを書く。"""
 
 import os
 import re
@@ -8,7 +8,7 @@ import sys
 KIND_ROW = re.compile(r"^\| `(flow:[^`]+)` \| \[`([^`]+)\.md`\]", re.MULTILINE)
 # 最上位の `labels:` から次の最上位のキーの前まで。`- ` の並びと `[..]` のどちらの書き方も入る。
 LABELS_BLOCK = re.compile(r"^labels:.*?(?=^\w|\Z)", re.MULTILINE | re.DOTALL)
-FLOW_LABEL = re.compile(r"flow:[^\s,\]\"']+")
+FLOW_LABEL = re.compile(r"(?<![^\s,\[\"'])flow:[^\s,\]\"']+")
 
 
 def issue_form_label_mismatches(skill_path: str, forms_dir: str) -> list[str]:
