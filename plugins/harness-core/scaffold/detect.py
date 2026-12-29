@@ -38,7 +38,7 @@ def read_json(path):
 
     @returns 読んだ object。ファイルが無ければ空の dict、あるのに読めない・object でなければ None
     """
-    if not path.is_file():
+    if not os.path.isfile(path):
         return {}
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -50,7 +50,7 @@ def read_json(path):
 def pnpm_workspace_globs(root):
     """pnpm-workspace.yaml の `packages:` のブロック形式（`  - '<glob>'`）の glob を返す。"""
     path = root / "pnpm-workspace.yaml"
-    if not path.is_file():
+    if not os.path.isfile(path):
         return []
     globs = []
     inside = False
@@ -68,13 +68,44 @@ def pnpm_workspace_globs(root):
     return globs
 
 
-def matching_manifests(root, globs, manifest_name):
-    """glob に当たるディレクトリの <manifest_name> を返す。glob の `.` はルート自身。"""
-    found = []
+def member_candidates(root, globs):
+    """workspace の glob に当たるパスを返す。glob の `.` はルート自身。glob の綴りを root につないだパスも含む。
+
+    `Path.glob` は読めない親を黙って飛ばすので、当たったパスだけでは `blocking_directory` がその親を見つけられない。
+    それで見つかる親は、glob の最初の `*` より前のものまで。`build/*/packages/*` の 1 つ目の `*` に当たる読めないディレクトリは、候補に出ない。
+    """
+    candidates = []
     for pattern in globs:
-        directories = [root] if pattern in (".", "./") else root.glob(pattern)
-        found.extend(directory / manifest_name for directory in directories if (directory / manifest_name).is_file())
-    return found
+        candidates.extend([root] if pattern in (".", "./") else [root / pattern, *root.glob(pattern)])
+    return candidates
+
+
+def is_entry_denied(directory):
+    """directory に入るのを権限で拒まれれば True を返す。途中のディレクトリに拒まれたときも True で、無いときは False。"""
+    try:
+        os.stat(os.path.join(directory, "."))
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def blocking_directory(root, directory):
+    """root から directory までのうち、入るのを最初に拒んだディレクトリを返す。拒まれなければ、途中か directory 自身が無いときも含めて None。
+
+    上から順に辿るのは directory に入れないと分かってからにする。候補は数万になりうるので、すべてを辿ると遅い。
+    """
+    if not is_entry_denied(directory):
+        return None
+    steps = directory.relative_to(root).parts
+    descending = (root.joinpath(*steps[:depth]) for depth in range(len(steps) + 1))
+    return next((passed for passed in descending if is_entry_denied(passed)), None)
+
+
+def existing_manifests(directories, manifest_name):
+    """directories の直下の manifest_name のうち、ファイルとして在るもののパスを返す。リンク切れは含まない。"""
+    return [directory / manifest_name for directory in directories if os.path.isfile(directory / manifest_name)]
 
 
 def read_toml(path):
@@ -82,7 +113,7 @@ def read_toml(path):
 
     @returns 読んだ table。ファイルが無ければ空の dict、あるのに読めなければ None
     """
-    if not path.is_file():
+    if not os.path.isfile(path):
         return {}
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
@@ -90,13 +121,13 @@ def read_toml(path):
         return None
 
 
-def cargo_members(cargo_manifests):
-    """読んだ Cargo.toml（{パス: 中身}）の `workspace.members` の glob に当たる Cargo.toml を返す。"""
-    found = []
+def cargo_member_candidates(cargo_manifests):
+    """読んだ Cargo.toml（{パス: 中身}）の `workspace.members` の glob ごとの `member_candidates` をまとめて返す。"""
+    candidates = []
     for path, manifest in cargo_manifests.items():
         globs = manifest.get("workspace", {}).get("members", [])
-        found.extend(matching_manifests(path.parent, globs, "Cargo.toml"))
-    return found
+        candidates.extend(member_candidates(path.parent, globs))
+    return candidates
 
 
 class ScannedTree(NamedTuple):
@@ -132,7 +163,7 @@ def package_manager_candidates(root, package):
     is_declared = isinstance(declared, str) and declared != ""
     if is_declared:
         return [declared.split("@", 1)[0]]
-    return sorted({manager for name, manager in Lockfiles.items() if (root / name).is_file()})
+    return sorted({manager for name, manager in Lockfiles.items() if os.path.isfile(root / name)})
 
 
 def script_commands(scripts, runner):
@@ -148,7 +179,7 @@ def cargo_commands(root, cargo_roots):
     """Cargo のルートごとに fmt・clippy・test の検査コマンドを並べる。"""
     commands = []
     for cargo_root in cargo_roots:
-        locked = " --locked" if (cargo_root / "Cargo.lock").is_file() else ""
+        locked = " --locked" if os.path.isfile(cargo_root / "Cargo.lock") else ""
         manifest = "" if cargo_root == root else f" --manifest-path {(cargo_root / 'Cargo.toml').relative_to(root).as_posix()}"
         commands += [
             f"cargo fmt{manifest} --check",
@@ -168,21 +199,21 @@ def github_of(root):
     return matched.group(1) if matched else None
 
 
-def workspace_members(root, package, workspace_globs):
-    """pnpm-workspace.yaml の `packages` と package.json の `workspaces` の glob に当たる package.json を返す。
+def workspace_member_candidates(root, package, workspace_globs):
+    """pnpm-workspace.yaml の `packages` と package.json の `workspaces` の glob の `member_candidates` を返す。
 
     @param package ルートの package.json の中身
     @param workspace_globs pnpm-workspace.yaml の `packages` の glob
     """
     declared = package.get("workspaces", [])
     package_json_globs = declared if isinstance(declared, list) else []
-    return matching_manifests(root, workspace_globs + package_json_globs, "package.json")
+    return member_candidates(root, workspace_globs + package_json_globs)
 
 
 def cargo_roots_of(root, is_tauri):
     """スタックとして数える Cargo.toml のあるディレクトリ（ルートと、tauri のときの src-tauri）を返す。"""
-    roots = [root] if (root / "Cargo.toml").is_file() else []
-    has_tauri_crate = is_tauri and (root / "src-tauri" / "Cargo.toml").is_file()
+    roots = [root] if os.path.isfile(root / "Cargo.toml") else []
+    has_tauri_crate = is_tauri and os.path.isfile(root / "src-tauri" / "Cargo.toml")
     if has_tauri_crate:
         roots.append(root / "src-tauri")
     return roots
@@ -193,7 +224,7 @@ def has_swift_project(root, tree):
 
     @param tree `scanned_tree_of` が root を歩いた結果
     """
-    if (root / "Package.swift").is_file():
+    if os.path.isfile(root / "Package.swift"):
         return True
     return any(path.parent == root for path in tree.xcode_projects)
 
@@ -204,7 +235,7 @@ def java_stacks(root, tree):
     @param tree `scanned_tree_of` が root を歩いた結果
     @returns (スタックの集合, 読めなかったビルドファイルのパスの一覧)。ルートにビルドファイルが無い・*.java が無ければ (空, 空)
     """
-    has_root_build_file = any((root / name).is_file() for name in JavaRootBuildFiles)
+    has_root_build_file = any(os.path.isfile(root / name) for name in JavaRootBuildFiles)
     is_java = has_root_build_file and tree.has_java_source
     if not is_java:
         return set(), []
@@ -227,13 +258,13 @@ def javascript_stacks(root, packages):
 
     @param packages ルートと workspace の package.json のパスから中身への対応
     """
-    if not (root / "package.json").is_file():
+    if not os.path.isfile(root / "package.json"):
         return set()
     dependencies = {}
     for manifest in packages.values():
         dependencies.update(manifest.get("dependencies", {}))
         dependencies.update(manifest.get("devDependencies", {}))
-    is_typescript = (root / "tsconfig.json").is_file() or "typescript" in dependencies
+    is_typescript = os.path.isfile(root / "tsconfig.json") or "typescript" in dependencies
     stacks = {"typescript" if is_typescript else "javascript"}
     if "react" in dependencies:
         stacks.add("react")
@@ -246,7 +277,7 @@ def javascript_stacks(root, packages):
         stacks.add("tanstack-query")
     if "@cucumber/cucumber" in dependencies:
         stacks.add("cucumber")
-    has_cdk_app = any((path.parent / "cdk.json").is_file() for path in packages)
+    has_cdk_app = any(os.path.isfile(path.parent / "cdk.json") for path in packages)
     uses_typescript_cdk = is_typescript and "aws-cdk-lib" in dependencies and has_cdk_app
     if uses_typescript_cdk:
         stacks.add("aws-cdk")
@@ -277,23 +308,26 @@ def unreadable_manifests(root, read_manifests):
     return [{"kind": "unreadable-manifest", "path": path} for path in unreadable]
 
 
-def unreadable_directories(root, tree):
+def unreadable_directories(root, tree, probed):
     """中を読めなかったディレクトリを、`path` の順に ambiguous の項目で返す。`path` は root からの相対パスで、root 自身は `.`。
 
     @param tree `scanned_tree_of` が root を歩いた結果
+    @param probed 歩いた結果とは別に、中のファイルの有無を確かめたディレクトリのパス
     """
-    unreadable = sorted(path.relative_to(root).as_posix() for path in tree.unreadable_directories)
+    blocking = {blocking_directory(root, directory) for directory in probed} - {None}
+    unreadable = sorted(path.relative_to(root).as_posix() for path in blocking.union(tree.unreadable_directories))
     return [{"kind": "unreadable-directory", "path": path} for path in unreadable]
 
 
 def detect(root):
     """root を調べた結果を、出力する JSON の形の dict で返す。"""
-    is_tauri = (root / "src-tauri" / "tauri.conf.json").is_file()
+    is_tauri = os.path.isfile(root / "src-tauri" / "tauri.conf.json")
     root_package_path = root / "package.json"
     root_package = read_json(root_package_path)
     package = root_package or {}
     workspace_globs = pnpm_workspace_globs(root)
-    members = {path: read_json(path) for path in workspace_members(root, package, workspace_globs)}
+    package_candidates = workspace_member_candidates(root, package, workspace_globs)
+    members = {path: read_json(path) for path in existing_manifests(package_candidates, "package.json")}
     cargo_paths = [cargo_root / "Cargo.toml" for cargo_root in cargo_roots_of(root, is_tauri)]
     cargo_manifests = {path: read_toml(path) for path in cargo_paths}
     read_manifests = {root_package_path: root_package, **members, **cargo_manifests}
@@ -311,21 +345,22 @@ def detect(root):
     stacks |= found_java_stacks
 
     ambiguous = unreadable_manifests(root, {**read_manifests, **dict.fromkeys(unreadable_build_files)})
-    ambiguous += unreadable_directories(root, tree)
+    readable_cargo_manifests = {path: manifest for path, manifest in cargo_manifests.items() if manifest is not None}
+    cargo_candidates = cargo_member_candidates(readable_cargo_manifests)
+    ambiguous += unreadable_directories(root, tree, [root, root / "src-tauri", *package_candidates, *cargo_candidates])
     managers = package_manager_candidates(root, package)
     package_manager = managers[0] if len(managers) == 1 else None
     runner = package_manager or "npm"
     if len(managers) > 1:
         ambiguous.append({"kind": "package-manager", "candidates": managers})
-    unreadable_workspace = (root / "pnpm-workspace.yaml").is_file() and not workspace_globs
+    unreadable_workspace = os.path.isfile(root / "pnpm-workspace.yaml") and not workspace_globs
     if unreadable_workspace:
         ambiguous.append({"kind": "pnpm-workspace", "candidates": ["pnpm-workspace.yaml"]})
     scripts = package.get("scripts", {})
     has_only_watch_test = "test" in scripts and "test:run" not in scripts
     if has_only_watch_test:
         ambiguous.append({"kind": "test-script", "candidates": [f"{runner} run test"]})
-    readable_cargo_manifests = {path: manifest for path, manifest in cargo_manifests.items() if manifest is not None}
-    counted = {*read_manifests, *cargo_members(readable_cargo_manifests)}
+    counted = {*read_manifests, *existing_manifests(cargo_candidates, "Cargo.toml")}
     nested = nested_manifests(root, counted, tree)
     if nested:
         ambiguous.append({"kind": "nested-manifest", "candidates": nested})

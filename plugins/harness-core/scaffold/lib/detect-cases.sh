@@ -545,23 +545,78 @@ put build.gradle.kts 'plugins { kotlin("jvm"); id("org.springframework.boot") ve
 put src/main/kotlin/com/example/App.kt 'package com.example'
 check '["typescript"]' stacks "*.java の無い Kotlin の Spring Boot は java にも spring-boot にも数えない"
 
-# 名前が unreadable のディレクトリだけ読めない Python を、sitecustomize で os.scandir を差し替えて作る。
+# 権限の無いディレクトリを、sitecustomize で os.scandir・os.stat・os.lstat を差し替えて作る。中を一覧も stat も
+# できないのは名前が unreadable のもの、一覧はできて中を stat できないのは unsearchable と src-tauri のもの。
+# Python 3.13 の pathlib は import した時点の os.scandir を glob に使うので、差し替える前に import しない。
 # chmod 000 にはしない。root で走らせると読めてしまい、読めない状態にならない
 mkdir -p "$work/unreadable-directory"
 cat >"$work/unreadable-directory/sitecustomize.py" <<'PY'
 import os
 
+unlistable_names = {"unreadable"}
+unsearchable_names = {*unlistable_names, "unsearchable", "src-tauri"}
 real_scandir = os.scandir
+real_stat = os.stat
+real_lstat = os.lstat
 
 
 def scandir(path="."):
-    if os.path.basename(path) == "unreadable":
+    if os.path.basename(os.path.normpath(path)) in unlistable_names:
         raise PermissionError(13, "Permission denied", path)
     return real_scandir(path)
 
 
+def is_present(path):
+    """差し替える前の lstat で見て、path が在れば True を返す。"""
+    try:
+        real_lstat(path)
+    except OSError:
+        return False
+    return True
+
+
+def is_inside_unsearchable(path):
+    """path の祖先のどれかが、実在する unsearchable_names のディレクトリなら True を返す。
+
+    @param path stat か lstat に渡されたパス、またはファイル記述子
+    """
+    directory = "" if isinstance(path, int) else os.path.dirname(path)
+    while os.path.basename(directory) != "":
+        denies_search = os.path.basename(directory) in unsearchable_names and is_present(directory)
+        if denies_search:
+            return True
+        directory = os.path.dirname(directory)
+    return False
+
+
+def stat(path, *args, **kwargs):
+    if is_inside_unsearchable(path):
+        raise PermissionError(13, "Permission denied", path)
+    return real_stat(path, *args, **kwargs)
+
+
+def lstat(path, *args, **kwargs):
+    if is_inside_unsearchable(path):
+        raise PermissionError(13, "Permission denied", path)
+    return real_lstat(path, *args, **kwargs)
+
+
 os.scandir = scandir
+os.stat = stat
+os.lstat = lstat
 PY
+
+# 権限の無いディレクトリのある Python で detect.py を当て、ambiguous を書く。0 以外で終わったら `exit=<N> <例外の型>`。
+ambiguous_without_permission() {
+  local output status
+  output="$(PYTHONPATH="$work/unreadable-directory" python3 "$detect" "$fixture" 2>"$work/stderr")"
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    printf 'exit=%s %s' "$status" "$(tail -n 1 "$work/stderr" | cut -d: -f1)"
+    return 0
+  fi
+  printf '%s' "$output" | python3 -c "$projector" ambiguous
+}
 
 new_fixture
 put data/unreadable/package.json '{"name":"unreadable"}'
@@ -585,8 +640,71 @@ report_case '[{"kind":"unreadable-directory","path":"a/unreadable"},{"kind":"unr
 fixture="$work/unreadable"
 new_fixture
 report_case '[{"kind":"unreadable-directory","path":"."}]' \
-  "$(detected ambiguous "$work/unreadable-directory")" "ルート自身を読めなければ path は ."
+  "$(ambiguous_without_permission)" "ルート自身を読めなければ path は ."
+
+fixture="$work/unsearchable"
+new_fixture
+report_case '[{"kind":"unreadable-directory","path":"."}]' \
+  "$(ambiguous_without_permission)" "ルート自身が一覧だけできれば path は ."
 fixture="$work/repo"
+
+new_fixture
+put package.json '{"workspaces":["packages/*"]}'
+put packages/unreadable/package.json '{}'
+put tools/x/package.json '{}'
+report_case '[{"kind":"unreadable-directory","path":"packages/unreadable"},{"kind":"nested-manifest","candidates":["tools/x/package.json"]}]' \
+  "$(ambiguous_without_permission)" "package.json の workspaces が読めないディレクトリに当たれば unreadable-directory で、読める所の入れ子も出る"
+
+new_fixture
+put package.json '{}'
+put pnpm-workspace.yaml $'packages:\n  - \'packages/*\''
+put packages/unreadable/package.json '{}'
+report_case '[{"kind":"unreadable-directory","path":"packages/unreadable"}]' \
+  "$(ambiguous_without_permission)" "pnpm-workspace.yaml の packages が読めないディレクトリに当たれば unreadable-directory"
+
+new_fixture
+put Cargo.toml $'[workspace]\nmembers = ["crates/*"]'
+put crates/unsearchable/Cargo.toml '[package]'
+report_case '[{"kind":"unreadable-directory","path":"crates/unsearchable"},{"kind":"nested-manifest","candidates":["crates/unsearchable/Cargo.toml"]}]' \
+  "$(ambiguous_without_permission)" "Cargo の workspace.members が一覧だけできるディレクトリに当たれば unreadable-directory"
+
+new_fixture
+put package.json '{}'
+put src-tauri/tauri.conf.json '{}'
+report_case '[{"kind":"unreadable-directory","path":"src-tauri"}]' \
+  "$(ambiguous_without_permission)" "src-tauri が一覧だけできれば unreadable-directory"
+
+new_fixture
+put package.json '{"workspaces":["build/*"]}'
+put build/unreadable/package.json '{}'
+report_case '[{"kind":"unreadable-directory","path":"build/unreadable"}]' \
+  "$(ambiguous_without_permission)" "走査しない build の下でも、workspaces が当たった読めないディレクトリは unreadable-directory"
+
+new_fixture
+put package.json '{"workspaces":["build/unreadable/*"]}'
+put build/unreadable/app/package.json '{}'
+report_case '[{"kind":"unreadable-directory","path":"build/unreadable"}]' \
+  "$(ambiguous_without_permission)" "workspaces の glob の親を読めなければ、走査しない build の下でも親を unreadable-directory に出す"
+
+new_fixture
+put package.json '{"workspaces":["unreadable/foo/bar"]}'
+put unreadable/foo/bar/package.json '{}'
+report_case '[{"kind":"unreadable-directory","path":"unreadable"}]' \
+  "$(ambiguous_without_permission)" "workspaces の途中のディレクトリを読めなければ、拒んでいるディレクトリだけを出す"
+
+new_fixture
+put Cargo.toml $'[workspace]\nmembers = ["crates/*"]'
+mkdir -p "$fixture/crates/a"
+ln -s missing "$fixture/crates/a/Cargo.toml"
+check '[{"kind":"nested-manifest","candidates":["crates/a/Cargo.toml"]}]' ambiguous \
+  "workspace.members に当たるリンク切れの Cargo.toml は nested-manifest に出る"
+
+new_fixture
+put package.json '{"workspaces":["packages/*"]}'
+mkdir -p "$fixture/packages/a"
+ln -s missing "$fixture/packages/a/package.json"
+check '[{"kind":"nested-manifest","candidates":["packages/a/package.json"]}]' ambiguous \
+  "workspaces に当たるリンク切れの package.json は nested-manifest に出る"
 
 # tomllib を import できない Python を、sitecustomize で sys.modules["tomllib"] を None にして作る
 new_fixture
