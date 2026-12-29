@@ -97,7 +97,7 @@ SH
   chmod +x "$1" || exit 1
 }
 
-# `CHROME_BIN` に渡す偽の Chrome。`--version` には 0 で答える。
+# `CHROME_BIN` に渡す偽の Chrome。
 start_failing_chrome="$work/start-failing-chrome"
 place_failing_chrome "$start_failing_chrome" 0 '偽の Chrome は起動しません'
 
