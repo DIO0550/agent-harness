@@ -5,7 +5,8 @@
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
 # （`moved_section_reference_count.py`）を見る。規約のファイルへの名指しが実在する規約を指すか
 # （`unresolved_rule_references.py`）も見る。プラグインのスキル・エージェント・フック（判定表の `*-cases.*` を除く）に、
-# 他リポジトリの固有名（design-composer・tightrope・d-market）と PR 番号が残っていないかも数える（PR 番号は、templates と各スタックの rules・githooks でも数える）。
+# 他リポジトリの固有名（design-composer・tightrope・d-market）と PR 番号が残っていないかも数える
+# （PR 番号は、templates と各スタックの rules・githooks でも数える）。
 # プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
 # agent-harness に実在するかも数える。`harness-init` が検出するパッケージマネージャと、スタックから決まる
 # 道具（cargo・Maven・Gradle・SwiftPM）に、`release-age.md` の表の行があるかも見る。Issue フォームの `flow:*` が
@@ -596,6 +597,24 @@ report_case 0 "$(plugin_lines_with -i 'design.composer')" "${plugin_range}に de
 report_case 0 "$(plugin_lines_with -i -F 'tightrope')" "${plugin_range}に tightrope が無い"
 report_case 0 "$(plugin_lines_with -i -F 'd-market')" "${plugin_range}に d-market が無い"
 report_case 0 "$(plugin_lines_with -E 'pr-[0-9]{2,}')" "${plugin_range}に 2 桁以上の pr-<番号> が無い"
+
+# スキル・エージェント・フックと、フックの判定表に綴りを 1 行ずつ置いたフィクスチャで、`plugin_lines_with` の出力を書く。
+#
+# @param $1 置いて探す綴り
+plugin_lines_with_in_fixture() {
+  local fixture
+  fixture="$(mktemp -d "$work/plugin-lines.XXXXXX")" || exit 1
+  local plugin_root="$fixture"
+  mkdir -p "$fixture/skills/some-skill" "$fixture/agents" "$fixture/hooks/lib"
+  printf '%s\n' "$1" >"$fixture/skills/some-skill/SKILL.md"
+  printf '%s\n' "$1" >"$fixture/agents/agent.md"
+  printf '%s\n' "$1" >"$fixture/hooks/hook.sh"
+  printf '%s\n' "$1" >"$fixture/hooks/lib/x-cases.sh"
+  plugin_lines_with -F "$1"
+}
+
+report_case 3 "$(plugin_lines_with_in_fixture 'other-repository')" \
+  "綴りを含む行は、スキル・エージェント・フックのどれも数え、判定表（*-cases.*）の行は数えない"
 
 # common 以外のスタックの rules で、判例を名指す行の数。スタックのフォルダが無ければ 0。
 stack_rules_lines_naming_case_law() {
