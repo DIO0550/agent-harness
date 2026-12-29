@@ -10,7 +10,7 @@
 - ルートに `package.json` があれば `package_manager`。`null` なら `ambiguous` の `package-manager` の候補すべて。候補も無ければ `確かめられない` とし、npm・pnpm・yarn・bun の行を渡す
 - `stacks` に `rust` があれば cargo、`java` があればルートのビルドファイルに合わせて Maven か Gradle、`swift` があれば SwiftPM
 - `stacks` に出なくても、Gradle・Maven・SwiftPM の宣言があれば、その道具として判定する
-- `nested-manifest` の候補と、表に無い道具(Python など)の宣言は、`確かめられない` として名前を挙げる
+- `nested-manifest` の候補と、`unreadable-directory` の `path` と、表に無い道具(Python など)の宣言は、`確かめられない` として名前を挙げる
 
 `package.json` と `Cargo.toml` 以外の宣言は、下位のフォルダも含めて次で探す。
 
