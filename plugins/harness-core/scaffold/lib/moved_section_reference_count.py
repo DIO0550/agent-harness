@@ -4,9 +4,10 @@ import os
 import re
 import sys
 
-# 隣の `documents_under.py` を読み込んでも `__pycache__` を作業ツリーに作らない。
+# 隣のモジュールを読み込んでも `__pycache__` を作業ツリーに作らない。
 sys.dont_write_bytecode = True
 from documents_under import documents_under
+from rule_paths_under import rule_paths_under
 
 REFERENCE = re.compile(r"rules/([A-Za-z0-9_/-]+\.md)`?(?:[ \t]*の[ \t]*)?((?:「[^」]+」)+)")
 SECTION_NAME = re.compile(r"「([^」]+)」")
@@ -30,15 +31,9 @@ def headings_by_rule(rules_dir: str) -> dict[str, set[str]]:
     @param rules_dir 見出しを引く規約のディレクトリ
     """
     headings = {}
-    for directory, _, files in sorted(os.walk(rules_dir)):
-        for name in sorted(files):
-            if not name.endswith(".md"):
-                continue
-
-            path = os.path.join(directory, name)
-            lines = open(path, encoding="utf-8").read().split("\n")
-            rule = os.path.relpath(path, rules_dir).replace(os.sep, "/")
-            headings[rule] = {normalized(match.group(1).strip()) for match in map(HEADING.fullmatch, lines) if match}
+    for rule in rule_paths_under(rules_dir):
+        lines = open(os.path.join(rules_dir, rule), encoding="utf-8").read().split("\n")
+        headings[rule] = {normalized(match.group(1).strip()) for match in map(HEADING.fullmatch, lines) if match}
 
     return headings
 

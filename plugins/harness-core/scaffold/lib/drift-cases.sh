@@ -470,6 +470,41 @@ report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
 
 report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document $'see\nrules/a/b.md\nsee\nrules/a/b.md')" \
   "英字で終わる行の次の行頭にある名指しも書き、同じ文書の同じ名指しは 1 件にまとめる"
+
+report_case 'doc.md=rules/a/b.md' \
+  "$(unresolved_rule_references_in_document 'my-rules/a/d.md・my_rules/a/e.md・v2rules/a/f.md・rules/a/b.md を見る')" \
+  "rules の直前が - ・_・数字の別のフォルダは名指しに数えない"
+report_case 'doc.md=rules/a/B_2.md' "$(unresolved_rule_references_in_document 'rules/a/B_2.md を見る')" \
+  "大文字・_・数字を含む規約の名指しも書く"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document 'rules/a/d.mdx・rules/a/e.md.tmpl・rules/a/b.md を見る')" \
+  ".md の後ろに別の拡張子が続く .mdx と .md.tmpl は名指しに数えない"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_in_document 'See rules/a/b.md.')" \
+  "英文の文末のピリオドが付いた名指しも書く"
+report_case 'doc.md=rules/a/hooks.md' "$(unresolved_rule_references_in_document 'rules/hooks.md・rules/a/hooks.md を見る')" \
+  "agent-harness に無くてよい規約と名前だけが同じ、観点フォルダの中の規約の名指しは書く"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' docs/pr-1.md harness/records/README.md hooks/x-cases.d/n.md
+report_case 'docs/pr-1.md=rules/a/b.md,harness/records/README.md=rules/a/b.md,hooks/x-cases.d/n.md=rules/a/b.md' \
+  "$(unresolved_rule_references_of_fixture)" \
+  "記録の置き場の外の pr-*.md・記録の置き場の pr-*.md 以外・*-cases.* という名前のフォルダの中の文書では書く"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' doc.md .git/doc.md
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  ".git の下の名指しは書かない"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' doc.md hooks/y-cases.txt
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  "シェル以外の判定表 *-cases.txt の中の名指しは書かない"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' doc.md
+printf '\xff rules/a/b.md\n' >"$rule_reference_fixture/binary.md"
+report_case 'doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  "UTF-8 として読めない文書の中の名指しは書かない"
+
+rule_reference_fixture_with_documents 'rules/a/b.md を見る' .claude/worktrees/w/doc.md .claude/doc.md docs/worktrees/doc.md
+report_case '.claude/doc.md=rules/a/b.md,docs/worktrees/doc.md=rules/a/b.md' "$(unresolved_rule_references_of_fixture)" \
+  ".claude/worktrees の下の名指しは書かず、.claude の直下と別の場所の worktrees という名前のフォルダの中では書く"
+
 report_case none "$(python3 "$unresolved_rule_references" "$repo_root" "$repo_root/rules" "$plugin_root"/library/*/rules 2>&1)" \
   "agent-harness の規約のファイルへの名指しは、実在する規約か、取り込み側にしか無い規約を指す"
 
