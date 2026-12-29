@@ -109,18 +109,15 @@ class ScannedTree(NamedTuple):
 
 
 def scanned_tree_of(root):
-    """node_modules などの下を除いて root の下を 1 度だけ歩いた結果を返す。見つけた Xcode プロジェクトの中へは降りない。
-
-    *.xcodeproj は中に project.xcworkspace を持つので、降りると同じプロジェクトを 2 度数える。
-    """
+    """node_modules などの下を除いて root の下を 1 度だけ歩いた結果を返す。見つけた Xcode プロジェクトの中へは降りない。"""
     named_files = []
     has_java_source = False
     xcode_projects = []
     walk_errors = []
     for directory, subdirectories, files in os.walk(root, onerror=walk_errors.append):
-        scanned_names = [name for name in subdirectories if name not in UnscannedDirectories]
-        xcode_projects.extend(Path(directory) / name for name in scanned_names if name.endswith(XcodeProjectSuffixes))
-        subdirectories[:] = [name for name in scanned_names if not name.endswith(XcodeProjectSuffixes)]
+        candidate_directories = [name for name in subdirectories if name not in UnscannedDirectories]
+        xcode_projects.extend(Path(directory) / name for name in candidate_directories if name.endswith(XcodeProjectSuffixes))
+        subdirectories[:] = [name for name in candidate_directories if not name.endswith(XcodeProjectSuffixes)]
         named_files.extend(Path(directory) / name for name in files if name in ScannedNames)
         has_java_source = has_java_source or any(name.endswith(".java") for name in files)
     return ScannedTree(named_files, has_java_source, xcode_projects, [Path(error.filename) for error in walk_errors])
@@ -191,11 +188,14 @@ def cargo_roots_of(root, is_tauri):
     return roots
 
 
-def has_swift_project(root):
-    """ルートに Package.swift か、*.xcodeproj / *.xcworkspace のディレクトリがあれば True を返す。"""
+def has_swift_project(root, tree):
+    """ルートに Package.swift か、*.xcodeproj / *.xcworkspace のディレクトリがあれば True を返す。
+
+    @param tree `scanned_tree_of` が root を歩いた結果
+    """
     if (root / "Package.swift").is_file():
         return True
-    return any(path.is_dir() for suffix in XcodeProjectSuffixes for path in root.glob(f"*{suffix}"))
+    return any(path.parent == root for path in tree.xcode_projects)
 
 
 def java_stacks(root, tree):
@@ -304,9 +304,9 @@ def detect(root):
         stacks.add("tauri")
     if cargo_manifests:
         stacks.add("rust")
-    if has_swift_project(root):
-        stacks.add("swift")
     tree = scanned_tree_of(root)
+    if has_swift_project(root, tree):
+        stacks.add("swift")
     found_java_stacks, unreadable_build_files = java_stacks(root, tree)
     stacks |= found_java_stacks
 
