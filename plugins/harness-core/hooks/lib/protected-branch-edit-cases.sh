@@ -17,8 +17,6 @@
 # `edit_call_input` の引数。判定は `case-table.sh` の `judge_payload`。
 #
 # フックは bash と git だけで走る(jq を使わない。判定の読み取りは `case-table.sh` が python3 で行う)。
-# コミットには user と `commit.gpgsign=false` をその場で渡す(CI のランナーには user が無く、署名を求める
-# 環境もあるため)。
 set -uo pipefail
 
 lib_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -29,19 +27,18 @@ work="$(mktemp -d)" || exit 1
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/outside"
 
-# 一時リポジトリで git を走らせる。
-#
-# $@ git のサブコマンドと引数
-repo_git() {
-  git -C "$work/repo" -c user.name=cases -c user.email=cases@example.invalid -c commit.gpgsign=false "$@"
+# コミットの無い main の一時リポジトリを作り直す。
+repo_without_commits() {
+  rm -rf "$work/repo"
+  mkdir "$work/repo"
+  fixture_git "$work/repo" init -q -b main
 }
 
 # main に空コミットを 2 つ積んだ一時リポジトリを作り直す。
 repo_with_two_commits() {
-  rm -rf "$work/repo"
-  git init -q -b main "$work/repo"
-  repo_git commit -q --allow-empty -m a
-  repo_git commit -q --allow-empty -m b
+  repo_without_commits
+  fixture_git "$work/repo" commit -q --allow-empty -m a
+  fixture_git "$work/repo" commit -q --allow-empty -m b
 }
 
 # 一時リポジトリを表の形に作り直す。
@@ -52,16 +49,13 @@ repo_with_two_commits() {
 #    `detached-orphan` は main の先端で detach してコミットを 1 つ積んだもの)
 prepare_repo() {
   case "$1" in
-    unborn)
-      rm -rf "$work/repo"
-      git init -q -b main "$work/repo"
-      ;;
+    unborn) repo_without_commits ;;
     branch:main) repo_with_two_commits ;;
-    branch:*) repo_with_two_commits && repo_git checkout -q -b "${1#branch:}" ;;
-    detached-tip) repo_with_two_commits && repo_git checkout -q --detach main ;;
-    detached-shared-tip) repo_with_two_commits && repo_git branch claude/x && repo_git checkout -q --detach main ;;
-    detached-parent) repo_with_two_commits && repo_git checkout -q --detach main~1 ;;
-    detached-orphan) repo_with_two_commits && repo_git checkout -q --detach main && repo_git commit -q --allow-empty -m c ;;
+    branch:*) repo_with_two_commits && fixture_git "$work/repo" checkout -q -b "${1#branch:}" ;;
+    detached-tip) repo_with_two_commits && fixture_git "$work/repo" checkout -q --detach main ;;
+    detached-shared-tip) repo_with_two_commits && fixture_git "$work/repo" branch claude/x && fixture_git "$work/repo" checkout -q --detach main ;;
+    detached-parent) repo_with_two_commits && fixture_git "$work/repo" checkout -q --detach main~1 ;;
+    detached-orphan) repo_with_two_commits && fixture_git "$work/repo" checkout -q --detach main && fixture_git "$work/repo" commit -q --allow-empty -m c ;;
   esac
 }
 

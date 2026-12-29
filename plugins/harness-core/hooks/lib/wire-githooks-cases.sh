@@ -25,8 +25,6 @@ wiring_script="$lib_dir/../../scaffold/templates/harness/githooks/set-hooks-path
 plugin_root="$(cd "$lib_dir/../.." && pwd)"
 init_skill="$plugin_root/skills/harness-init/SKILL.md"
 
-# 一時リポジトリの組み方が変わらないよう、テンプレートの指定とこの環境の global / system の設定を外す。
-unset GIT_TEMPLATE_DIR
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
@@ -35,6 +33,7 @@ if git -C "$work" rev-parse --git-dir >/dev/null 2>&1; then
   printf 'NG   一時ディレクトリ(%s)が git リポジトリの中にある。TMPDIR をリポジトリの外へ向けて走らせ直す\n' "$work"
   exit 1
 fi
+# 一時リポジトリの組み方が変わらないよう、この環境の global / system の設定を外す。
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$work/global"
 
 # git だけが無い PATH。
@@ -58,7 +57,7 @@ place_executable() {
 # `repo` のコミットを 1 つ作り、リンクした worktree を `linked` に置く。
 place_linked_worktree() {
   git -C "$work/repo" add harness
-  git -C "$work/repo" -c user.name=cases -c user.email=cases@example.invalid -c commit.gpgsign=false commit -q -m a
+  git -C "$work/repo" -c user.name=cases -c user.email=cases@example.invalid commit -q -m a
   git -C "$work/repo" worktree add -q "$work/linked"
 }
 

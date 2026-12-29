@@ -37,7 +37,7 @@ place_repo() {
   local check
   rm -rf "$repo" || return 1
   mkdir -p "$repo/harness/githooks/rust" || return 1
-  git init -q "$repo" || return 1
+  fixture_git "$repo" init -q || return 1
   [ ! -f "$entry" ] || cp "$entry" "$repo/harness/githooks/rust/" || return 1
   for check in test-placement lint-level-attributes lints-inheritance; do
     cat >"$repo/harness/githooks/rust/$check.sh" <<FAKE || return 1
@@ -62,7 +62,7 @@ put() {
 #
 # @param $@ リポジトリからの相対パス
 track() {
-  git -C "$repo" add -- "$@"
+  fixture_git "$repo" add -- "$@"
 }
 
 # 根の Cargo.toml と src/lib.rs を持つ単独の crate を置いて追跡する。

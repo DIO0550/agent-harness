@@ -22,7 +22,7 @@ script="$scripts_dir/check-plugin-version-bump.sh"
 # shellcheck source=../../plugins/harness-core/hooks/lib/case-table.sh
 source "$scripts_dir/../../plugins/harness-core/hooks/lib/case-table.sh" || exit 1
 
-# 走らせる人の global 設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
+# 走らせる人の global / system の設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
 export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid

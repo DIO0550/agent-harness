@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# 呼び出し元から git の環境変数が渡っても、判定表が別のリポジトリに触らないことの判定表。
+# 呼び出し元から git の環境変数が渡っても判定表が別のリポジトリに触らないことと、走らせる人の git の設定が `fixture_git` に効かない
+# ことの判定表。
 #
 # 使い方: bash harness/githooks/inherited-git-env-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。版の上げ忘れの判定表の行が `NG` なら、`got` で読み分ける。
@@ -10,7 +11,7 @@ set -uo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 
-# case-table.sh が外すことを確かめる表なので、それに頼らず自分で外す。頼ると、壊れたときに囮の `git init` が本物に当たる。
+# case-table.sh が外すことを確かめる表なので、リポジトリに固有の環境変数は、それに頼らず自分で外す。頼ると、壊れたときに囮の `git init` が本物に当たる。
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 # shellcheck source=../../plugins/harness-core/hooks/lib/case-table.sh
@@ -43,20 +44,39 @@ table_result() {
 report_case "exit=0 変わらない" "$(table_result .github/scripts/check-plugin-version-bump-cases.sh)" \
   "linked worktree の GIT_DIR が渡っても、版の上げ忘れの判定表は渡されたリポジトリを変えず、すべて期待どおりになる"
 
-# リポジトリに固有の git の環境変数すべてと、固有ではない `GIT_TEMPLATE_DIR` に値を入れて case-table.sh を source する。
+# リポジトリに固有の git の環境変数すべてと、固有ではない `GIT_TEMPLATE_DIR`・`GIT_CEILING_DIRECTORIES` に値を入れて case-table.sh を
+# source する。`GIT_CEILING_DIRECTORIES` は、渡した値が届いていることを見る対照。
 #
 # @returns source した後に残っている、渡した変数の名前(`,` 区切り)
 remaining_git_variables() {
   local names assignments
-  names="$(git rev-parse --local-env-vars)"$'\nGIT_TEMPLATE_DIR'
+  names="$(git rev-parse --local-env-vars)"$'\nGIT_TEMPLATE_DIR\nGIT_CEILING_DIRECTORIES'
   mapfile -t assignments < <(printf '%s\n' "$names" | sed 's/$/=inherited/')
   # shellcheck disable=SC2016
   env "${assignments[@]}" bash -c '. "$1"; env' _ "$repo_root/plugins/harness-core/hooks/lib/case-table.sh" |
     cut -d= -f1 | grep -Fx -- "$names" | paste -sd, -
 }
 
-report_case "GIT_TEMPLATE_DIR" "$(remaining_git_variables)" \
-  "case-table.sh を source すると、git がリポジトリに固有とする環境変数は 1 つも残らず、固有ではない GIT_TEMPLATE_DIR は残る"
+report_case "GIT_CEILING_DIRECTORIES" "$(remaining_git_variables)" \
+  "case-table.sh を source すると、git がリポジトリに固有とする環境変数と GIT_TEMPLATE_DIR は 1 つも残らず、対照の GIT_CEILING_DIRECTORIES は残る"
+
+# 落ちる pre-commit を持つ template を global と system の両方の設定で渡し、`fixture_git` で commit を 1 つ作る。
+#
+# @returns commit した人の `名前 <メール>`。commit できなければ空
+committer_under_user_config() {
+  local template="$work/template" config="$work/user.config" repo="$work/fixture"
+  mkdir -p "$template/hooks" "$repo" && printf '#!/bin/sh\nexit 1\n' >"$template/hooks/pre-commit" &&
+    chmod +x "$template/hooks/pre-commit" && git config -f "$config" init.templateDir "$template" || return 1
+  (
+    unset GIT_CONFIG_NOSYSTEM GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+    export GIT_CONFIG_GLOBAL="$config" GIT_CONFIG_SYSTEM="$config"
+    fixture_git "$repo" init -q && fixture_git "$repo" commit -q --allow-empty -m a &&
+      fixture_git "$repo" log -1 --format='%cn <%ce>'
+  )
+}
+
+report_case "case-table <case-table@example.invalid>" "$(committer_under_user_config)" \
+  "走らせる人の global と system の設定が落ちる pre-commit の template を指していても、fixture_git は case-table の名前で commit できる"
 
 # 判定表が case-table.sh を source する行の形。grep と awk の両方に渡すので、`\` を使わずに書く。
 # `|| exit 1` まで求めるのは、判定表は `set -e` を使わず、source に失敗しても git の環境変数が残ったまま先へ進むため。

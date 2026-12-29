@@ -20,7 +20,7 @@ source "$cases_dir/../../../hooks/lib/case-table.sh" || exit 1
 source "$cases_dir/../../rust/cases/check-verdict.sh" || exit 1
 script="$cases_dir/../githooks/added-lint-suppressions.sh"
 
-# 走らせる人の global 設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
+# 走らせる人の global / system の設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
 export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid

@@ -20,10 +20,9 @@ source "$lib_dir/case-table.sh" || exit 1
 
 init_skill="$lib_dir/../../skills/harness-init/SKILL.md"
 
-# 一時リポジトリの組み方が変わらないよう、テンプレートの指定とこの環境の global / system の設定を外す。
-unset GIT_TEMPLATE_DIR
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
+# 一時リポジトリの組み方が変わらないよう、この環境の global / system の設定を外す。
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$work/global"
 
 # 手順書の bash / sh のコードブロックの中の行を書く。

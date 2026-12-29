@@ -1626,7 +1626,9 @@ cp "$plugin_root/../../.claude-plugin/marketplace.json" "$sha256_market/.claude-
 plugin_copy "$sha256_market/plugins/harness-core"
 commit_tree "$sha256_market" --object-format=sha256
 apply_from "$sha256_market/plugins/harness-core"
-report_case "$(git -C "$sha256_market" rev-parse HEAD)" "$(record_value 'record["source_commit"]')" \
+sha256_head="$(git -C "$sha256_market" rev-parse HEAD)"
+report_case 64 "${#sha256_head}" "SHA-256 の作業ツリーの HEAD は 64 桁(下のケースの前提)"
+report_case "$sha256_head" "$(record_value 'record["source_commit"]')" \
   "SHA-256 の作業ツリー（toplevel に marketplace.json）から書き出すと、source_commit はその 64 桁の HEAD"
 
 new_repo
