@@ -365,7 +365,7 @@ def cli_issue_comment(args: tuple[str, ...], call: lexer.GhCall, defaults: Repos
 
 
 def api_comment_target(request: ApiRequest, base_repo: str | None, repo: str) -> Target | None:
-    """gh api の Issue コメント投稿・編集の経路を、自リポジトリ分だけ取り出す。"""
+    """github.com 宛の gh api から、Issue コメント投稿・編集の経路を自リポジトリ分だけ取り出す。宛先のホストは呼び出し側が確かめておく。"""
     path = request.endpoint.partition("?")[0]
     suffix, kind = (rf"({NUMBER})/comments", "issue") if request.method == "POST" else (rf"comments/({NUMBER})", "comment")
     match = re.fullmatch(rf"/?repos/([^/]+/[^/]+)/issues/{suffix}/?", path)
