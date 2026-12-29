@@ -1,0 +1,110 @@
+# 一時的な確認用（#261）。使い終わったら xcode-try/ とこのファイルを消す。main へ入れない。
+name: xcode-try
+
+on:
+  push:
+    branches: [claude/project-thread-5vbdyb]
+
+permissions:
+  contents: read
+
+jobs:
+  xcode-try:
+    name: xcodebuild の試し
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: xcode-try
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: "版・スキーム・機種の一覧"
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project App.xcodeproj
+          xcodebuild -list -workspace App.xcworkspace
+          xcodebuild -showdestinations -project App.xcodeproj -scheme 'My App'
+          xcrun simctl list devices available
+          cd Kit && xcodebuild -list
+
+      - name: "macOS のテスト（生成物と同じ形。CODE_SIGNING_ALLOWED=NO）"
+        id: macos-test
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcodebuild test -project App.xcodeproj -scheme 'My App' -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+
+      - name: "失敗する見込み: 証明書の無い署名を求める macOS のテスト"
+        id: signing-required
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcodebuild test -project App.xcodeproj -scheme 'My App' -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/signing-required" CODE_SIGN_IDENTITY='Apple Development' DEVELOPMENT_TEAM=ABCDE12345
+
+      - name: "対照: 同じ署名の指定に CODE_SIGNING_ALLOWED=NO を足す"
+        id: signing-disabled
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcodebuild test -project App.xcodeproj -scheme 'My App' -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/signing-disabled" CODE_SIGN_IDENTITY='Apple Development' DEVELOPMENT_TEAM=ABCDE12345 CODE_SIGNING_ALLOWED=NO
+
+      - name: "workspace から project 側の共有スキームを使う"
+        id: workspace-test
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcodebuild test -workspace App.xcworkspace -scheme 'My App' -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+
+      - name: "iOS Simulator のビルドだけ（機種名なし）"
+        id: ios-build
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcodebuild build -project App.xcodeproj -scheme 'My App' -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+
+      - name: "失敗する見込み: 機種名なしの iOS のテスト"
+        id: ios-generic-test
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcodebuild test -project App.xcodeproj -scheme 'My App' -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+
+      - name: "iOS Simulator のテスト（iPhone 17）"
+        id: ios-test
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcodebuild test -project App.xcodeproj -scheme 'My App' -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+
+      - name: "失敗する見込み: 無いスキーム"
+        id: missing-scheme
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcodebuild test -project App.xcodeproj -scheme 'No Such Scheme' -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+
+      - name: "Package.swift だけのパッケージの iOS Simulator のビルド"
+        id: package-ios-build
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: xcode-try/Kit
+        run: |
+          xcodebuild build -scheme 'Kit' -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+
+      - name: "結果"
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'macos-test: ${{ steps.macos-test.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'signing-required: ${{ steps.signing-required.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'signing-disabled: ${{ steps.signing-disabled.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'workspace-test: ${{ steps.workspace-test.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'ios-build: ${{ steps.ios-build.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'ios-generic-test: ${{ steps.ios-generic-test.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'ios-test: ${{ steps.ios-test.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'missing-scheme: ${{ steps.missing-scheme.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'package-ios-build: ${{ steps.package-ios-build.outcome }}' | tee -a "$GITHUB_STEP_SUMMARY"

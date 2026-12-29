@@ -1,0 +1,186 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		000000000000000000000011 = {isa = PBXBuildFile; fileRef = 000000000000000000000021; };
+		000000000000000000000012 = {isa = PBXBuildFile; fileRef = 000000000000000000000022; };
+		000000000000000000000013 = {isa = PBXBuildFile; fileRef = 000000000000000000000023; };
+		000000000000000000000071 = {isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 000000000000000000000051; remoteInfo = App; };
+		000000000000000000000072 = {isa = PBXTargetDependency; target = 000000000000000000000051; targetProxy = 000000000000000000000071; };
+		000000000000000000000021 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TryApp.swift; sourceTree = "<group>"; };
+		000000000000000000000022 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Greeting.swift; sourceTree = "<group>"; };
+		000000000000000000000023 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GreetingTests.swift; sourceTree = "<group>"; };
+		000000000000000000000024 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000025 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000031 = {isa = PBXGroup; children = (000000000000000000000032, 000000000000000000000033, 000000000000000000000034); sourceTree = "<group>"; };
+		000000000000000000000032 = {isa = PBXGroup; children = (000000000000000000000021, 000000000000000000000022); path = App; sourceTree = "<group>"; };
+		000000000000000000000033 = {isa = PBXGroup; children = (000000000000000000000023); path = AppTests; sourceTree = "<group>"; };
+		000000000000000000000034 = {isa = PBXGroup; children = (000000000000000000000024, 000000000000000000000025); name = Products; sourceTree = "<group>"; };
+		000000000000000000000041 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000011, 000000000000000000000012);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000042 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000043 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000013);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000044 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000051 /* App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000091;
+			buildPhases = (000000000000000000000041, 000000000000000000000042);
+			buildRules = ();
+			dependencies = ();
+			name = App;
+			productName = App;
+			productReference = 000000000000000000000024;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000052 /* AppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000092;
+			buildPhases = (000000000000000000000043, 000000000000000000000044);
+			buildRules = ();
+			dependencies = (000000000000000000000072);
+			name = AppTests;
+			productName = AppTests;
+			productReference = 000000000000000000000025;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				TargetAttributes = { 000000000000000000000052 = { TestTargetID = 000000000000000000000051; }; };
+			};
+			buildConfigurationList = 000000000000000000000090;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 000000000000000000000031;
+			productRefGroup = 000000000000000000000034;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (000000000000000000000051, 000000000000000000000052);
+		};
+		000000000000000000000081 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		000000000000000000000082 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		000000000000000000000083 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.xcodetry;
+			};
+			name = Debug;
+		};
+		000000000000000000000084 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.xcodetry;
+			};
+			name = Release;
+		};
+		000000000000000000000085 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.xcodetry.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/App.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/App";
+			};
+			name = Debug;
+		};
+		000000000000000000000086 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.xcodetry.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/App.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/App";
+			};
+			name = Release;
+		};
+		000000000000000000000090 /* project */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000081,
+				000000000000000000000082,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000091 /* App */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000083,
+				000000000000000000000084,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000092 /* AppTests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000085,
+				000000000000000000000086,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}
