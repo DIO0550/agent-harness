@@ -1,6 +1,7 @@
 ---
 paths:
   - "**/*.{ts,tsx,mts,cts}"
+  - "**/{vitest,jest}.config.*"
 ---
 # TypeScript の規約
 
@@ -78,3 +79,11 @@ TypeScript の規範。共通の規範（`rules/coding/coding.md` ほか）に�
 - `const` は SCREAMING_SNAKE_CASE ではなく PascalCase にする。対応表のキーを PascalCase にするのは、
   値が id や union の値そのもの（キーが値の別名）のときだけ
 - lint を抑えるコメント（`biome-ignore`・`eslint-disable`・`oxlint-disable` の類）を書かない。抑えたくなったらコードを直す
+
+## テストランナーの対象
+
+- テストランナーの設定で `.claude/worktrees/` を対象から外す。外さないと、エージェントの worktree にある別のブランチのテストまで拾い、
+  手元の変更と関係なく落ちる。worktree の中で走らせたときは、そこのテストが走る形にする
+  - Vitest（`vitest.config.*`）: `test.exclude` を `[...configDefaults.exclude, "**/.claude/worktrees/**"]` にする
+  - Jest（`jest.config.*`）: `modulePathIgnorePatterns` に `"<rootDir>/.claude/worktrees/"` を足す。`testPathIgnorePatterns` で外すと、
+    テストは外れても worktree の `__mocks__` が使われうる
