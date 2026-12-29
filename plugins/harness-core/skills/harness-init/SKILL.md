@@ -205,6 +205,7 @@ echo hook-canary
 - `echo hook-canary` は、プラグインのフックが発火するセッションなら拒否される。拒否されなければ、
   プラグインがまだ効いていない(Step 8 の「新しいセッション」)
 - [依存の公開からの期間](release-age.md)の手順で、道具ごとの判定を控える
+- [worktree のテストを拾わない設定](worktree-tests.md)の「判定する」で、ランナーごとの判定を控える
 
 ## Step 8: 渡す
 
@@ -230,3 +231,4 @@ echo hook-canary
      - 後処理が既に `core.hooksPath` を書く(husky など)。どちらの置き場を使うかを確かめる
    - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)。`.claude/rules` も symlink で、無いと paths 付きの規約が読まれず、ratchet が exit 2
 5. [依存の公開からの期間](release-age.md)の「渡す」に書いたもの
+6. [worktree のテストを拾わない設定](worktree-tests.md)の「渡す」に書いたもの
