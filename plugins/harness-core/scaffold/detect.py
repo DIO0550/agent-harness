@@ -329,6 +329,8 @@ def javascript_stacks(root, packages):
         stacks.add("tauri")
     if "@tanstack/react-query" in dependencies:
         stacks.add("tanstack-query")
+    if "@tanstack/react-router" in dependencies:
+        stacks.add("tanstack-router")
     if "@cucumber/cucumber" in dependencies:
         stacks.add("cucumber")
     has_cdk_app = any(os.path.isfile(path.parent / "cdk.json") for path in packages)
