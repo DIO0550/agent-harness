@@ -484,6 +484,16 @@ report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポ�
   "ambiguous nested-manifest を answers が解いていなければ exit 2"
 
 new_repo
+report_case 0 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","stacks":["fixture-stack"]}' \
+  '{"stacks":["fixture-stack"],"package_manager":null,"check_commands":[],"ambiguous":[{"kind":"nested-xcode-project","candidates":["ios/App.xcodeproj"]}],"github":null}')" \
+  "ambiguous nested-xcode-project は、swift を入れない stacks の答えでも解ける"
+
+new_repo
+report_case 2 "$(plan_exit_code_with_answers '{"summary":"テスト用のリポジトリ","check_commands":["npm run lint"]}' \
+  '{"stacks":[],"package_manager":null,"check_commands":[],"ambiguous":[{"kind":"nested-xcode-project","candidates":["ios/App.xcodeproj"]}],"github":null}')" \
+  "ambiguous nested-xcode-project は check_commands だけでは解けず exit 2"
+
+new_repo
 report_case 2 "$(plan_exit_code_with_answers '["テスト用のリポジトリ"]')" "answers が object でなければ exit 2"
 
 new_repo

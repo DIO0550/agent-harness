@@ -68,9 +68,10 @@ cat .git/harness-init/detect.json
 | `package-manager` | `packageManager` 欄が無く、lockfile が 2 種類以上ある(検査コマンドの `<pm> run` が決まらない) | `check_commands` |
 | `test-script` | `test:run` が無く `test` だけある(watch で止まらないか分からない) | `check_commands` |
 | `nested-manifest` | workspace に数えられない `package.json` / `Cargo.toml` がある | `check_commands` |
+| `nested-xcode-project` | ルートに `Package.swift` も Xcode プロジェクトも無く、`candidates` のルートより下にだけ `*.xcodeproj` / `*.xcworkspace` がある(React Native の `ios/` など。Swift の規約を入れるか分からない) | `stacks`。detect の値を置き換えるので、入れるなら detect の `stacks` に `swift` を足した全部、入れないなら detect の `stacks` のまま書く |
 | `pnpm-workspace` | `pnpm-workspace.yaml` の `packages` をブロック形式で読めない | `check_commands` |
 | `unreadable-manifest` | スタックの判定に読むマニフェスト(ルート・workspace の `package.json`、ルート・`src-tauri` の `Cargo.toml`、java のときのビルドファイル(`pom.xml`・`build.gradle`・`build.gradle.kts`・`libs.versions.toml`))のうち `path` のものが、あるのに読めない | 無し。人が直してから Step 2 をやり直す |
-| `unreadable-directory` | `path` のディレクトリ(`.` はルート自身)の中を読めず、下のマニフェスト・ビルドファイル・`*.java` を数えていない | `check_commands`。検出漏れのスタックがあれば `stacks` も。読めるようにして Step 2 をやり直してもよい |
+| `unreadable-directory` | `path` のディレクトリ(`.` はルート自身)の中を読めず、下のマニフェスト・ビルドファイル・`*.java`・`*.xcodeproj` / `*.xcworkspace` を数えていない | `check_commands`。検出漏れのスタックがあれば `stacks` も。読めるようにして Step 2 をやり直してもよい |
 
 答えを `.git/harness-init/answers.json` に書く。answers は object で、キーは `summary`(必須。空白だけでない
 1 行)・`stacks`(文字列のリスト)・`check_commands`(文字列のリスト)だけ(`stacks` と `check_commands` は
