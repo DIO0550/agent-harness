@@ -212,6 +212,8 @@ echo hook-canary
      ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する。`stack-githooks.yml` を書き出したときは、
      ワークフロー `stack-githooks` のジョブ「library のスタックの githooks」も登録する。`pr-closing-issue` のもう 1 つのジョブ
      「同じ Issue を閉じる PR の知らせ」は、重なりがあっても赤にならないので登録しない(PR にコメントを書くため、このジョブだけが `pull-requests: write` を持つ)
+   - 公式以外の action と SHA で固定していない action を、GitHub の設定で止める。[GitHub Actions の許可の設定](actions-policy.md)の「公開か非公開かを見る」「止まりうるものを調べる」を走らせ、「渡す」に書いたものを渡す
+     (設定を変えるのは人)。宛先は Step 2 の `detect.json` の `github` で、`null` なら人にリポジトリを聞く
    - Step 3 で作ると答えたなら `flow:*` の 5 つのラベル(Step 3 の 4 に並べたもの)を作る。宛先は Step 2 の `detect.json` の `github`
      (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。
      `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く

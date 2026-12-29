@@ -25,6 +25,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 - `rules/process/process.md`「実装を始める前に」の読む順と、そこが指す `rules/` の節
 - `rules/structure/structure.md`（あれば）— モジュールの境界・置き場所を作る・変えるときは、`paths:` が触るファイルに合わなくても開く
 - `rules/process/dependencies.md`（あれば）— 依存を足す・更新するときは、`paths:` のファイルを開く前でも読む
+- `rules/process/github-actions.md`（あれば）— ワークフロー・action の定義を足す・変えるときは、`paths:` のファイルを開く前でも読む
 - 種類のファイル(`${CLAUDE_PLUGIN_ROOT}/skills/implementation-flow/SKILL.md`「作業の種類」の表)があれば、その全体 —
   フェーズ 5 の工程ごとに書いてよい範囲だけでなく、フェーズ 5 の外の節(書き換えない範囲など)と、
   直しのときに掛かるフェーズ 6・7 の決まりも持つ

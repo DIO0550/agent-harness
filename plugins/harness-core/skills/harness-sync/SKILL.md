@@ -164,6 +164,9 @@ exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude
 `rules/process/dependencies.md` が Step 2 で `added` に出た回は、`take`・`keep` のどちらを選んでも、
 [依存の公開からの期間](../harness-init/release-age.md)の手順で道具ごとの判定を控える。
 
+`rules/process/github-actions.md` が Step 2 で `added` に出た回も、どちらを選んでも、
+[GitHub Actions の許可の設定](../harness-init/actions-policy.md)の「公開か非公開かを見る」から始めて「止まりうるものを調べる」までを走らせ、結果を控える。設定は変えない。
+
 ## Step 9: 渡す
 
 次を 1 つのメッセージで渡す。commit と PR は `commit` / `pull-request` スキルで行う(人が頼んだとき)。
@@ -174,3 +177,4 @@ exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude
 4. Step 8 の各コマンドの終了コード
 5. `--ratchet` が上限を下回って落ちたなら、今の上限と下げる値(出力の行数)と、人が `harness/records/always-loaded-cap` を下げてから `bash harness/githooks/pre-push` を走らせ直すこと
 6. Step 8 で道具ごとの判定を控えたなら、[依存の公開からの期間](../harness-init/release-age.md)の「渡す」に書いたもの
+7. Step 8 で止まりうるものを調べたなら、[GitHub Actions の許可の設定](../harness-init/actions-policy.md)の「渡す」に書いたもの(結果と、人が流すコマンド)
