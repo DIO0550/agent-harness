@@ -261,17 +261,6 @@ picked_line_numbers() {
   done <<<"$1" | LC_ALL=C sort -n | paste -sd' ' -
 }
 
-# 一時のリポジトリで git を打つ。走らせる人の global 設定と署名を外し、commit の名前を決める(この表のほかの git には及ぼさない)。
-#
-# @param $1 リポジトリ
-# @param $@ 残りは git へ渡す引数
-fixture_git() {
-  local repo="$1"
-  shift
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$repo" -c user.name=lint-suppression-cases \
-    -c user.email=lint-suppression-cases@example.invalid -c commit.gpgsign=false "$@"
-}
-
 # Rust の層 2 を、サンプルを追跡に入れたリポジトリで走らせ、その出力を書く。
 #
 # @param $1 リポジトリ(サンプルのファイルを置いたもの)
@@ -280,7 +269,7 @@ fixture_git() {
 # collation_verdict が関数の名前で呼ぶので、届かないと出る。
 # shellcheck disable=SC2317
 rust_layer_two_output() {
-  { git init -q "$1" && git -C "$1" add -- "$2"; } >/dev/null 2>&1 || return 1
+  { fixture_git "$1" init -q && fixture_git "$1" add -- "$2"; } >/dev/null 2>&1 || return 1
   (cd "$1" && bash "$layer_two_check" 2>/dev/null)
   return 0
 }
@@ -294,7 +283,7 @@ rust_layer_two_output() {
 # shellcheck disable=SC2317
 ts_layer_two_output() {
   {
-    git init -q "$1" && fixture_git "$1" commit -q --allow-empty -m base &&
+    fixture_git "$1" init -q && fixture_git "$1" commit -q --allow-empty -m base &&
       fixture_git "$1" add -- "$2" && fixture_git "$1" commit -q -m sample
   } >/dev/null 2>&1 || return 1
   (cd "$1" && PRE_PUSH_BASE=HEAD~1 bash "$layer_two_ts_check" 2>/dev/null)
@@ -316,7 +305,7 @@ layer_three_lines() {
 
 # 2 つの層の行の番号を `層 2: <番号> / 層 3: <番号>` の形で書く。
 #
-# $1 層 2 の番号 / $2 層 3 の番号
+# @param $1 層 2 の番号 / $2 層 3 の番号
 both_layers() {
   printf '層 2:%s / 層 3:%s' "${1:+ $1}" "${2:+ $2}"
 }
@@ -351,7 +340,7 @@ rewrite_collation_verdict() {
     fresh_project
     repo="$project_dir"
     {
-      git init -q "$repo" && printf '%s\n' "$before" >"$repo/x.ts" && fixture_git "$repo" add -- x.ts &&
+      fixture_git "$repo" init -q && printf '%s\n' "$before" >"$repo/x.ts" && fixture_git "$repo" add -- x.ts &&
         fixture_git "$repo" commit -q -m before && printf '%s\n' "$after" >"$repo/x.ts" &&
         fixture_git "$repo" commit -q -a -m after
     } >/dev/null 2>&1 || { printf 'error(git)'; return 0; }
@@ -362,7 +351,7 @@ rewrite_collation_verdict() {
   done
   [ "${#mismatches[@]}" -eq 0 ] && { printf '一致'; return 0; }
   printf '食い違い(%s' "${mismatches[0]}"
-  printf '; %s' "${mismatches[@]:1}"
+  [ "${#mismatches[@]}" -eq 1 ] || printf '; %s' "${mismatches[@]:1}"
   printf ')'
 }
 

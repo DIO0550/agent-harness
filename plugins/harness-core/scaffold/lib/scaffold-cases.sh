@@ -14,7 +14,7 @@
 # `CLAUDE_CONFIG_DIR` は `new_repo` のたびに空の一時ディレクトリへ固定する。scaffold.py が書き出した版の commit を
 # 引く installed_plugins.json を、走らせる人の `~/.claude` から切り離すため。
 #
-# 報告は `hooks/lib/case-table.sh` の `report_case`。JSON の読み書きに python3 を使う。
+# 報告は `hooks/lib/case-table.sh` の `report_case`、一時のリポジトリで打つ git は同じファイルの `fixture_git`。JSON の読み書きに python3 を使う。
 
 # `${{ }}` は fixture に書く Actions の式の字句で、展開させない。
 # shellcheck disable=SC2016
@@ -669,7 +669,7 @@ printf '%s\n' '{"summary":"テスト用のリポジトリ","check_commands":["no
 run_scaffold apply >/dev/null
 skipped_got=absent
 if [ -f "$repo/harness/githooks/pre-push" ]; then
-  git -C "$repo" init -q
+  fixture_git "$repo" init -q
   skipped_output="$(cd "$repo" && bash harness/githooks/pre-push 2>&1)"
   skipped_got=$?
   printf '%s\n' "$skipped_output" | grep -qF 'nosuchtool-s24 が無いため飛ばします' ||
@@ -1169,14 +1169,14 @@ installed_entry() {
 
 # git の作業ツリーを作って commit する。
 #
-# @param $1 作業ツリー
+# @param $1 在る作業ツリー
 # @param $@ 残りは `git init` に渡す引数
 commit_tree() {
   local tree="$1"
   shift
-  git init -q "$@" "$tree"
-  git -C "$tree" add -A
-  git -C "$tree" -c user.name=scaffold-cases -c user.email=scaffold-cases@example.invalid commit -q -m fixture
+  fixture_git "$tree" init -q "$@"
+  fixture_git "$tree" add -A
+  fixture_git "$tree" commit -q -m fixture
 }
 
 # harness/scaffold.json から 1 つの値を取り出す（文字列はそのまま、他は JSON）。キーが無い・ファイルが無いなら `absent`。
@@ -2230,7 +2230,7 @@ same_githooks_files() {
 # @param $1 対象リポジトリからの相対パス
 # @param $2 中身
 place_tracked_file() {
-  mkdir -p "$(dirname "$repo/$1")" && printf '%s' "$2" >"$repo/$1" && git -C "$repo" add -- "$1"
+  mkdir -p "$(dirname "$repo/$1")" && printf '%s' "$2" >"$repo/$1" && fixture_git "$repo" add -- "$1"
 }
 
 # 生成した pre-push を、git init して crate を追跡した対象リポジトリで標準入力を空にして走らせ、`exit=<N> 置き場所=<有|無> 水準=<有|無>` を書く。
@@ -2240,7 +2240,7 @@ place_tracked_file() {
 pre_push_result() {
   local output status placement=無 level=無
   [ -f "$repo/harness/githooks/pre-push" ] || { printf 'absent'; return 0; }
-  git -C "$repo" init -q || { printf 'error(git init)'; return 0; }
+  fixture_git "$repo" init -q || { printf 'error(git init)'; return 0; }
   while [ "$#" -ge 2 ]; do
     if ! place_tracked_file "$1" "$2"; then
       printf 'error(crate を置けない)'
@@ -2255,19 +2255,11 @@ pre_push_result() {
   printf 'exit=%s 置き場所=%s 水準=%s' "$status" "$placement" "$level"
 }
 
-# 対象リポジトリで git を打つ。走らせる人の global 設定と署名を外し、commit の名前を決める。
-#
-# @param $@ git へ渡す引数
-repo_git() {
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$repo" -c user.name=scaffold-cases \
-    -c user.email=scaffold-cases@example.invalid -c commit.gpgsign=false "$@"
-}
-
 # 対象リポジトリの作業ツリーをすべて追跡に入れて commit する。
 #
 # @param $1 commit のメッセージ
 commit_repo() {
-  repo_git add -A && repo_git commit -q -m "$1"
+  fixture_git "$repo" add -A && fixture_git "$repo" commit -q -m "$1"
 }
 
 # 生成した pre-push を標準入力を空にして走らせ、`exit=<N> 抑制=<有|無>` を書く。抑制は足した lint の抑制の見出しが出力にあるか。
@@ -2435,15 +2427,18 @@ run_scaffold apply "$real_library" >/dev/null
 report_case 'exit=0 置き場所=無 水準=無' "$(pre_push_result Cargo.toml "$rust_package_toml" src/lib.rs "$inline_tests_lib")" \
   "rust を選ばなければ、テストを実装のファイルに持つ crate でも pre-push は通る"
 
-# 実ライブラリで typescript を選んで apply した対象。S2 は origin から base を決める経路、S3 は PRE_PUSH_BASE を渡す経路。
+# 実ライブラリで typescript を選んで apply した対象。下の 1 つ目は origin から base を決める経路、
+# 2 つ目は PRE_PUSH_BASE を渡す経路。
 
 new_repo
 write_detected_stacks '["typescript"]'
 run_scaffold apply "$real_library" >/dev/null
 rm -rf "${work:?}/origin.git"
 {
-  git init -q -b main "$repo" && commit_repo generated && git init -q --bare -b main "$work/origin.git" &&
-    repo_git remote add origin "$work/origin.git" && repo_git push -q origin main && repo_git checkout -q -b feature &&
+  fixture_git "$repo" init -q -b main && commit_repo generated &&
+    fixture_git "$work" init -q --bare -b main "$work/origin.git" &&
+    fixture_git "$repo" remote add origin "$work/origin.git" && fixture_git "$repo" push -q origin main &&
+    fixture_git "$repo" checkout -q -b feature &&
     put src/a.ts $'// eslint-disable-next-line no-console\nconsole.log(1);' && commit_repo suppression
 } >/dev/null 2>&1 || exit 1
 report_case 'exit=1 抑制=有' "$(pre_push_suppression_result)" \
@@ -2453,7 +2448,8 @@ new_repo
 write_detected_stacks '["typescript"]'
 run_scaffold apply "$real_library" >/dev/null
 {
-  git init -q -b main "$repo" && put src/a.ts $'// eslint-disable-next-line no-console\nconsole.log(1);\nconst a = 1;' &&
+  fixture_git "$repo" init -q -b main &&
+    put src/a.ts $'// eslint-disable-next-line no-console\nconsole.log(1);\nconst a = 1;' &&
     commit_repo generated && put src/a.ts $'// eslint-disable-next-line no-console\nconsole.log(1);\nconst a = 2;' &&
     commit_repo other-line
 } >/dev/null 2>&1 || exit 1
