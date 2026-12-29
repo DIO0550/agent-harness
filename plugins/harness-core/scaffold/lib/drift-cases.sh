@@ -5,7 +5,8 @@
 # 残っていないかを数え、規約の frontmatter の `paths:` の並びと、規約の節への名指しが節の移った先を指しているか
 # （`moved_section_reference_count.py`）を見る。プラグインのスキル・エージェントがインラインコードで名指すスクリプト名が
 # agent-harness に実在するかも数える。`harness-init` が検出するパッケージマネージャと、スタックから決まる
-# 道具（cargo・Maven・Gradle・SwiftPM）に、`release-age.md` の表の行があるかも見る。
+# 道具（cargo・Maven・Gradle・SwiftPM）に、`release-age.md` の表の行があるかも見る。Issue フォームの `flow:*` が
+# implementation-flow の「作業の種類」の表と 1 対 1 で合うか（`issue_form_label_mismatches.py`）も見る。
 #
 # 規約は観点ごとのフォルダ `rules/<観点>/` に、規範の `.md` と判例の `case-law.md` を並べて置く。library の `case-law.md` は
 # 対象リポジトリへ書き出す空の枠で、判例を持たない。各観点の `case-law.md` が自分だけを `paths:` に持つこと・library の枠が
@@ -24,7 +25,7 @@
 # 育て、library は空の枠のまま）、`always-loaded-cap`（リポジトリごとの値）、`AGENTS.md`。
 #
 # 報告は `hooks/lib/case-table.sh` の `report_case`。stack.json と frontmatter の読み取りと、節への名指し・
-# `release-age.md` の照合に python3 を使う。
+# `release-age.md`・Issue フォームの照合に python3 を使う。
 
 # grep の式の中のバッククォートは Markdown の字句で、展開させない。
 # shellcheck disable=SC2016
@@ -37,6 +38,7 @@ repo_root="$(cd "$plugin_root/../.." && pwd)"
 templates="$plugin_root/scaffold/templates"
 library="$plugin_root/library/common"
 moved_section_reference_count="$lib_dir/moved_section_reference_count.py"
+issue_form_label_mismatches="$lib_dir/issue_form_label_mismatches.py"
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 
@@ -167,6 +169,45 @@ print(",".join(sorted((set(Lockfiles.values()) | stack_tools) - listed)) or "non
 
 report_case none "$(tools_without_release_age_row)" \
   "harness-init が検出するパッケージマネージャとスタックから決まる道具は、どれも release-age.md の表に行がある"
+
+# 「作業の種類」の表（`flow:feature` と `flow:perf` の 2 行）と、それに合うフォーム（`feature.yml`・`perf.yml` と、`flow:*` の無い
+# `epic.yml`）を一時ディレクトリに置き、ファイルを 1 つ差し替えてから `issue_form_label_mismatches.py` の出力を書く。
+# 一時ディレクトリを作れなければ、呼んだサブシェルを 1 で終える。
+#
+# @param $1 差し替えるファイル（`SKILL.md` か `forms/<フォーム>`）
+# @param $2 差し替える中身。空ならファイルを消す
+form_label_mismatches_in_fixture() {
+  local fixture
+  fixture="$(mktemp -d "$work/forms.XXXXXX")" || exit 1
+  mkdir "$fixture/forms"
+  printf '%s\n' '| `flow:feature` | [`feature.md`](feature.md) | 3 |' '| `flow:perf` | [`perf.md`](perf.md) | 1 |' >"$fixture/SKILL.md"
+  printf '%s\n' 'labels:' '  - flow:feature' 'body:' >"$fixture/forms/feature.yml"
+  printf '%s\n' 'labels:' '  - flow:perf' 'body:' >"$fixture/forms/perf.yml"
+  printf '%s\n' 'labels:' '  - epic' 'body:' >"$fixture/forms/epic.yml"
+  if [ -n "$2" ]; then
+    printf '%s\n' "$2" >"$fixture/$1"
+  else
+    rm "$fixture/$1"
+  fi
+  python3 "$issue_form_label_mismatches" "$fixture/SKILL.md" "$fixture/forms" 2>&1
+}
+
+report_case none "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - slow\n  - flow:perf\nbody:\n  - flow:feature')" \
+  "種類の表と 1 対 1 で合うフォームは、flow:* でないラベルと labels の外の flow:* があっても食い違いに数えない"
+report_case 'perf.yml=flow:feature' "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - flow:feature\nbody:')" \
+  "フォームに別の種類の flow:* が付いていたら食い違い"
+report_case 'perf.yml=none' "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - slow\nbody:')" \
+  "種類のフォームに flow:* が無ければ食い違い"
+report_case 'perf.yml=flow:perf flow:feature' "$(form_label_mismatches_in_fixture forms/perf.yml $'labels:\n  - flow:perf\n  - flow:feature\nbody:')" \
+  "種類のフォームに flow:* が 2 つ付いていたら食い違い"
+report_case 'perf.yml=missing' "$(form_label_mismatches_in_fixture forms/perf.yml '')" \
+  "種類の表の行に対応するフォームが無ければ食い違い"
+report_case 'epic.yml=flow:feature' "$(form_label_mismatches_in_fixture forms/epic.yml $'labels: [epic, "flow:feature"]\nbody:')" \
+  "種類の表に無いフォームに flow:* が付いていたら、labels を [..] で書いていても食い違い"
+report_case 'feature.yml=flow:feature,perf.yml=flow:perf' "$(form_label_mismatches_in_fixture SKILL.md '表の無い文書')" \
+  "種類の表の行を読めなければ、flow:* の付いたフォームがすべて食い違い"
+report_case none "$(python3 "$issue_form_label_mismatches" "$plugin_root/skills/implementation-flow/SKILL.md" "$repo_root/.github/ISSUE_TEMPLATE" 2>&1)" \
+  "agent-harness の Issue フォームの flow:* は、implementation-flow の種類の表と 1 対 1 で合う"
 
 # 観点フォルダ（rules の直下のフォルダ）のうち、`case-law.md` の `paths:` が `rules/<観点>/case-law.md` の 1 本だけでないものを
 # `<観点>=<paths の並び>` で `,` で繋いで書く。すべて揃っていれば `none`、観点フォルダが無ければそう書く。
