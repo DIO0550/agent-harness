@@ -20,7 +20,7 @@ reviewer_md="$scripts_dir/../../../agents/test-reviewer.md"
 # shellcheck source=../../../hooks/lib/case-table.sh
 source "$scripts_dir/../../../hooks/lib/case-table.sh" || exit 1
 
-# 走らせる人の global 設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
+# 走らせる人の global / system の設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
 export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
@@ -208,7 +208,7 @@ report_case '対象外(差分に .rs が無い)||0' "$(verdict_of "$repo" HEAD~1
 
 run_script "$repo" HEAD~1
 report_case 1 "$(grep -cE '^差分: [1-9][0-9]* バイト / \.rs: 0 件$' <<<"$run_output")" \
-  "R2: 6 の走りは \`差分: <N> バイト / .rs: 0 件\` の行を出す"
+  "R2: README だけを足した差分の走りは \`差分: <N> バイト / .rs: 0 件\` の行を出す"
 remove_out_dir
 printf '%s\n' "$untested_function" >>"$repo/src/lib.rs"
 report_case '対象外(差分に .rs が無い)||0' "$(verdict_of "$repo" HEAD~1)" \
@@ -259,16 +259,18 @@ report_cargo_cases() {
   run_script "$main_repo" HEAD~1
   report_case '走らせた|5+0|5' "$(mutation_verdict)" \
     "テストの無い関数を足した差分は、終了コード 2 で生き残りを \`MISSED\` で並べて「走らせた」"
-  report_case '変異: 5 件' "$(grep -o '^変異: [0-9]* 件' <<<"$run_output")" "11 の走りは \`変異: 5 件\` の行を出す"
+  report_case '変異: 5 件' "$(grep -o '^変異: [0-9]* 件' <<<"$run_output")" "テストの無い関数を足した差分の走りは \`変異: 5 件\` の行を出す"
   local listed=""
   [ -z "$run_out_dir" ] || [ ! -f "$run_out_dir/list.txt" ] || listed="$(wc -l <"$run_out_dir/list.txt" | tr -d ' ')"
-  report_case 5 "$listed" "11 の走りは出力先に 5 行の \`list.txt\` を置く"
+  report_case 5 "$listed" "テストの無い関数を足した差分の走りは出力先に 5 行の \`list.txt\` を置く"
   report_case 1 "$(grep -cE '^版: cargo-mutants [0-9]' <<<"$run_output")" \
-    "11 の走りは \`版: cargo-mutants <版>\` の形の行を出す(版の綴りは見ない)"
+    "テストの無い関数を足した差分の走りは \`版: cargo-mutants <版>\` の形の行を出す(版の綴りは見ない)"
   report_case 'cargo mutants の終了コード: 2' "$(grep '^cargo mutants の終了コード: ' <<<"$run_output")" \
-    "11 の走りは \`cargo mutants の終了コード: 2\` の行を出す"
+    "テストの無い関数を足した差分の走りは \`cargo mutants の終了コード: 2\` の行を出す"
   report_case 1 "$(grep -cFx 'MISSED src/lib.rs:4:35: replace > with == in is_big' <<<"$run_output")" \
     "\`MISSED\` の行は \`<ファイル>:<行>:<列>: <変異の文>\`"
+  # `--in-place` で走らせたときにこの行が落ちるのは、一時リポジトリに未追跡の `Cargo.lock` が残るため。
+  # 一時リポジトリが `Cargo.lock` を commit するか無視するようになったら、`--in-place` を付けてもこの行は落ちない。
   report_case 0 "$(git -C "$main_repo" status --porcelain | wc -l | tr -d ' ')" \
     "走らせた後、作業ツリーに何も残さない(\`git status --porcelain\` の行数)"
   remove_out_dir
@@ -318,26 +320,26 @@ FAKE
 
   report_case '走らせた|5+0|5' \
     "$(verdict_of "$main_repo" HEAD~1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always)" \
-    "\`color.ui=always\` でも 11 と同じ(\`GIT_CONFIG_COUNT\` で渡す)"
+    "\`color.ui=always\` でも、テストの無い関数を足した差分の答えは変わらない(\`GIT_CONFIG_COUNT\` で渡す)"
 
   printf '#!/bin/sh\necho external\n' >"$root/external-diff"
   chmod +x "$root/external-diff"
   report_case '走らせた|5+0|5' \
     "$(verdict_of "$main_repo" HEAD~1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0="$root/external-diff")" \
-    "\`diff.external\` に外部 diff を設定しても 11 と同じ"
+    "\`diff.external\` に外部 diff を設定しても、テストの無い関数を足した差分の答えは変わらない"
 
-  report_case '走らせた|5+0|5' "$(verdict_of "$main_repo/src" HEAD~1)" "サブディレクトリ(\`src/\`)から起動しても 11 と同じ"
+  report_case '走らせた|5+0|5' "$(verdict_of "$main_repo/src" HEAD~1)" "サブディレクトリ(\`src/\`)から起動しても、テストの無い関数を足した差分の答えは変わらない"
 
   : >"$root/target-file"
   report_case '走らせた|5+0|5' "$(verdict_of "$main_repo" HEAD~1 CARGO_TARGET_DIR="$root/target-file")" \
-    "利用者の \`CARGO_TARGET_DIR\` が書けない場所(ファイル)でも 11 と同じ"
+    "利用者の \`CARGO_TARGET_DIR\` が書けない場所(ファイル)でも、テストの無い関数を足した差分の答えは変わらない"
 }
 
 missing_tool="$(missing_cargo_tool)"
 if [ -z "$missing_tool" ]; then
   report_cargo_cases
 else
-  report_unrunnable 走る "$missing_tool が無い" "diff-line-mutations-cases.sh の 8〜26 行目"
+  report_unrunnable 走る "$missing_tool が無い" "diff-line-mutations-cases.sh の cargo を使う行"
 fi
 
 # --- test-reviewer.md とスクリプトの食い違い ---
