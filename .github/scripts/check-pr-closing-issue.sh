@@ -27,9 +27,7 @@
 #   bash .github/scripts/check-pr-closing-issue.sh              # GitHub へ問い合わせる(CI)
 #   bash .github/scripts/check-pr-closing-issue.sh <file.json>  # 問い合わせ結果を差し替える(動作確認)
 #
-# **クエリ本体は CI でしか動かせない。** 判定表(`check-pr-closing-issue-cases.sh`)は
-# 「問い合わせ結果 → 終了コードと案内」「問い合わせ結果 → ステップの出力のラベル」「5xx のときの再試行」「問い合わせの変数の型」の 4 つを
-# `gh` の差し替えで覆うが、
+# **クエリ本体は CI でしか動かせない。** 判定表(`check-pr-closing-issue-cases.sh`。覆う範囲はその冒頭が持つ)があっても、
 # クエリのフィールド名・`permissions` の過不足が分かるのは CI で実際に叩いたときだけ。
 
 # GraphQL の問い合わせの `$` は gh が渡す変数の字句で、シェルに展開させない。

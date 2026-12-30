@@ -156,7 +156,7 @@ commits_touching_tests() {
 #
 # @param $1 ファイル
 is_binary() {
-  ! LC_ALL=C tr -d '\000' <"$1" | cmp -s - "$1"
+  [ -n "$(LC_ALL=C tr -dc '\000' <"$1" | tr '\000' x | head -c 1)" ]
 }
 
 # `git merge-file` の失敗が、足し合わせるどれかがバイナリのためか。
@@ -387,10 +387,15 @@ wiring_paths=(':(glob)harness/githooks/**' ':(glob).github/workflows/**' ':(excl
 #
 # @param $1 コミット
 write_wiring_lines() {
+  local status errors
   # 走らせる人の設定(`color.ui`・`grep.lineNumber` など)と日本語のパスの引用で、行の形が変わらないようにする。
   git -c core.quotePath=false grep -I --no-color --no-line-number --no-column --full-name \
-    -F -f "$work/names" "$1" -- "${wiring_paths[@]}" >"$work/wiring-matches" || [ "$?" -eq 1 ] ||
-    cannot_check "$1 の配線を git grep で引けない"
+    -F -f "$work/names" "$1" -- "${wiring_paths[@]}" >"$work/wiring-matches" 2>"$work/wiring-errors"
+  status=$?
+  # 中身を読めないファイルがあっても、git grep は標準エラーに書くだけで、一致なしと同じ 1 を返す。
+  errors="$(cat "$work/wiring-errors")"
+  [ -z "$errors" ] || status=2
+  [ "$status" -le 1 ] || cannot_check "$1 の配線を git grep で引けない: $errors"
   sed -e 's/^[^:]*://' -e 's/^\([^:]*:\)[[:space:]]*/\1/' "$work/wiring-matches" |
     grep -vE '^[^:]*:(#|(echo|printf)[[:space:]])' >"$work/wiring-lines"
 }

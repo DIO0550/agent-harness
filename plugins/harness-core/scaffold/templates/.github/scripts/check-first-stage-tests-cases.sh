@@ -296,7 +296,7 @@ judge fail checks/a.txt 'test-paths.txt に足した置き場のテストを、�
 
 start_pull_request_without_tests
 body=$'<!-- 説明 -->\n第 1 工程: 省略（理由）' judge pass 照合しない 'HTML コメントが閉じた後の省略の行は認める'
-body='`第 1 工程: 省略（理由）` の行は書いていない' judge fail '' '文の途中で省略の行に触れただけなら、省略と認めない'
+body=$'`第 1 工程: 省略（理由）` の行は書いていない' judge fail '' '文の途中で省略の行に触れただけなら、省略と認めない'
 body='第 1 工程: 省略（）' judge fail '' '省略の行の理由が空なら、省略と認めない'
 
 start_pull_request
@@ -418,6 +418,11 @@ pass|t/b.test.ts|/* a */ run()
 pass|t/b.test.ts|if (falsey) {
 pass|t/b.test.ts|if (0 < n) {
 pass|t/test_b.py|if 0 < n:
+fail|t/tests.rs|if false {
+fail|t/b_test.c|#if 0 // tmp
+fail|.github/workflows/ci.yml|    if: false # tmp
+pass|t/b_test.c|#if 0 < LIMIT
+pass|.github/workflows/ci.yml|    if: false != inputs.run
 ROWS
 
 # 複数行の塊。行の形は `期待|足すファイル|足す塊`で、塊は `printf %b` の記法(改行は `\n`、行末の空白は `\0040`)で書く。
@@ -497,7 +502,7 @@ judge pass '' '呼ぶ行の字下げを変えただけなら通す'
 
 start_pull_request
 git checkout -q main
-replace_text 's|lib/a-cases.sh|"$dir/a-cases.sh"|' harness/githooks/run-tables.sh
+replace_text $'s|lib/a-cases.sh|"$dir/a-cases.sh"|' harness/githooks/run-tables.sh
 commit_all main-wiring
 git checkout -qB br main
 echo 'case 6 f' >>"$table"
@@ -560,6 +565,20 @@ judge fail 見つからない '置き場の中の .md は、テストと数え�
 
 # --- 誤検知と見逃しを防ぐ形 ---
 
+# main の配線のファイルを 1 つ足してから、第 1 工程のコミットを積んだリポジトリへ cd する。
+#
+# @param $1 足すファイル
+# @param $2 中身(`printf %b` の記法)
+start_pull_request_with_main_wiring() {
+  start_pull_request
+  git checkout -q main
+  printf '%b' "$2" >"$1"
+  commit_all main-wiring
+  git checkout -qB br main
+  echo 'case 6 f' >>"$table"
+  commit_all first
+}
+
 start_pull_request_without_tests
 echo 'case 1' >lib/n-cases.sh
 commit_all first
@@ -579,13 +598,7 @@ printf '\ncase 2' >>lib/n-cases.sh
 commit_all add
 judge pass '' 'feature: 末尾に改行の無いファイルに行を足しただけなら通す'
 
-start_pull_request
-git checkout -q main
-printf '%s\n' 'echo start' 'bash lib/a-cases.sh' >harness/githooks/検査.sh
-commit_all main-wiring
-git checkout -qB br main
-echo 'case 6 f' >>"$table"
-commit_all first
+start_pull_request_with_main_wiring harness/githooks/検査.sh 'echo start\nbash lib/a-cases.sh\n'
 insert_after_first_line harness/githooks/検査.sh 'exit 0'
 commit_all disable
 judge fail harness/githooks/検査.sh '日本語の名前の配線のファイルに exit 0 を足しても落とす'
@@ -618,8 +631,13 @@ chmod +x "$work/broken-git/git"
 real_git="$(command -v git)"
 export real_git
 
-# 行の形は `失敗させるサブコマンド|出力に含む語`。
+# main が変えたテストを取り込み、テストを弱めた PR。行の形は `失敗させるサブコマンド|出力に含む語`。
 start_pull_request
+git checkout -q main
+replace_text 's/case 4 d/case 4 main/' "$table"
+commit_all main-test
+git checkout -q br
+merge_main
 insert_after_first_line t/b-cases.sh 'exit 0'
 commit_all weaken
 while IFS='|' read -r subcommand substring; do
@@ -628,6 +646,123 @@ done <<'ROWS'
 grep|配線
 diff|git diff
 log|test-paths.txt を変えたコミット
+ls-tree|の有無を引けない
+merge-file|足し合わせられない
+show|第 1 工程のコミットのファイルを引けない
 ROWS
+echo 'checks/**' >harness/flow/test-paths.txt
+commit_all paths
+broken=show PATH="$work/broken-git:$PATH" judge unchecked 'test-paths.txt を引けない' 'git show が test-paths.txt を引けなければ、確かめられないと返す'
+
+start_pull_request
+blob="$(git rev-parse br:harness/githooks/run-tables.sh)"
+rm -f ".git/objects/${blob:0:2}/${blob:2}"
+judge unchecked "$blob" '配線のファイルの中身を読めなければ、呼ぶ行が無いとはせず確かめられないと返す'
+
+start_pull_request_without_tests
+echo '../outside' >harness/flow/test-paths.txt
+commit_all first
+judge unchecked 'git log が失敗した' 'test-paths.txt の glob がリポジトリの外を指すなら、確かめられないと返す'
+
+# --- 行の終わり・バイナリ・衝突の数 ---
+
+start_pull_request
+printf 'case 7 g' >>"$table"
+commit_all add
+judge pass '' 'feature: 改行で終わるファイルに、改行の無い行を足しただけなら通す'
+
+start_pull_request_without_tests
+printf 'case 1\ncase 2' >lib/n-cases.sh
+commit_all first
+printf 'case 1\ncase 1.5\ncase 2' >lib/n-cases.sh
+commit_all add
+judge pass '' 'feature: 末尾に改行の無いファイルの途中に行を足しただけなら通す'
+
+start_pull_request_without_tests
+printf 'a\0b' >data.test.bin
+commit_all first
+echo >>data.test.bin
+commit_all change
+judge fail data.test.bin 'バイナリは、末尾に改行を足しただけでも変わったと見る'
+
+start_pull_request
+git checkout -q main
+printf 'a\0old' >t.test.bin
+commit_all main-binary
+git checkout -qB br main
+printf 'a\0new' >t.test.bin
+commit_all first
+git checkout -q main
+printf 'a\0main' >t.test.bin
+commit_all main-changes
+git checkout -q br
+merge_main
+printf 'a\0main' >t.test.bin
+commit_all merge
+judge fail '書き換わった' 'main と PR の両方が変えたバイナリは、足し合わせられなくても第 1 工程の版と比べる'
+
+# `git merge-file` の終了コードは衝突の数で、127 で頭打ちになる。
+write_numbered_cases() {
+  awk -v name="$1" 'BEGIN { for (i = 1; i <= 130; i++) printf "case %d %s\nkeep %d a\nkeep %d b\nkeep %d c\nkeep %d d\n", i, name, i, i, i, i }' >lib/n-cases.sh
+}
+start_pull_request
+git checkout -q main
+write_numbered_cases old
+commit_all main-cases
+git checkout -qB br main
+write_numbered_cases new
+commit_all first
+git checkout -q main
+write_numbered_cases main
+commit_all main-changes
+git checkout -q br
+merge_main
+replace_text '/^[<=>]\{7\}/d' lib/n-cases.sh
+commit_all merge
+labels=flow:bugfix judge pass '' 'bugfix: main との衝突が 127 箇所を超えても、両方を残して解けば通す'
+
+# --- git grep の設定と、配線に数えるファイル ---
+
+start_pull_request
+git config grep.lineNumber true
+git config grep.column true
+git config color.ui always
+replace_text 's/^bash lib/  bash lib/' harness/githooks/run-tables.sh
+insert_after_first_line harness/githooks/run-tables.sh 'echo more'
+commit_all shift
+judge pass '' '走らせる人の git grep の設定で、配線の行の形を変えない'
+
+start_pull_request_with_main_wiring harness/githooks/tool.bin 'a-cases.sh\0'
+judge pass '' 'テストの名前を含むバイナリは、配線と数えない'
+
+start_pull_request_with_main_wiring harness/githooks/extra.sh 'bash lib/a-cases.sh\n'
+git rm -q harness/githooks/extra.sh
+commit_all remove
+judge pass '' '同じ呼ぶ行がほかに残っていれば、配線のファイルが無くなっても通す'
+
+start_pull_request_with_main_wiring 'harness/githooks/a"b.sh' 'bash lib/a-cases.sh\n'
+judge unchecked '配線のファイル' 'git が引用する名前の配線のファイルは、飛ばさず確かめられないと返す'
+
+start_pull_request_without_tests
+echo runner >harness/flow/test-paths.txt
+echo one >runner
+echo 'bash runner' >>harness/githooks/run-tables.sh
+commit_all first
+replace_text '/runner/d' harness/githooks/run-tables.sh
+commit_all unwire
+judge fail 'bash runner' 'リポジトリの直下にある拡張子の無いテストを呼ぶ行が消えたら落とす'
+
+start_pull_request
+git checkout -q main
+mkdir -p t/test
+echo one >t/test/run
+echo $'bash "$tests/test/run"' >>harness/githooks/run-tables.sh
+commit_all main-wiring
+git checkout -qB br main
+echo two >>t/test/run
+commit_all first
+replace_text '/test\/run/d' harness/githooks/run-tables.sh
+commit_all unwire
+judge fail 'test/run"' '拡張子の無いテストを、途中までを変数で書いたパスで呼ぶ行が消えても落とす'
 
 exit "$failed"
