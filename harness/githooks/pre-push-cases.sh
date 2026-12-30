@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# 道具や origin/main が欠けて検査を飛ばしたとき、`pre-push` がどう終わるかの判定表。
+# 道具や origin/main が欠けて検査を飛ばしたときと、`CDPATH` を export した環境で走らせたときに、
+# `pre-push` がどう終わるかの判定表。
 # 本物の `pre-push` を一時リポジトリに写し、そこから呼ばれるスクリプトと道具は偽物に差し替えて走らせる。
 #
 # 使い方: bash harness/githooks/pre-push-cases.sh(agent-harness のリポジトリルートから)
@@ -94,4 +95,9 @@ exit=0 node|node|無し|PRE_PUSH_REQUIRE_ALL を付けないとき、判定表�
 exit=0 shellcheck|shellcheck|0|PRE_PUSH_REQUIRE_ALL=0 なら、付けないときと同じく名前を出して通る
 CASES
 report_cases_ran "pre-push-cases.sh" "$cases_before"
+
+# 本物の count-cases.sh と同じく、自分の置き場を `cd` で解決する偽物。`$` は偽物が走るときに展開させる。
+# shellcheck disable=SC2016
+printf '%s\n' '[ "$(cd "${0%/*}" && pwd)" = "$PWD/harness/records" ]' >"$repo/harness/records/count-cases.sh" || exit 1
+report_case exit=0 "$(CDPATH=.: ending_without '' 1)" "CDPATH を export した環境でも、検査の置き場の解決が変わらずに通る"
 exit "$cases_failed"

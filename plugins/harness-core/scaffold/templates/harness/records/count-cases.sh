@@ -3,7 +3,7 @@
 # `count.sh` の判定表。合成した記録・常時ロード・上限・プラグインを置いた一時ツリーへ `count.sh` を当て、
 # `--ratchet` と、`HARNESS_CORE_ROOT` を読む `--unused` / `--shrink` の判定が期待どおりか、受け付けない引数
 # （知らない引数・2 つ以上の引数）を拒むことを 1 コマンドで確かめる。
-# 指摘の採否の行が、数え方と標準エラーの知らせに効いているかも見る。
+# 指摘の採否の行が、数え方と標準エラーの知らせに効いているかと、`count.sh` が 0 以外で終わったのを「文言が出ない」と読み違えないかも見る。
 #
 # 使い方: bash harness/records/count-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -216,6 +216,23 @@ presence_of() {
   fi
 }
 
+# コマンドを走らせ、出力（標準エラーも含む）に文言があるかを `present` / `absent` で書く。0 以外で終われば `exit=<終了コード>` を書く。
+# 文言が出ないことだけを見るケースはこれを使う。count.sh が落ちて何も出さないのを `absent` と読まないため。
+#
+# @param $1 探す文言（grep の基本正規表現）
+# @param $2.. 走らせるコマンドとその引数
+presence_in_run() {
+  local wanted="$1" output status
+  shift
+  output="$("$@" 2>&1)"
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    printf 'exit=%s' "$status"
+    return 0
+  fi
+  presence_of "$wanted" "$output"
+}
+
 # 指摘 1 件の行を書く。見出しは書かない。
 #
 # @param $1 `分類` の値（バッククォートも含めて渡す）
@@ -395,7 +412,7 @@ report present "$(presence_of 'rules/ .* / 1 行 ← 超過' "$(run_count_with_r
   "--shrink は常時ロードの行数が cap を超えていれば、その行に超過の印を添える"
 
 build_tree agents=2 rules=3 cap=5 records=1
-report absent "$(presence_of 'rules/ .* 行 ← 超過' "$(run_count_with_root "$plugin" --shrink 2>&1)")" \
+report absent "$(presence_in_run 'rules/ .* 行 ← 超過' run_count_with_root "$plugin" --shrink)" \
   "--shrink は常時ロードの行数が cap ちょうどなら、超過の印を添えない"
 
 build_tree agents=2 rules=3 extra=list link=yes cap=5 records=1
@@ -463,7 +480,7 @@ build_tree agents=2 rules=3 cap=5 records=0
 report 1/1/1 "$(counts_of tag-used)" "バッククォートの無い 分類: なし の 不採用 は、前の指摘を除かない"
 
 build_rejected_only_tree
-report absent "$(presence_of 'tag-used' "$(proven_section)")" \
+report absent "$(presence_in_run 'tag-used' proven_section)" \
   "未介入で 不採用 だけの分類は、記録が 10 本以上でも --shrink の 1 に出ない"
 
 build_tree agents=2 rules=3 cap=5 records=0
@@ -512,7 +529,9 @@ build_unknown_dispositions_tree
 report 0 "$(exit_code_of run_count_with_root "$plugin" --shrink)" "知らない採否があっても、--shrink は exit 0"
 
 build_unknown_dispositions_tree
-report '' "$(run_count_with_root "$plugin" --unused 2>&1 >/dev/null)" "--unused は、知らない採否を標準エラーに出さない"
+unused_stderr="$(run_count_with_root "$plugin" --unused 2>&1 >/dev/null)"
+unused_status=$?
+report 'exit=0 stderr=' "exit=$unused_status stderr=$unused_stderr" "--unused は、知らない採否を標準エラーに出さない"
 
 build_tree agents=2 rules=3 cap=5 records=0
 {
@@ -565,6 +584,12 @@ report present "$(presence_of '「」' "$(run_count "" 2>&1 >/dev/null)")" "空�
 build_tree agents=2 rules=3 cap=5 records=1
 two_arguments_stderr="$(run_count --ratchet extra 2>&1 >/dev/null)"
 report presentpresent "$(presence_of '「--ratchet」' "$two_arguments_stderr")$(presence_of '「extra」' "$two_arguments_stderr")" "引数が 2 つ以上のときは、受け付けない引数としてすべてを括って標準エラーへ出す"
+
+printf '\n%s\n' "count.sh の失敗の読み取り"
+
+build_tree agents=2 rules=3 cap=5 records=1
+printf 'exit 7\n' >"$repo/harness/records/count.sh"
+report exit=7 "$(presence_in_run 'tag-used' proven_section)" "count.sh が落ちたとき、文言が出ないことを absent と読まない"
 
 if [ "$cases_reported" -eq 0 ]; then
   printf 'NG   count-cases のケースが 1 件も走っていない\n'

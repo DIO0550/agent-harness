@@ -257,4 +257,26 @@ expect pass "$(agent_verdict s11 PreToolUse '"subagent_type":"Explore","prompt":
 expect pass "$(agent_verdict s12 PreToolUse '"subagent_type":"plan-reviewer","prompt":"x","run_in_background":false')" "run_in_background が false なら拒否されない"
 expect pass "$(agent_verdict s13 PreToolUse '"subagent_type":"plan-reviewer","prompt":"\"run_in_background\":true と書いてある"')" "prompt の本文に run_in_background: true と書いてあっても、前面起動なら拒否されない"
 
+agent_verdict s38 PreToolUse "$foreground_test_reviewer" >/dev/null
+expect deny "$(git_verdict s38 'cd \"/repo\" && git add -A')" "ダブルクォートで囲んだ引数を持つコマンドの後ろの git add も拒否される"
+expect deny "$(git_verdict s38 'echo \"a\"; git commit -m x')" "ダブルクォートで囲んだ引数を持つコマンドと ; でつないだ git commit も拒否される"
+# `$dir` はフックに渡すコマンドの字句で、シェルに展開させない。
+# shellcheck disable=SC2016
+expect deny "$(git_verdict s38 'cd \"$dir\" && git add \"a.txt\"')" "引数をダブルクォートで囲んだ git add も、前のコマンドの引用符と取り違えずに拒否される"
+expect deny "$(git_verdict s38 'echo \"say \\\"hi\\\"\" && git add a.txt')" "エスケープした引用符を持つ引数の後ろの git add も拒否される"
+expect deny "$(git_verdict s38 'echo \"a\\\\\" && git add a.txt')" "逃がしたバックスラッシュで終わる引数の後ろの git add も拒否される"
+expect deny "$(git_verdict s38 'git \\\n  add a.txt')" "バックスラッシュと改行で行をつないだ git add も拒否される"
+expect deny "$(git_verdict s38 'git\tadd a.txt')" "git と add の間がタブでも拒否される"
+two_files_dir="$TMPDIR/two-files"
+mkdir "$two_files_dir" && touch "$two_files_dir/a.txt" "$two_files_dir/b.txt"
+expect deny "$(cd "$two_files_dir" && git_verdict s38 'find . -name \"*\"; git add a.txt')" "ダブルクォートの中の * がファイル名に展開されず、後ろの git add も拒否される"
+expect deny "$(git_verdict s38 'git push\"\"')" "git push の直後に空の引用符が付いても拒否される"
+expect deny "$(git_verdict s38 'git push\ngit status')" "改行で次のコマンドが続く git push も拒否される"
+expect deny "$(git_verdict s38 "bash -c 'git add a.txt'")" "bash -c のシングルクォートの中の git add は拒否される"
+expect deny "$(git_verdict s38 "grep -n \\\"a\\\" f; grep -rn 'git add ' .")" "シングルクォートの中は見分けないので、ダブルクォートの後ろで検索する語としてシングルクォートの中に書いた git add も拒否される(受け入れた誤検知)"
+expect pass "$(git_verdict s38 'grep -rn \"git add \" .')" "検索する語としてダブルクォートの中に書いた git add は止まらない"
+expect pass "$(git_verdict s38 'grep -n \"a\" f; echo \"say \\\"git push \\\"\"')" "2 つ目の引数のエスケープした引用符の中の git push も止まらない"
+expect pass "$(git_verdict s38 'cd \"/repo\" && git -C \"/other\" add a.txt')" "git -C で書いた add は、ダブルクォートの後ろでも止まらない"
+expect pass "$(git_verdict s38 'git commit-graph write')" "git commit-graph のように、語が続く別のサブコマンドは止まらない"
+
 exit "$failed"

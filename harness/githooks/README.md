@@ -37,7 +37,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 | `inherited-git-env-cases.sh` | `run-case-tables.sh`（最初に走らせる） | 判定表が、呼び出し元から渡った git の環境変数（linked worktree からの push の `GIT_DIR` など）の指すリポジトリに触らないことと、走らせる人の git の設定が `case-table.sh` の `fixture_git` に効かないことの判定表。`case-table.sh` を source しない（失敗しても止まらない形で source するものを含む）判定表と、source する前に git を打つ判定表が増えていないかも見る |
 | `missing-temp-dir-cases.sh` | `run-case-tables.sh`（2 番目に走らせる） | 一時フォルダを作れないとき、判定表が何も消さず・書き換えずに 0 以外で終わることの判定表。走らせるのは選んだ 7 本だけで、消す・書くコマンドは偽物に差し替える。どの判定表・`case-table.sh`・`run-case-tables.sh` にも、`mktemp` が失敗しても止まりも報告もしない行が無いかも、行の形で見る |
 | `lint-shell-scripts-cases.sh` | `run-case-tables.sh` | `lint-shell-scripts.sh` の終了コードの判定表。shellcheck の有るケースは、無い環境では `report_unrunnable` で報告する |
-| `pre-push-cases.sh` | `run-case-tables.sh` | 道具や `origin/main` が欠けて検査を飛ばしたときの、`pre-push` の終了コードと出力に出る名前の判定表。本物の `pre-push` を一時リポジトリに写し、呼ばれるスクリプトと bash・git 以外の道具は偽物に差し替える |
+| `pre-push-cases.sh` | `run-case-tables.sh` | 道具や `origin/main` が欠けて検査を飛ばしたときの、`pre-push` の終了コードと出力に出る名前と、`CDPATH` を export した環境でも通ることの判定表。本物の `pre-push` を一時リポジトリに写し、呼ばれるスクリプトと bash・git 以外の道具は偽物に差し替える |
 
 **構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
 （`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`、
