@@ -118,6 +118,8 @@ for path in \
   harness/records/frontmatter-cases.txt \
   harness/records/README.md \
   harness/githooks/set-hooks-path.sh \
+  .github/scripts/check-first-stage-tests.sh \
+  .github/scripts/check-first-stage-tests-cases.sh \
   .github/scripts/check-pr-closing-issue.sh \
   .github/scripts/check-pr-closing-issue-cases.sh \
   .github/scripts/comment-duplicate-issue-pr.sh \

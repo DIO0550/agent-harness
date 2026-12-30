@@ -524,6 +524,7 @@ print(json.dumps(sorted(sys.argv[1:]), ensure_ascii=False, separators=(",", ":")
   harness/records/README.md harness/records/count.sh harness/records/count-cases.sh harness/records/frontmatter-cases.txt harness/records/always-loaded-cap \
   harness/githooks/pre-push harness/githooks/set-hooks-path.sh harness/githooks/README.md \
   .github/workflows/pr-closing-issue.yml .github/workflows/harness.yml \
+  .github/scripts/check-first-stage-tests.sh .github/scripts/check-first-stage-tests-cases.sh \
   .github/scripts/check-pr-closing-issue.sh .github/scripts/check-pr-closing-issue-cases.sh \
   .github/scripts/comment-duplicate-issue-pr.sh .github/scripts/comment-duplicate-issue-pr-cases.sh \
   .github/ISSUE_TEMPLATE/bugfix.yml .github/ISSUE_TEMPLATE/epic.yml .github/ISSUE_TEMPLATE/feature.yml \
@@ -693,6 +694,12 @@ run_scaffold apply >/dev/null
 overlap_cases_wired=absent
 grep -qE '^ *bash \.github/scripts/comment-duplicate-issue-pr-cases\.sh$' "$repo/harness/githooks/pre-push" 2>/dev/null && overlap_cases_wired=present
 report_case present "$overlap_cases_wired" "pre-push に、同じ Issue を閉じる PR の知らせの判定表"
+
+new_repo
+run_scaffold apply >/dev/null
+first_stage_cases_wired=absent
+grep -qE '^ *bash \.github/scripts/check-first-stage-tests-cases\.sh$' "$repo/harness/githooks/pre-push" 2>/dev/null && first_stage_cases_wired=present
+report_case present "$first_stage_cases_wired" "pre-push に、第 1 工程のテストの照合の判定表"
 
 new_repo
 printf '%s\n' '{"summary":"テスト用のリポジトリ","check_commands":["nosuchtool-s24 --check"]}' >"$answers_json"

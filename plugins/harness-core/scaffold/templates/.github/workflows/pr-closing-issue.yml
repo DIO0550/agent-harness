@@ -1,11 +1,13 @@
 # PR がマージ時に閉じる Issue を持っているかの検査（rules/process/process.md「着手した Issue は、その回で閉じる」）と、
-# 同じ Issue を閉じる別の PR・既に閉じた Issue の知らせ。
+# 同じ Issue を閉じる別の PR・既に閉じた Issue の知らせと、第 1 工程のテストが後から弱められていないかの照合。
 #
 # **本文の編集（`edited`）で再実行する必要がある**ので、単独のワークフローにしてある。
 # 検査ワークフローが他にも増えたら、そちらへ `edited` を足さずにここへ残すこと。
 # 足すと、本文を直しただけで lint / test が丸ごと走り直す。
 #
 # 知らせのジョブは、赤くする検査のジョブと分ける。書き込み権限を検査に付けず、赤の意味を閉じ忘れだけにするため。
+# 照合のジョブも、赤の意味を混ぜず、必須チェックを別々に選べるように分ける。照合するかは閉じる Issue のラベルで決まるので、
+# 検査のジョブの出力を受け取る。**Issue のラベルだけを変えても走り直さない**ので、そのときはワークフローの全部のジョブを手で再実行する。
 name: pr-closing-issue
 
 on:
@@ -34,6 +36,8 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
+    outputs:
+      flow_labels: ${{ steps.closing-issue.outputs.flow_labels }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -43,10 +47,37 @@ jobs:
       # PR 本文はシェルへ渡さない（PR 番号だけ渡す）ので、`${{ }}` の展開が
       # コマンドになる経路を作らない
       - name: 閉じる Issue
+        id: closing-issue
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: bash .github/scripts/check-pr-closing-issue.sh
+
+  first-stage-tests:
+    # 必須チェックへの登録とジョブ名の扱いは、上の `closing-issue` と同じ。
+    name: 第 1 工程のテストの照合
+    needs: closing-issue
+    # 付けないと、`closing-issue` が赤いときに飛ばされ、飛ばされたジョブは必須チェックを通る。
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # 第 1 工程のコミットと、取り込んだ main の変更を引くので、履歴を全部取る。
+      # checkout するのはマージコミットで、`HEAD^1` が base の先端、`HEAD^2` が PR の先端になる
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # PR 本文は誰でも書けるので、`${{ }}` を `run:` に展開せず、環境変数で渡す
+      - name: 第 1 工程のテストの照合
+        env:
+          FLOW_LABELS: ${{ needs.closing-issue.outputs.flow_labels }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: bash .github/scripts/check-first-stage-tests.sh HEAD^1 HEAD^2
 
   duplicate-issue-pr:
     # 同じ Issue を閉じる別の PR と、既に閉じた Issue をコメントで知らせるだけで、重なりがあっても赤くしない。

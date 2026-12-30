@@ -74,6 +74,9 @@ bash plugins/harness-core/hooks/lib/post-edit-rust-cases.sh
 echo "pre-push: プラグインのフックの配線の判定表"
 bash plugins/harness-core/hooks/lib/hooks-wiring-cases.sh
 
+echo "pre-push: 第 1 工程のテストの照合の判定表"
+bash .github/scripts/check-first-stage-tests-cases.sh
+
 echo "pre-push: 閉じる Issue の検査の判定表"
 bash .github/scripts/check-pr-closing-issue-cases.sh
 

@@ -39,6 +39,9 @@ bash harness/records/count.sh --ratchet
 echo "pre-push: 記録の集計の判定表"
 bash harness/records/count-cases.sh
 
+echo "pre-push: 第 1 工程のテストの照合の判定表"
+bash .github/scripts/check-first-stage-tests-cases.sh
+
 if command -v jq >/dev/null 2>&1; then
   echo "pre-push: 閉じる Issue の検査の判定表"
   bash .github/scripts/check-pr-closing-issue-cases.sh

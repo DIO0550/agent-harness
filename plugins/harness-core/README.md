@@ -26,7 +26,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 - `harness/records/` と `harness/records/count.sh`・`harness/records/always-loaded-cap` — マージ後の記録と、その集計・常時ロードの上限
 - `harness/githooks/pre-push`・`harness/githooks/set-hooks-path.sh` — push 前検査と、その配線。後者はセッションの開始時に `wire-githooks.sh` が走らせる（無ければ配線しない）
 - `.claude/.commit-template.yml` / `.claude/.pr-template.yml` — `commit` / `pull-request` が読むテンプレート。無ければスキルの既定
-- `.github/workflows/pr-closing-issue.yml` / `.github/workflows/harness.yml` — 前者は、閉じる Issue を持たない PR を落とす検査と、同じ Issue を閉じる PR・既に閉じた Issue をコメントで知らせるジョブ（`pull-requests: write`）。後者は、常時ロードの上限・記録の集計の判定表
+- `.github/workflows/pr-closing-issue.yml` / `.github/workflows/harness.yml` — 前者は、閉じる Issue を持たない PR を落とす検査と、同じ Issue を閉じる PR・既に閉じた Issue をコメントで知らせるジョブ（`pull-requests: write`）と、第 1 工程のテストが後から弱められていないかの照合。後者は、常時ロードの上限・記録の集計の判定表
 - `harness/scaffold.json` — `harness-init` が書き出したときの答え・検査コマンド・書き出した版の commit と、ファイルの sha256（conflict を残したパスはそのとき生成した中身。`harness-sync` が取り込んだ後は、最後に人が見た生成物）。`harness-sync` が読む
 
 規約を観点フォルダに分ける前の版で書き出したリポジトリでは `harness-sync` が古いパスを removed として出すので、そこで育てた判例は同じ観点のフォルダの `case-law.md` へ手で移す。
@@ -45,9 +45,11 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 
 - 同じスキルを複数のリポジトリで使うと、そのリポジトリにしか無い段取り（例: 実装のたびの UI の表示確認）が
   出てくる。プラグインのスキルへ書くと全リポジトリに届き、書かないと届かない
-- 規範（こうする）は従来どおり `rules/` に置く。`harness/flow/` に置くのは、スキルの手順に足す・置き換える段取りと、次の条件だけ
+- 規範（こうする）は従来どおり `rules/` に置く。`harness/flow/` に置くのは、スキルの手順に足す・置き換える段取りと、次の設定だけ
 - `harness/flow/reviewer-conditions.txt` は、実装の検証で呼ぶエージェントの条件の上書き。既定の条件の後ろに
   続けて読まれ、後の行が勝つ（既定と書式は `skills/implementation-flow/scripts/reviewer-conditions.txt`）
+- `harness/flow/test-paths.txt` は、`.github/scripts/check-first-stage-tests.sh` が既定（その `test_paths`）に足して見るテストの置き場。
+  1 行に 1 つの glob で、`#` で始まる行と空行は読まない。どの置き場でも `*.md` はテストと数えない
 - エージェントには入口を置かない。エージェントは対象リポジトリの `rules/` を既に読み、フェーズの手順を持つのはスキルなので
 
 ## 変更が効く時点

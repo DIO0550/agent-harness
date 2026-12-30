@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 #
-# `check-pr-closing-issue.sh` の判定表。問い合わせ結果を模した JSON(空・途中で切れたものなど、読めない結果も含む)を
-# 食わせ、exit コードと、読めない・閉じ忘れのどちらと案内したかが期待どおりかを 1 コマンドで確かめる。
+# `check-pr-closing-issue.sh` の判定表。問い合わせ結果を模した JSON を食わせ、
+# exit コードと、ステップの出力へ書くラベルが期待どおりかを 1 コマンドで確かめる。
+# 空・途中で切れたものなど読めない結果も食わせ、読めない・閉じ忘れのどちらと案内したかも合わせて見る。
 #
 # 使い方: bash .github/scripts/check-pr-closing-issue-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
 #
 # **表をここへ置くのは、CI の run が流れると判定の根拠が残らないため。** 覆うのは
-# 「問い合わせ結果 → 終了コードと案内」と「5xx のときの再試行」と「問い合わせの変数の型」の 3 つ。GraphQL のクエリ本体
+# 「問い合わせ結果 → 終了コード」「問い合わせ結果 → ステップの出力のラベル」「5xx のときの再試行」「問い合わせの変数の型」の 4 つ。GraphQL のクエリ本体
 # (フィールド名)とワークフローの配線は覆えないので、そこは CI で実際に叩いて確かめる。
 #
 # **件数(`totalCount`)と中身(`nodes`)は別々に渡す。** クエリは `files(first: 1)` なので
 # GitHub は 2 ファイル以上の PR でも `nodes` を 1 件しか返さない。`nodes` の数から
 # `totalCount` を作ると、その切り詰められた形を表で 1 度も踏めなくなる。
 set -uo pipefail
+
+# CI のステップの中で走るときは、本物の出力のファイルを指している。外さないと、ケースのラベルが本物へ書かれる
+unset GITHUB_OUTPUT
 
 script="$(dirname "$0")/check-pr-closing-issue.sh"
 failed=0
@@ -61,6 +65,46 @@ run_case 1 "$no_issue"  1 "$record_modified" '記録ファイルの変更だけ�
 run_case 1 "$no_issue"  1 "$sibling_folder"  'harness/records- で始まる別フォルダは記録 PR ではない'
 run_case 1 "$no_issue"  1 "$nested_path"     'パスの途中に harness/records/ を含むだけのものは記録 PR ではない'
 run_case 1 "$no_issue"  1 "$records_readme"  'harness/records/ でも pr-<番号>.md でなければ記録 PR ではない'
+
+# --- ステップの出力へ書くラベル ---
+
+# 検査を走らせ、`GITHUB_OUTPUT` のファイルへ書いた中身を報告する。
+#
+# @param $1 期待する中身
+# @param $2 問い合わせ結果の JSON
+# @param $3 ケース名
+run_output_case() {
+  local expected="$1" json="$2" label="$3"
+  local dir actual
+
+  dir="$(mktemp -d)" || exit 1
+  printf '%s\n' "$json" >"$dir/result.json"
+  : >"$dir/output"
+  GITHUB_OUTPUT="$dir/output" bash "$script" "$dir/result.json" >/dev/null 2>&1
+  actual="$(cat "$dir/output")"
+  rm -rf "$dir"
+
+  if [ "$actual" = "$expected" ]; then
+    printf 'ok   %s  %s\n' "$actual" "$label"
+    return
+  fi
+  printf 'NG   expected=%s got=%s  %s\n' "$expected" "$actual" "$label"
+  failed=1
+}
+
+labeled_issues='[
+  {"number":1,"labels":{"nodes":[{"name":"flow:feature"},{"name":"bug"}]}},
+  {"number":2,"labels":{"nodes":[{"name":"flow:bugfix"},{"name":"flow:feature"}]}}
+]'
+issue_without_flow='[{"number":3,"labels":{"nodes":[{"name":"bug"}]}}]'
+
+run_output_case 'flow_labels=flow:bugfix flow:feature' "$(result_json "$labeled_issues" 2 "$record")" \
+  '閉じる Issue が複数なら、flow: のラベルだけを重複なく出力に書く'
+run_output_case 'flow_labels=none' "$(result_json "$issue_without_flow" 2 "$record")" \
+  '閉じる Issue に flow: のラベルが無ければ none を書く'
+run_output_case 'flow_labels=none' "$(result_json "$no_issue" 1 "$record")" '記録 PR なら none を書く'
+
+# --- 読めない結果と閉じ忘れの案内 ---
 
 # 問い合わせ結果の JSON を食わせ、終了コードと、標準エラーに出た読めなかったもの・標準出力の閉じ忘れの案内を合わせて確かめる。
 #
