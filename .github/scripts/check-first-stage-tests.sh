@@ -2,7 +2,7 @@
 #
 # `flow:feature`・`flow:bugfix` の PR で、第 1 工程のテストが後から消された・無効にされたことを見つける。
 #
-# base..head でテストの置き場(`test_paths` と `harness/flow/test-paths.txt`)のファイルを最初に足した・変えたコミットを
+# base..head でテストの置き場(`test_paths` と `harness/flow/test-paths.txt`。`*.md` は除く)のファイルを最初に足した・変えたコミットを
 # 第 1 工程とみなし、そのコミットが触ったテストのファイルを head と比べる。その後に取り込んだ main の変更は PR の変更に数えない。
 # 見るのは git の履歴と下の環境変数だけで、GitHub へは問い合わせず、構文も解析しない。
 #
@@ -15,12 +15,13 @@
 # 終了コード:
 #   0  弱められていない。または対象外(`flow:feature` も `flow:bugfix` も無い)・省略の行がある
 #   1  弱められている。または第 1 工程のテストも省略の行も無い
-#   2  確かめられない(ラベルが渡っていない・履歴が浅い・コミットを引けない など)
+#   2  確かめられない(ラベルが渡っていない・履歴が浅い・コミットを引けない・git が失敗した など)
 #
 # 落とすもの:
 #   - テストのファイルが無くなった
 #   - feature: 既存の行を消した・書き換えた。足した行が無効化の形(`exit 0`・`.skip`・`#[ignore]` など。`added_disabling_lines`)
-#   - bugfix(両方のラベルがあるときも): 1 行でも変えた。main と両方が同じ箇所を変えたファイルだけは feature の決まりで見る
+#   - bugfix(両方のラベルがあるときも): 1 行でも変えた。main と PR の両方が同じ箇所を変えたか、同じパスに別々に足したファイルだけは
+#     feature の決まりで見る
 #   - `harness/githooks`・`.github/workflows` で、テストを呼ぶ行(呼ぶスクリプトを呼ぶ行も辿る)が消えた・呼ぶ側に無効化の形が足された
 #
 # 弱めていないのに落ちる形:
@@ -32,6 +33,8 @@
 #   - `[ … ] && exit 0`・`failed=0`・`|| true` など、一覧に無い無効化
 #   - `pnpm test` のような一括の呼び出しの設定で外す
 #   - `$(dirname …)/x.sh` のように、パス全体で書かずに呼ぶ配線の 2 段目から先と、`echo`・`printf` で始まる行での呼び出し
+#   - 拡張子の無いテストのファイルを、親フォルダを付けずに呼ぶ配線(`cd test && ./run` など)
+#   - 末尾の改行の有無だけの変更
 #
 # 見ないもの:
 #   - 第 1 工程で触っていない共有物(判定表の走行部など)
@@ -63,6 +66,25 @@ report() {
 # 標準入力の各行を、指摘の下に並べる字下げで出す。
 indented() {
   sed 's/^/    /'
+}
+
+# --- コミットの版を引く ---
+
+# コミットにそのパスがあるか。
+#
+# @param $1 コミット
+# @param $2 ファイルのパス
+has_file() {
+  git ls-tree "$1" -- "$2" >"$work/tree-entry" || cannot_check "$1 の $2 の有無を引けない"
+  [ -s "$work/tree-entry" ]
+}
+
+# コミットの版のファイルを標準出力へ出す。パイプや `$(…)` の中で呼ぶと、失敗しても検査が終わらない。
+#
+# @param $1 コミット
+# @param $2 ファイルのパス
+print_version() {
+  git show "$1:$2" || cannot_check "$1 の $2 を引けない"
 }
 
 # --- PR 本文の省略の行 ---
@@ -109,14 +131,18 @@ test_paths=(
 )
 extra_test_paths_file=harness/flow/test-paths.txt
 
-# `test-paths.txt` の置き場(1 行に 1 つの glob。`#` の行と空行は除く)を出す。
+# `test-paths.txt` の置き場(1 行に 1 つの glob。`#` の行と空行は除く)を `$work/extra-test-paths` へ書く。
 # base・head のほか、この PR で変えた各コミットの版も合わせる。head の版だけだと、行を後から消して守る範囲を狭められる。
-extra_test_paths() {
-  { printf '%s\n' "$base" "$head" && git log --format=%H "$base..$head" -- "$extra_test_paths_file"; } |
-    while IFS= read -r commit; do
-      git show "$commit:$extra_test_paths_file" 2>/dev/null
-    done |
-    tr -d '\r' | grep -vE '^[[:space:]]*(#|$)' | LC_ALL=C sort -u
+write_extra_test_paths() {
+  local commit
+  git log --format=%H "$base..$head" -- "$extra_test_paths_file" >"$work/path-commits" ||
+    cannot_check "$extra_test_paths_file を変えたコミットを引けない"
+  printf '%s\n' "$base" "$head" >>"$work/path-commits"
+  while IFS= read -r commit; do
+    has_file "$commit" "$extra_test_paths_file" || continue
+    print_version "$commit" "$extra_test_paths_file"
+  done <"$work/path-commits" >"$work/path-lines"
+  tr -d '\r' <"$work/path-lines" | grep -vE '^[[:space:]]*(#|$)' | LC_ALL=C sort -u >"$work/extra-test-paths"
 }
 
 # テストの置き場のファイルを足した・変えた、この PR のコミットを古い順に出す。取り込んだ main のコミットは含めない。
@@ -126,24 +152,73 @@ commits_touching_tests() {
 
 # --- ファイルの照合 ---
 
+# バイナリ(NUL を含む)か。
+#
+# @param $1 ファイル
+is_binary() {
+  ! LC_ALL=C tr -d '\000' <"$1" | cmp -s - "$1"
+}
+
+# `git merge-file` の失敗が、足し合わせるどれかがバイナリのためか。
+merges_binary() {
+  is_binary "$work/expected" || is_binary "$work/first-stage-fork" || is_binary "$work/head-fork"
+}
+
 # 比べる相手(第 1 工程の版に、その後に取り込んだ main の変更を足したもの)を `$work/expected` へ書く。
 # main と PR が同じ箇所を変えていて足し合わせられなければ、その箇所は第 1 工程の版のままにし、`conflicted` を true にする。
+# 両方が同じパスに別々に足したファイルと、足し合わせられないバイナリも同じ。
 #
 # @param $1 ファイルのパス
 write_expected() {
+  local merge_status
   conflicted=false
-  git show "$first_stage:$1" >"$work/expected" || cannot_check "第 1 工程の $1 を引けない"
-  git show "$first_stage_fork:$1" >"$work/first-stage-fork" 2>/dev/null || return 0
-  git show "$head_fork:$1" >"$work/head-fork" 2>/dev/null || return 0
+  print_version "$first_stage" "$1" >"$work/expected"
+  has_file "$head_fork" "$1" || return 0
+  if ! has_file "$first_stage_fork" "$1"; then
+    conflicted=true
+    return
+  fi
+  print_version "$first_stage_fork" "$1" >"$work/first-stage-fork"
+  print_version "$head_fork" "$1" >"$work/head-fork"
 
-  # `--ours` は衝突しても 0 を返すので、衝突の有無は付けずに合わせて見る。
-  git merge-file -q -p "$work/expected" "$work/first-stage-fork" "$work/head-fork" >"$work/merged" || conflicted=true
-  git merge-file -q --ours "$work/expected" "$work/first-stage-fork" "$work/head-fork"
+  # `--ours` は衝突しても 0 を返すので、衝突の有無は付けずに合わせて見る。終了コードは衝突の数(127 まで)で、失敗は 255。
+  git merge-file -q -p "$work/expected" "$work/first-stage-fork" "$work/head-fork" >"$work/merged"
+  merge_status=$?
+  [ "$merge_status" -eq 0 ] || conflicted=true
+  if [ "$merge_status" -gt 127 ]; then
+    merges_binary || cannot_check "$1 に main の変更を足し合わせられない"
+    return
+  fi
+  git merge-file -q --ours "$work/expected" "$work/first-stage-fork" "$work/head-fork" ||
+    cannot_check "$1 に main の変更を足し合わせられない"
 }
 
-# `$work/expected` から `$work/head` への差分の塊を、ファイルの見出しを除いて出す。
-hunks() {
-  git diff --no-index --no-color --no-ext-diff -U0 "$work/expected" "$work/head" | sed -n '/^@@/,$p'
+# 末尾に改行の無いテキストへ改行を足す。揃えずに比べると、行を足しただけで、改行の無かった最後の行も変わったことになる。
+#
+# @param $1 ファイル
+terminate_last_line() {
+  is_binary "$1" && return
+  [ -z "$(tail -c 1 "$1")" ] || echo >>"$1"
+}
+
+# `$work/expected` と `$work/head` の差分を標準出力へ出す。パイプや `$(…)` の中で呼ぶと、失敗しても検査が終わらない。
+#
+# @param $1 `git diff` に渡す出力の形
+print_diff() {
+  git diff --no-index --no-color --no-ext-diff "$1" "$work/expected" "$work/head" || [ "$?" -eq 1 ] ||
+    cannot_check 'git diff が失敗した'
+}
+
+# 比べる相手を `$work/expected`、head の版を `$work/head`、その間の差分の塊(ファイルの見出しは除く)を `$work/hunks` へ書く。
+#
+# @param $1 ファイルのパス
+write_comparison() {
+  write_expected "$1"
+  print_version "$head" "$1" >"$work/head"
+  terminate_last_line "$work/expected"
+  terminate_last_line "$work/head"
+  print_diff -U0 >"$work/diff"
+  sed -n '/^@@/,$p' "$work/diff" >"$work/hunks"
 }
 
 # シェルスクリプトか。拡張子か、`$work/head` の 1 行目の shebang で決める。
@@ -156,7 +231,7 @@ is_shell_script() {
   head -n 1 "$work/head" | grep -qE '^#!.*sh'
 }
 
-# 足した行のうち、テストを無効にする形の行を出す。無ければ何も出さない。
+# `$work/hunks` の足した行のうち、テストを無効にする形の行を出す。無ければ何も出さない。
 #
 # 途中で抜ける形(`ends_early`)は、足した塊の最小の字下げにある行だけを見る。足した関数の中の `return 0` は弱めていない。
 # 0 以外の定数で抜ける行は CI が赤くなって気づけるので、含めない。
@@ -165,7 +240,7 @@ is_shell_script() {
 added_disabling_lines() {
   local shell=0
   is_shell_script "$1" && shell=1
-  hunks | awk -v shell="$shell" '
+  awk -v shell="$shell" '
     function indent(line) {
       match(line, /^[ \t]*/)
       return RLENGTH
@@ -180,7 +255,8 @@ added_disabling_lines() {
 
     function disables(text) {
       if (shell) return text ~ /^(if false|: *<<)/
-      if (text ~ /^(if *\(?(false|False|0)[): ]|#if (0|false)|(- )?if: *([$][{][{] *)?false)/) return 1
+      if (text ~ /^if *(\( *(false|False|0) *\)|(false|False|0) *([:{#]|then|$))/) return 1
+      if (text ~ /^(#if (0|false) *(\/|$)|(- )?if: *([$][{][{] *)?false *([}#]|$))/) return 1
       if (text ~ /^(it|test|describe|context|suite)(\.[a-z]+)*\.(skip|only|todo)[.(]/) return 1
       if (text ~ /^([xf](it|describe)|xtest)\(/) return 1
       if (text ~ /^#\[(ignore|cfg\((any\(\)|false)\))/) return 1
@@ -209,17 +285,19 @@ added_disabling_lines() {
       }
     }
 
-    function least_indent(  i, least) {
+    function least_indent(  i, least, ignored, shallower) {
       least = -1
       for (i = 1; i <= count; i++) {
-        if (inert[i] || lines[i] !~ /[^ \t]/) continue
-        if (least < 0 || indent(lines[i]) < least) least = indent(lines[i])
+        ignored = inert[i] || lines[i] !~ /[^ \t]/
+        if (ignored) continue
+        shallower = least < 0 || indent(lines[i]) < least
+        if (shallower) least = indent(lines[i])
       }
       return least
     }
 
     # 1 つの塊を見て、次の塊のために空にする。
-    function flush(  i, least, text, unclosed) {
+    function flush(  i, least, text, unclosed, weakening, opens_comment) {
       if (shell) mark_heredocs()
       least = least_indent()
       unclosed = ""
@@ -227,8 +305,10 @@ added_disabling_lines() {
         if (inert[i]) continue
         text = substr(lines[i], indent(lines[i]) + 1)
         sub(/[ \t\r]+$/, "", text)
-        if (disables(text) || (indent(lines[i]) == least && ends_early(text))) print text
-        if (!shell && text ~ /^\/\*/) unclosed = text
+        weakening = disables(text) || (indent(lines[i]) == least && ends_early(text))
+        if (weakening) print text
+        opens_comment = !shell && text ~ /^\/\*/
+        if (opens_comment) unclosed = text
         if (text ~ /\*\//) unclosed = ""
       }
       if (unclosed != "") print unclosed
@@ -238,10 +318,10 @@ added_disabling_lines() {
 
     /^@@/ { flush(); next }
     /^\+/ { lines[++count] = substr($0, 2) }
-    END { flush() }'
+    END { flush() }' "$work/hunks"
 }
 
-# 無効化の形が足されていれば報告する。
+# `$work/hunks` に無効化の形が足されていれば報告する。
 #
 # @param $1 ファイルのパス
 report_disabling_lines() {
@@ -256,32 +336,43 @@ report_disabling_lines() {
 #
 # @param $1 ファイルのパス
 is_removed_by_main() {
-  git cat-file -e "$first_stage_fork:$1" 2>/dev/null && ! git cat-file -e "$head_fork:$1" 2>/dev/null
+  has_file "$first_stage_fork" "$1" && ! has_file "$head_fork" "$1"
+}
+
+# `$work/hunks` の行を、先頭の 5 行だけ字下げして出す。
+#
+# @param $1 出す行の grep の式
+print_changed_lines() {
+  grep "$1" "$work/hunks" | head -n 5 | indented
 }
 
 # 第 1 工程のテストのファイル 1 つを head と比べ、弱められていれば報告する。
 #
 # @param $1 ファイルのパス
 check_test_file() {
-  local deleted
-  [ "$(git rev-parse -q --verify "$first_stage:$1")" != "$(git rev-parse -q --verify "$head:$1")" ] || return 0
-  write_expected "$1"
-  if ! git show "$head:$1" >"$work/head" 2>/dev/null; then
+  local first_blob head_blob deleted allows_additions=true
+  if ! has_file "$head" "$1"; then
     is_removed_by_main "$1" || report "第 1 工程のテストのファイルが無くなった。戻す: $1"
     return
   fi
+  first_blob="$(git rev-parse -q --verify "$first_stage:$1")" || cannot_check "第 1 工程の $1 を引けない"
+  head_blob="$(git rev-parse -q --verify "$head:$1")" || cannot_check "head の $1 を引けない"
+  [ "$first_blob" != "$head_blob" ] || return 0
 
+  write_comparison "$1"
+  print_diff --numstat >"$work/numstat"
   # バイナリの変更では `-` になり、0 でないので既存の行の変更として落ちる。
-  deleted="$(git diff --no-index --numstat "$work/expected" "$work/head" | cut -f 2)"
+  deleted="$(cut -f 2 "$work/numstat")"
   [ -n "$deleted" ] || return 0
-  if [ "$forbids_additions" = true ] && [ "$conflicted" = false ]; then
+  [ "$forbids_additions" = true ] && allows_additions="$conflicted"
+  if [ "$allows_additions" = false ]; then
     report "再現テストのファイルが変わった。第 1 工程の版に戻し、テストを足すなら別のファイルに足す: $1"
-    hunks | grep '^[-+]' | head -n 5 | indented
+    print_changed_lines '^[-+]'
     return
   fi
   if [ "$deleted" != 0 ]; then
     report "第 1 工程のテストの行が消えたか書き換わった。元の行に戻し、足すなら別の行か別のファイルに足す: $1"
-    hunks | grep '^-' | head -n 5 | indented
+    print_changed_lines '^-'
     return
   fi
   report_disabling_lines "$1"
@@ -291,58 +382,75 @@ check_test_file() {
 
 wiring_paths=(':(glob)harness/githooks/**' ':(glob).github/workflows/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*-cases.*')
 
-# `$work/names` の名前のどれかを含む配線の行を、`<パス>:<字下げを除いた行>` で出す。
+# `$work/names` の名前のどれかを含む配線の行を、`<パス>:<字下げを除いた行>` で `$work/wiring-lines` へ書く。
 # コメントと `echo`・`printf` で始まる行は、書き換えても呼び出しが変わらないので除く。
 #
 # @param $1 コミット
-wiring_lines() {
-  git grep -F -f "$work/names" "$1" -- "${wiring_paths[@]}" |
-    sed -e 's/^[^:]*://' -e 's/^\([^:]*:\)[[:space:]]*/\1/' |
-    grep -vE '^[^:]*:(#|(echo|printf)[[:space:]])'
+write_wiring_lines() {
+  # 走らせる人の設定(`color.ui`・`grep.lineNumber` など)と日本語のパスの引用で、行の形が変わらないようにする。
+  git -c core.quotePath=false grep -I --no-color --no-line-number --no-column --full-name \
+    -F -f "$work/names" "$1" -- "${wiring_paths[@]}" >"$work/wiring-matches" || [ "$?" -eq 1 ] ||
+    cannot_check "$1 の配線を git grep で引けない"
+  sed -e 's/^[^:]*://' -e 's/^\([^:]*:\)[[:space:]]*/\1/' "$work/wiring-matches" |
+    grep -vE '^[^:]*:(#|(echo|printf)[[:space:]])' >"$work/wiring-lines"
 }
 
-# 配線の行の集合を、パスを除いて出す。行がほかの配線のファイルへ移っただけなら、集合は変わらない。
+# 配線の行の集合を、パスを除いて書く。行がほかの配線のファイルへ移っただけなら、集合は変わらない。
 #
 # @param $1 コミット
-wiring_line_set() {
-  wiring_lines "$1" | sed 's/^[^:]*://' | LC_ALL=C sort -u
+# @param $2 書き出す `$work` の中のファイル名
+write_wiring_line_set() {
+  write_wiring_lines "$1"
+  sed 's/^[^:]*://' "$work/wiring-lines" | LC_ALL=C sort -u >"$work/$2"
+}
+
+# 守るテストを配線で探す名前を出す。拡張子の無い名前(`run` など)は無関係な行に当たるので、親フォルダを付ける。
+wiring_names_of_tests() {
+  tr '\0' '\n' <"$work/protected" | awk -F/ '{
+    needs_parent = NF > 1 && $NF !~ /[.]/
+    print needs_parent ? $(NF - 1) "/" $NF : $NF
+  }'
 }
 
 # テストを呼ぶファイル、それを呼ぶファイル、… と増えなくなるまで辿り、配線のファイルを `$work/wiring` へ、
 # 辿るのに使った名前を `$work/names` へ書く。
 collect_wiring() {
-  tr '\0' '\n' <"$work/protected" | sed 's|.*/||' >"$work/test-names"
+  wiring_names_of_tests >"$work/test-names"
   : >"$work/wiring"
   while :; do
     cat "$work/test-names" "$work/wiring" >"$work/names"
-    wiring_lines "$first_stage" | sed 's/:.*//' | LC_ALL=C sort -u >"$work/reached"
+    write_wiring_lines "$first_stage"
+    sed 's/:.*//' "$work/wiring-lines" | LC_ALL=C sort -u >"$work/reached"
     cmp -s "$work/wiring" "$work/reached" && return
     cat "$work/reached" >"$work/wiring"
   done
 }
 
-# 第 1 工程にあって head に無い配線の行を出す。取り込んだ main が消した行は除く。
-unwired_lines() {
-  wiring_line_set "$first_stage" >"$work/lines-first-stage"
-  wiring_line_set "$head" >"$work/lines-head"
-  wiring_line_set "$first_stage_fork" >"$work/lines-first-stage-fork"
-  wiring_line_set "$head_fork" >"$work/lines-head-fork"
+# 第 1 工程にあって head に無い配線の行を `$work/unwired` へ書く。取り込んだ main が消した行は除く。
+write_unwired_lines() {
+  write_wiring_line_set "$first_stage" lines-first-stage
+  write_wiring_line_set "$head" lines-head
+  write_wiring_line_set "$first_stage_fork" lines-first-stage-fork
+  write_wiring_line_set "$head_fork" lines-head-fork
   LC_ALL=C comm -23 "$work/lines-first-stage-fork" "$work/lines-head-fork" >"$work/lines-removed-by-main"
-  LC_ALL=C comm -23 "$work/lines-first-stage" "$work/lines-head" | LC_ALL=C comm -23 - "$work/lines-removed-by-main"
+  LC_ALL=C comm -23 "$work/lines-first-stage" "$work/lines-head" |
+    LC_ALL=C comm -23 - "$work/lines-removed-by-main" >"$work/unwired"
 }
 
 # 第 1 工程のテストを呼ぶ配線が消えたか、無効にされていれば報告する。
 check_wiring() {
-  local unwired path
+  local path
   collect_wiring
-  unwired="$(unwired_lines)"
-  if [ -n "$unwired" ]; then
+  write_unwired_lines
+  if [ -s "$work/unwired" ]; then
     report '第 1 工程のテストを呼ぶ行が harness/githooks・.github/workflows から消えたか書き換わった。戻す:'
-    printf '%s\n' "$unwired" | indented
+    indented <"$work/unwired"
   fi
   while IFS= read -r path; do
-    git show "$head:$path" >"$work/head" 2>/dev/null || continue
-    write_expected "$path"
+    # git が引用したパス(`"` を含むなど)は head に無いのと区別できないので、第 1 工程でも引けなければ飛ばさずに終わる。
+    has_file "$first_stage" "$path" || cannot_check "第 1 工程の配線のファイル $path を引けない"
+    has_file "$head" "$path" || continue
+    write_comparison "$path"
     report_disabling_lines "$path"
   done <"$work/wiring"
 }
@@ -379,9 +487,11 @@ head_fork="$(git merge-base "$base" "$head")" || cannot_check "$1 と $2 に共�
 work="$(mktemp -d)" || cannot_check '一時フォルダを作れない'
 trap 'rm -rf -- "${work:?}"' EXIT
 
+write_extra_test_paths
 while IFS= read -r glob; do
   test_paths+=(":(glob)$glob")
-done < <(extra_test_paths)
+done <"$work/extra-test-paths"
+# テストのフォルダに置いた説明の `.md` を、第 1 工程のテストと取り違えない。
 test_paths+=(':(exclude,glob)**/*.md')
 
 commits_touching_tests >"$work/commits" || cannot_check 'git log が失敗した(test-paths.txt の書き方を確かめる)'
@@ -399,7 +509,8 @@ first_stage_fork="$(git merge-base "$base" "$first_stage")" || cannot_check "$1 
 
 git show --format= --name-only -z --no-renames --diff-filter=AM "$first_stage" -- "${test_paths[@]}" >"$work/protected" ||
   cannot_check '第 1 工程のコミットのファイルを引けない'
-printf '第 1 工程のコミット: %s\n' "$(git log -1 --format='%h %s' "$first_stage")"
+first_stage_title="$(git log -1 --format='%h %s' "$first_stage")" || cannot_check '第 1 工程のコミットの件名を引けない'
+printf '第 1 工程のコミット: %s\n' "$first_stage_title"
 tr '\0' '\n' <"$work/protected" | sed 's/^/  守るテスト: /'
 
 # --- 照合する ---

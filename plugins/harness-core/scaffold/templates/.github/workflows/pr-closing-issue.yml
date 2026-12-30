@@ -57,6 +57,8 @@ jobs:
     # 必須チェックへの登録とジョブ名の扱いは、上の `closing-issue` と同じ。
     name: 第 1 工程のテストの照合
     needs: closing-issue
+    # 付けないと、`closing-issue` が赤いときに飛ばされ、飛ばされたジョブは必須チェックを通る。
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

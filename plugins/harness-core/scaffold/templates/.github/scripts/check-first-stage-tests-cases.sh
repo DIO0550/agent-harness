@@ -50,6 +50,11 @@ insert_after_first_line() {
 #
 # @param $1 件名
 commit_all() {
+  git add -A
+  if git diff --cached --quiet; then
+    printf 'NG   変更の無い commit(%s)。前の行の書き換えが当たっていない\n' "$1"
+    failed=1
+  fi
   git add -A && git commit -qm "$1"
 }
 
@@ -286,5 +291,343 @@ echo b >checks/a.txt
 : >harness/flow/test-paths.txt
 commit_all weaken
 judge fail checks/a.txt 'test-paths.txt に足した置き場のテストを、後からその行を消しても守る'
+
+# --- 省略の行の読み方とラベルの組 ---
+
+start_pull_request_without_tests
+body=$'<!-- 説明 -->\n第 1 工程: 省略（理由）' judge pass 照合しない 'HTML コメントが閉じた後の省略の行は認める'
+body='`第 1 工程: 省略（理由）` の行は書いていない' judge fail '' '文の途中で省略の行に触れただけなら、省略と認めない'
+body='第 1 工程: 省略（）' judge fail '' '省略の行の理由が空なら、省略と認めない'
+
+start_pull_request
+replace_text 's/case 2 b/case 2 weakened/' "$table"
+commit_all weaken
+labels='flow:feature flow:refactor' judge fail '    -case 2 b' 'flow:feature のほかにラベルがあっても見て、消えた行を字下げで出す'
+
+# --- 第 1 工程と数えるコミットと既定の置き場 ---
+
+start_pull_request_without_tests
+echo 'case 6 f' >>"$table"
+commit_all first
+echo impl3 >lib/a.txt
+commit_all second
+labels=flow:bugfix judge pass ' first' '既存の判定表に行を足しただけのコミットも、第 1 工程と数える'
+
+start_pull_request_without_tests
+echo 'case 6 f' >>"$table"
+echo stub >lib/a.txt
+commit_all first
+echo impl3 >lib/a.txt
+commit_all second
+labels=flow:bugfix judge pass ' first' 'bugfix: 第 1 工程のコミットに入れた実装の骨組みは、後で変えても通す'
+
+start_pull_request_without_tests
+git checkout -q main
+echo 'case 6 main' >>"$table"
+commit_all main-test
+git checkout -q br
+merge_main
+judge fail 見つからない 'テストを変えた main の取り込みは、第 1 工程と数えない'
+
+start_pull_request_without_tests
+git rm -q "$table"
+replace_text '/a-cases/d' harness/githooks/run-tables.sh
+commit_all remove
+echo 'case 1' >lib/b-cases.sh
+commit_all first
+judge pass ' first' 'テストを消しただけのコミットは、第 1 工程と数えない'
+
+start_pull_request_without_tests
+git mv "$table" lib/moved-cases.sh
+commit_all first
+replace_text 's/case 2 b/case 2 weakened/' lib/moved-cases.sh
+commit_all weaken
+judge fail lib/moved-cases.sh '第 1 工程で改名したテストのファイルも守る'
+
+start_pull_request
+git checkout -qb side main
+echo 'case 1' >lib/side-cases.sh
+commit_all side-test
+git checkout -qB br main
+git commit -q --allow-empty -m empty
+git merge -q --no-ff --no-edit side
+echo 'case 1' >lib/b-cases.sh
+commit_all first
+judge pass ' first' '取り込んだ横のブランチのコミットは、第 1 工程と数えない'
+
+while IFS= read -r path; do
+  start_pull_request_without_tests
+  mkdir -p "$(dirname "$path")"
+  echo one >"$path"
+  commit_all first
+  judge pass ' first' "既定の置き場: $path"
+done <<'ROWS'
+q/__tests__/a.ts
+q/test/a.ts
+q/tests/a.rs
+q/Tests/a.swift
+q/a.spec.ts
+q/a_spec.rb
+q/aTests.swift
+q/a.feature
+ROWS
+
+# --- feature: 無効化の形の枝と塊の見方 ---
+
+start_pull_request
+git rm -q "$table"
+commit_all remove
+judge fail 無くなった 'main に前からあったテストのファイルを PR が消したら落とす'
+
+# 行の形は `期待|足すファイル|足す行`。
+start_pull_request
+while IFS='|' read -r expected path line; do
+  insert_after_first_line "$path" "$line"
+  commit_all insert
+  judge "$expected" '' "feature: $path に \`$line\` を足す"
+  git reset -q --hard HEAD^
+done <<'ROWS'
+fail|harness/githooks/pre-push|if false; then
+fail|t/BTest.java|@Disabled("x")
+fail|t/test_b.py|@pytest.mark.skip(reason="x")
+fail|t/test_b.py|@unittest.skip("x")
+fail|t/test_b.py|@pytest.mark.xfail
+fail|t/BTest.java|@Ignore
+fail|t/tests.rs|#[cfg(false)]
+fail|t/b.test.ts|return; // tmp
+fail|t/b-cases.sh|exit ${failed}
+fail|t/b_test.go|t.SkipNow()
+fail|t/b_test.go|t.Skipf("x")
+fail|t/b.test.ts|if (false) {
+fail|t/test_b.py|if False:
+fail|t/test_b.py|if 0:
+fail|t/b_test.c|#if false
+fail|.github/workflows/ci.yml|      - if: false
+fail|.github/workflows/ci.yml|    if: ${{ false }}
+fail|t/b.test.ts|it.only("x", () => {
+fail|t/b.test.ts|test.describe.skip("x", () => {
+fail|t/b.test.ts|test.todo("x")
+fail|t/b.test.ts|test.skip.each([1])("x", () => {
+fail|t/b.test.ts|context.skip("x", () => {
+fail|t/b.test.ts|suite.skip("x", () => {
+fail|t/b.test.ts|xdescribe("x", () => {
+fail|t/b.test.ts|xtest("x", () => {
+pass|t/b.test.ts|it.skipIf(slow)("x", () => {
+pass|t/b.test.ts|const glob = "src/*"
+pass|t/b.test.ts|/* a */ run()
+pass|t/b.test.ts|if (falsey) {
+pass|t/b.test.ts|if (0 < n) {
+pass|t/test_b.py|if 0 < n:
+ROWS
+
+# 複数行の塊。行の形は `期待|足すファイル|足す塊`で、塊は `printf %b` の記法(改行は `\n`、行末の空白は `\0040`)で書く。
+start_pull_request
+while IFS='|' read -r expected path block; do
+  insert_after_first_line "$path" "$(printf '%b' "$block")"
+  commit_all insert
+  judge "$expected" '' "feature: $path に塊 \`$block\` を足す"
+  git reset -q --hard HEAD^
+done <<'ROWS'
+fail|t/b.test.ts|describe("x", () => {\n  it.skip("y", () => {
+fail|t/b.test.ts|  return;
+fail|t/b.test.ts|\n  return
+fail|t/b.test.ts|    run()\n  return
+fail|t/b-cases.sh|exit 0\0040
+fail|t/b-cases.sh|cat >x <<S\na\nS\nexit 0
+fail|t/b-cases.sh|x=$((1 <<n))\nexit 0
+fail|t/b-cases.sh|  cat >x <<S\na\nS\n  exit 0
+pass|t/b-cases.sh|cat >x <<'S'\na\nexit 0\nS
+ROWS
+
+start_pull_request
+printf '%s\n' one 'cat <<S' a b S '  two' '  :' '  exit 0' three >t/b-cases.sh
+commit_all insert
+judge fail '    exit 0' 'feature: 離れた 2 つ目の塊の字下げした exit 0 も、その塊の中で見て、字下げで出す'
+
+# --- main を取り込まない・取り込みで行を捨てる ---
+
+start_pull_request
+git checkout -q main
+replace_text 's/case 4 d/case 4 main/' "$table"
+commit_all main-test
+git checkout -q br
+echo 'case 7 g' >>"$table"
+commit_all add
+judge pass '' 'main が先へ進んでテストを変えていても、取り込んでいなければ比べる相手に足さない'
+
+start_pull_request
+git checkout -q main
+git rm -q "$table"
+commit_all main-removes
+git checkout -q br
+git rm -q "$table"
+commit_all remove
+judge fail 無くなった 'main が消したのを取り込まずに、PR がテストのファイルを消したら落とす'
+
+start_pull_request
+git checkout -q main
+echo 'case 6 main' >>"$table"
+commit_all main-test
+git checkout -q br
+merge_main
+printf '%s\n' 'case 1 new' 'case 2 b' 'case 3 c' 'case 4 d' 'case 5 e' 'case 6 main' >"$table"
+commit_all merge
+judge fail 'case 6 f' 'main との衝突を main の側だけで解いて、第 1 工程の行を捨てたら落とす'
+
+# --- 配線の移動と、名前に触れるだけの行 ---
+
+start_pull_request_without_tests
+echo 'case 1' >lib/b-cases.sh
+echo 'bash lib/b-cases.sh' >>harness/githooks/run-tables.sh
+commit_all first
+replace_text '/b-cases/d' harness/githooks/run-tables.sh
+commit_all unwire
+judge fail 'bash lib/b-cases.sh' '第 1 工程のコミットで足した配線が後から消えたら落とす'
+
+start_pull_request
+replace_text '/a-cases/d' harness/githooks/run-tables.sh
+echo 'bash lib/a-cases.sh' >>harness/githooks/pre-push
+commit_all move
+judge pass '' '呼ぶ行を別の配線のファイルへ移しただけなら通す'
+
+start_pull_request
+replace_text 's/^bash lib/  bash lib/' harness/githooks/run-tables.sh
+commit_all indent
+judge pass '' '呼ぶ行の字下げを変えただけなら通す'
+
+start_pull_request
+git checkout -q main
+replace_text 's|lib/a-cases.sh|"$dir/a-cases.sh"|' harness/githooks/run-tables.sh
+commit_all main-wiring
+git checkout -qB br main
+echo 'case 6 f' >>"$table"
+commit_all first
+replace_text '/a-cases/d' harness/githooks/run-tables.sh
+commit_all unwire
+judge fail 'a-cases.sh"' 'フォルダを変数で書いた呼ぶ行が消えても落とす'
+
+# テストの名前に触れるだけの行を main に置いてから、第 1 工程を積む。
+start_pull_request
+git checkout -q main
+echo 'a-cases.sh の説明' >harness/githooks/README.md
+echo 'a-cases.sh old' >harness/githooks/z-cases.sh
+printf '%s\n' '# old a-cases.sh' 'printf "old a-cases.sh"' >>harness/githooks/run-tables.sh
+commit_all main-mentions
+git checkout -qB br main
+echo 'case 6 f' >>"$table"
+commit_all first
+while IFS='|' read -r path expression; do
+  replace_text "$expression" "$path"
+  commit_all reword
+  judge pass '' "テストの名前に触れるだけの行を書き換えても通す: $path に \`$expression\`"
+  git reset -q --hard HEAD^
+done <<'ROWS'
+harness/githooks/README.md|s/説明/新しい説明/
+harness/githooks/z-cases.sh|s/old/new/
+harness/githooks/run-tables.sh|s/^# old/# new/
+harness/githooks/run-tables.sh|s/^printf "old/printf "new/
+ROWS
+
+# --- test-paths.txt の読み方と .md ---
+
+start_pull_request
+git checkout -q main
+mkdir checks
+echo a >checks/a.txt
+echo 'checks/**' >harness/flow/test-paths.txt
+commit_all main-paths
+git checkout -qB br main
+: >harness/flow/test-paths.txt
+echo b >checks/a.txt
+commit_all first
+judge pass ' first' 'main にあった test-paths.txt の行を PR が消しても、その置き場を見る'
+
+start_pull_request_without_tests
+mkdir checks
+printf '%s\n' '# 置き場' '' 'checks/**' >harness/flow/test-paths.txt
+echo a >checks/a.txt
+echo stub >lib/a.txt
+commit_all first
+echo impl3 >lib/a.txt
+commit_all second
+judge pass '' 'test-paths.txt の空行は、すべてのファイルに当てない'
+
+start_pull_request_without_tests
+mkdir tests
+echo a >tests/README.md
+commit_all doc
+judge fail 見つからない '置き場の中の .md は、テストと数えない'
+
+# --- 誤検知と見逃しを防ぐ形 ---
+
+start_pull_request_without_tests
+echo 'case 1' >lib/n-cases.sh
+commit_all first
+git checkout -q main
+echo 'case 1 main' >lib/n-cases.sh
+commit_all main-test
+git checkout -q br
+merge_main
+replace_text '/^[<=>]\{7\}/d' lib/n-cases.sh
+commit_all merge
+labels=flow:bugfix judge pass '' 'bugfix: main と同じパスに別々にテストを足しても、両方を残して解けば通す'
+
+start_pull_request_without_tests
+printf 'case 1' >lib/n-cases.sh
+commit_all first
+printf '\ncase 2' >>lib/n-cases.sh
+commit_all add
+judge pass '' 'feature: 末尾に改行の無いファイルに行を足しただけなら通す'
+
+start_pull_request
+git checkout -q main
+printf '%s\n' 'echo start' 'bash lib/a-cases.sh' >harness/githooks/検査.sh
+commit_all main-wiring
+git checkout -qB br main
+echo 'case 6 f' >>"$table"
+commit_all first
+insert_after_first_line harness/githooks/検査.sh 'exit 0'
+commit_all disable
+judge fail harness/githooks/検査.sh '日本語の名前の配線のファイルに exit 0 を足しても落とす'
+
+# 拡張子の無いテストを、その名前(run)を含むだけの行と一緒に置く。
+start_pull_request_without_tests
+mkdir -p t/test
+echo one >t/test/run
+printf '%s\n' 'bash t/test/run' 'run_all=1' >>harness/githooks/run-tables.sh
+commit_all first
+replace_text 's/^run_all=1/run_all=2/' harness/githooks/run-tables.sh
+commit_all reword
+judge pass '' '拡張子の無いテストの名前を含むだけの行を書き換えても通す'
+replace_text '/test\/run/d' harness/githooks/run-tables.sh
+commit_all unwire
+judge fail 'bash t/test/run' '拡張子の無いテストを呼ぶ行が消えたら落とす'
+
+# --- git の失敗 ---
+
+# `$broken` のサブコマンドだけが失敗し、ほかは本物へ渡す git を、PATH の先に置くフォルダに作る。
+mkdir "$work/broken-git"
+cat >"$work/broken-git/git" <<'SH'
+#!/usr/bin/env bash
+for argument in "$@"; do
+  [ "$argument" != "$broken" ] || exit 128
+done
+exec "$real_git" "$@"
+SH
+chmod +x "$work/broken-git/git"
+real_git="$(command -v git)"
+export real_git
+
+# 行の形は `失敗させるサブコマンド|出力に含む語`。
+start_pull_request
+insert_after_first_line t/b-cases.sh 'exit 0'
+commit_all weaken
+while IFS='|' read -r subcommand substring; do
+  broken="$subcommand" PATH="$work/broken-git:$PATH" judge unchecked "$substring" "git $subcommand が失敗したら、通さず確かめられないと返す"
+done <<'ROWS'
+grep|配線
+diff|git diff
+log|test-paths.txt を変えたコミット
+ROWS
 
 exit "$failed"

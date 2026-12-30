@@ -49,7 +49,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 - `harness/flow/reviewer-conditions.txt` は、実装の検証で呼ぶエージェントの条件の上書き。既定の条件の後ろに
   続けて読まれ、後の行が勝つ（既定と書式は `skills/implementation-flow/scripts/reviewer-conditions.txt`）
 - `harness/flow/test-paths.txt` は、`.github/scripts/check-first-stage-tests.sh` が既定（その `test_paths`）に足して見るテストの置き場。
-  1 行に 1 つの glob で、`#` で始まる行と空行は読まない
+  1 行に 1 つの glob で、`#` で始まる行と空行は読まない。どの置き場でも `*.md` はテストと数えない
 - エージェントには入口を置かない。エージェントは対象リポジトリの `rules/` を既に読み、フェーズの手順を持つのはスキルなので
 
 ## 変更が効く時点
