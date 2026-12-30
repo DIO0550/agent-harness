@@ -469,6 +469,13 @@ report 'pr-1.md:3:- 採否: `保留`' \
   "$(reported_lines_of "$(run_count_with_root "$plugin" --shrink 2>&1 >/dev/null)")" \
   "--shrink も、知らない採否を標準エラーに出す"
 
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）'
+  printf '%s\n' '## 手戻り' '- 採否: `不採用`'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/1 "$(counts_of tag-used)" "指摘の後の見出しより下にある採否の行は、前の指摘に当てない"
+
 printf '\n%s\n' "引数の検査"
 
 build_tree agents=2 rules=3 cap=5 records=1
