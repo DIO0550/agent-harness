@@ -4,9 +4,9 @@
 # ことの判定表。
 #
 # 使い方: bash harness/githooks/inherited-git-env-cases.sh(agent-harness のリポジトリルートから)
-# 出力が `ok` だけなら期待どおり。版の上げ忘れの判定表の行が `NG` なら、`got` で読み分ける。
+# 出力が `ok` だけなら期待どおり。版の上げ忘れか第 1 工程のテストの照合の判定表の行が `NG` なら、`got` で読み分ける。
 #   `変わった` がある       判定表が、渡されたリポジトリを書き換えている
-#   `exit=1 変わらない`     書き換えてはいない。.github/scripts/check-plugin-version-bump-cases.sh を単体で走らせて、落ちた行を見る
+#   `exit=1 変わらない`     書き換えてはいない。その行が渡している判定表を単体で走らせて、落ちた行を見る
 set -uo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -43,6 +43,9 @@ table_result() {
 
 report_case "exit=0 変わらない" "$(table_result .github/scripts/check-plugin-version-bump-cases.sh)" \
   "linked worktree の GIT_DIR が渡っても、版の上げ忘れの判定表は渡されたリポジトリを変えず、すべて期待どおりになる"
+
+report_case "exit=0 変わらない" "$(table_result .github/scripts/check-first-stage-tests-cases.sh)" \
+  "linked worktree の GIT_DIR が渡っても、第 1 工程のテストの照合の判定表は渡されたリポジトリを変えず、すべて期待どおりになる"
 
 # リポジトリに固有の git の環境変数すべてと、固有ではない `GIT_TEMPLATE_DIR`・`GIT_CEILING_DIRECTORIES` に値を入れて case-table.sh を
 # source する。`GIT_CEILING_DIRECTORIES` は、渡した値が届いていることを見る対照。
@@ -93,8 +96,8 @@ unsourced_tables() {
   (cd "$repo_root" && grep -LE -- "$source_line" "${tables[@]}") | paste -sd' ' -
 }
 
-report_case ".github/scripts/check-pr-closing-issue-cases.sh .github/scripts/comment-duplicate-issue-pr-cases.sh harness/records/count-cases.sh" \
-  "$(unsourced_tables)" "case-table.sh を \`|| exit 1\` 付きで source しない判定表は、書き出し先へ写す 3 本だけ"
+report_case ".github/scripts/check-first-stage-tests-cases.sh .github/scripts/check-pr-closing-issue-cases.sh .github/scripts/comment-duplicate-issue-pr-cases.sh harness/records/count-cases.sh" \
+  "$(unsourced_tables)" "case-table.sh を \`|| exit 1\` 付きで source しない判定表は、書き出し先へ写す 4 本だけ"
 
 # case-table.sh を source する前に git を打つ判定表のパスを並べる。source しない表はファイル全体を見る。コメントだけの行は見ない。
 # 文字列の中の「git 」も拾う(見落とすより、余分に落ちるほうへ倒す)。
@@ -107,7 +110,7 @@ tables_running_git_unsourced() {
   ' "${tables[@]}") | uniq | paste -sd' ' -
 }
 
-report_case "harness/githooks/inherited-git-env-cases.sh" "$(tables_running_git_unsourced)" \
-  "case-table.sh を source する前に git を打つ判定表は、環境変数を自分で外すこの表だけ"
+report_case ".github/scripts/check-first-stage-tests-cases.sh harness/githooks/inherited-git-env-cases.sh" "$(tables_running_git_unsourced)" \
+  "case-table.sh を source する前に git を打つ判定表は、環境変数を自分で外す 2 本だけ"
 
 exit "$cases_failed"
