@@ -49,10 +49,10 @@ report_cases() {
 
 cases_before=$cases_reported
 report_cases Bash <<'CASES'
-deny|gh issue create の --assignee を止める（移植元 design-composer の pr-1077 の形）|gh issue create --title t --body b --assignee @me
+deny|gh issue create の --assignee を止める|gh issue create --title t --body b --assignee @me
 deny|gh issue create の -a を止める|gh issue create -t t -b b -a DIO0550
 deny|gh issue create の --assignee=値 を止める|gh issue create -t t -b b --assignee=@me
-deny|gh issue edit の --add-assignee を止める（移植元 design-composer の pr-1455 の形）|gh issue edit 1437 --add-assignee @me
+deny|gh issue edit の --add-assignee を止める|gh issue edit 1437 --add-assignee @me
 deny|&& の後ろの gh issue edit --add-assignee を止める|gh issue view 1 && gh issue edit 1 --add-assignee @me
 deny|コマンド置換の中の gh issue create --assignee を止める|url="$(gh issue create -t t -b b --assignee @me)"
 deny|-R に自リポジトリを書いた assign を止める|gh issue edit 1 -R {owner}/{repo} --add-assignee @me
@@ -81,7 +81,7 @@ report_cases_ran CASES "$cases_before"
 
 cases_before=$cases_reported
 report_cases mcp__github__issue_write <<'MCP_CASES'
-deny|作成の assignees を止める（移植元 design-composer の pr-1455 の形）|{"method":"create","owner":"@SELF_OWNER","repo":"@SELF_REPO","title":"t","body":"b","assignees":["DIO0550"]}
+deny|作成の assignees を止める|{"method":"create","owner":"@SELF_OWNER","repo":"@SELF_REPO","title":"t","body":"b","assignees":["DIO0550"]}
 deny|更新の assignees を止める|{"method":"update","owner":"@SELF_OWNER","repo":"@SELF_REPO","issue_number":1,"assignees":["DIO0550"]}
 pass|assignees の無い作成は通す|{"method":"create","owner":"@SELF_OWNER","repo":"@SELF_REPO","title":"t","body":"b","labels":["flow:feature"]}
 pass|assignees を空にする更新は通す（外すだけ）|{"method":"update","owner":"@SELF_OWNER","repo":"@SELF_REPO","issue_number":1,"assignees":[]}

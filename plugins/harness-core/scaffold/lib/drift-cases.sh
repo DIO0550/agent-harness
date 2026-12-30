@@ -580,7 +580,7 @@ written_lines_with() {
 
 written_range="書き出す範囲（templates・各スタックの rules と githooks）"
 report_case 0 "$(written_lines_with -F 'plugins/harness-core')" "${written_range}に plugins/harness-core が無い"
-report_case 0 "$(written_lines_with -i -F 'design-composer')" "${written_range}に design-composer が無い"
+report_case 0 "$(written_lines_with -i 'design.composer')" "${written_range}に design-composer（Design Composer を含む）が無い"
 report_case 0 "$(written_lines_with -i -F 'tightrope')" "${written_range}に tightrope が無い"
 report_case 0 "$(written_lines_with -i -F 'd-market')" "${written_range}に d-market が無い"
 report_case 0 "$(written_lines_with -E 'pr-[0-9]{2,}')" "${written_range}に 2 桁以上の pr-<番号> が無い"

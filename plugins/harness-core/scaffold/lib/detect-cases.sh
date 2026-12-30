@@ -155,7 +155,7 @@ put pnpm-lock.yaml "lockfileVersion: '9.0'"
 put src-tauri/Cargo.toml $'[package]\nname = "app"'
 put src-tauri/tauri.conf.json '{}'
 check '["react","rust","storybook","tauri","typescript"]' stacks_if_unambiguous \
-  "design-composer の形（src-tauri の Cargo.toml + tauri.conf.json、pnpm の packages が .）は 5 スタックで ambiguous が空"
+  "デスクトップアプリの形（src-tauri の Cargo.toml + tauri.conf.json、pnpm の packages が .）は 5 スタックで ambiguous が空"
 
 new_fixture
 put package.json '{"name":"root"}'
