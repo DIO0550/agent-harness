@@ -3,6 +3,7 @@
 # `count.sh` の判定表。合成した記録・常時ロード・上限・プラグインを置いた一時ツリーへ `count.sh` を当て、
 # `--ratchet` と、`HARNESS_CORE_ROOT` を読む `--unused` / `--shrink` の判定が期待どおりか、受け付けない引数
 # （知らない引数・2 つ以上の引数）を拒むことを 1 コマンドで確かめる。
+# 指摘の採否の行が、数え方と標準エラーの知らせに効いているかも見る。
 #
 # 使い方: bash harness/records/count-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -215,6 +216,57 @@ presence_of() {
   fi
 }
 
+# 指摘 1 件の行を書く。見出しは書かない。
+#
+# @param $1 `分類` の値（バッククォートも含めて渡す）
+# @param $2 `出どころ` の値（バッククォートは付けずに渡す）
+# @param $3 採否の行（省くと書かない）
+finding() {
+  printf '%s\n' "- 分類: $1" "- 出どころ: \`$2\`"
+  [ "$#" -lt 3 ] || printf '%s\n' "$3"
+}
+
+# 引数なしの表から、分類 1 つの `再発/すり抜け/通算` を書く。表にその分類の行が無ければ何も書かない。
+#
+# @param $1 分類
+counts_of() {
+  run_count 2>/dev/null | awk -v want="$1" '$5 == want { print $1 "/" $2 "/" $3 }'
+}
+
+# 標準エラーの出力から、`<記録名>:<行番号>:<その行>` の部分を ` | ` で 1 行につないで書く。
+#
+# @param $1 標準エラーの出力
+reported_lines_of() {
+  printf '%s\n' "$1" | grep -oE 'pr-[0-9]+\.md:[0-9]+:.*' | awk '{ printf "%s%s", (NR > 1 ? " | " : ""), $0 }'
+}
+
+# 人の指摘 6 件を持つ記録 1 本のツリーを組む。採否は、語彙どおりの 2 件・行なしの 1 件・知らない綴りの 3 件。
+build_unknown_dispositions_tree() {
+  build_tree agents=2 rules=3 cap=5 records=0
+  {
+    finding '`tag-used`' 'レビュー（人）' '- 採否: `採用`'
+    finding '`tag-used`' 'レビュー（人）' '- 採否: `不採用`'
+    finding '`tag-used`' 'レビュー（人）'
+    finding '`tag-used`' 'レビュー（人）' '- 採否: `保留`'
+    finding '`tag-used`' 'レビュー（人）' '- 採否: `不採用`（補足）'
+    finding '`tag-used`' 'レビュー（人）' '- 採否:'
+  } >"$repo/harness/records/pr-1.md"
+}
+
+# 同じ分類の `不採用` の指摘を 1 件ずつ持つ記録 11 本のツリーを組む。
+build_rejected_only_tree() {
+  local i
+  build_tree agents=2 rules=3 cap=5 records=0
+  for ((i = 1; i <= 11; i++)); do
+    finding '`tag-used`' 'レビュー（人）' '- 採否: `不採用`' >"$repo/harness/records/pr-$i.md"
+  done
+}
+
+# `--shrink` の 1（効いている対策）の節だけを書く。
+proven_section() {
+  run_count_with_root "$plugin" --shrink 2>/dev/null | sed -n '/^1\. /,/^2\. /p'
+}
+
 build_plugin
 
 printf '%s\n' "--ratchet の終了コード"
@@ -349,6 +401,73 @@ idle_listed="$(presence_of 'idle-skill' "$candidates")$(presence_of 'idle-agent'
 [ "$idle_listed" = presentpresent ] && retire_got=present
 [ "$(presence_of 'used-skill' "$candidates")" = absent ] || retire_got="present(used-skill も出た)"
 report present "$retire_got" "発火 0 の装置を退役候補に出す"
+
+printf '\n%s\n' "指摘の採否"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）' '- 採否: `採用`'
+  finding '`tag-used`' 'レビュー（人）' '- 採否: `不採用`'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/2 "$(counts_of tag-used)" "人の指摘の 不採用 は再発とすり抜けに数えず、通算には数える"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（bot）' '- 採否: `採用`'
+  finding '`tag-used`' 'レビュー（bot）' '- 採否: `誤検知`'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/2 "$(counts_of tag-used)" "bot の指摘の 誤検知 は再発とすり抜けに数えず、通算には数える"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（code-reviewer）' '- 採否: `採用`'
+  finding '`tag-used`' 'レビュー（code-reviewer）' '- 採否: `不採用`'
+} >"$repo/harness/records/pr-1.md"
+report 1/0/2 "$(counts_of tag-used)" "サブエージェントの指摘の 不採用 も再発に数えない"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）' '- 採否: `不採用`'
+  finding '`tag-used`' 'レビュー（人）'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/2 "$(counts_of tag-used)" "採否の行が無い指摘は、直前の指摘が 不採用 でも数える"
+
+build_rejected_only_tree
+printf '%s\n' '- 対策済: `tag-used` 層=hook at pr-1' >>"$repo/harness/records/pr-1.md"
+report present "$(presence_of 'tag-used' "$(proven_section)")" \
+  "介入の後が 不採用 だけで 10 本続いた分類は、--shrink の 1 に出る"
+
+build_unknown_dispositions_tree
+report 'pr-1.md:11:- 採否: `保留` | pr-1.md:14:- 採否: `不採用`（補足） | pr-1.md:17:- 採否:' \
+  "$(reported_lines_of "$(run_count 2>&1 >/dev/null)")" \
+  "知らない採否だけを、記録名・行番号・その行で標準エラーに出す"
+
+build_unknown_dispositions_tree
+report 5/5/6 "$(counts_of tag-used)" "知らない採否の指摘は数える"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）'
+  finding 'なし' 'レビュー（人）' '- 採否: `不採用`'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/1 "$(counts_of tag-used)" "バッククォートの無い 分類: なし の 不採用 は、前の指摘を除かない"
+
+build_rejected_only_tree
+report absent "$(presence_of 'tag-used' "$(proven_section)")" \
+  "未介入で 不採用 だけの分類は、記録が 10 本以上でも --shrink の 1 に出ない"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）' '- 採否: `採用`'
+  finding '`tag-used`' 'レビュー（人）' '- 採否: 不採用'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/2 "$(counts_of tag-used)" "バッククォートの無い 採否: 不採用 も再発に数えない"
+
+build_tree agents=2 rules=3 cap=5 records=0
+finding '`tag-used`' 'レビュー（人）' '- 採否: `保留`' >"$repo/harness/records/pr-1.md"
+report 'pr-1.md:3:- 採否: `保留`' \
+  "$(reported_lines_of "$(run_count_with_root "$plugin" --shrink 2>&1 >/dev/null)")" \
+  "--shrink も、知らない採否を標準エラーに出す"
 
 printf '\n%s\n' "引数の検査"
 
