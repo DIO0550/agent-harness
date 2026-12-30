@@ -30,6 +30,10 @@ HARNESS_CORE_ROOT=<harness-core のディレクトリ> bash harness/records/coun
 プラグインの語彙表と装置を読むので `HARNESS_CORE_ROOT` が要る(スキルからは
 `HARNESS_CORE_ROOT="${CLAUDE_PLUGIN_ROOT}"` を付けて呼ぶ)。
 
+再発とすり抜けは、採否が `不採用`・`誤検知` の指摘を除いて数える。通算は除かない。語彙に無い採否は除かずに数え、
+その行を記録名と行番号つきで標準エラーへ出す。語彙は harness-core プラグインの `harness-record` の
+`templates/record.md`「採否の語彙」。
+
 **すり抜けを別に数える理由**は
 harness-core プラグインの `harness-record` の `templates/record.md`「出どころの語彙」。
 判断の手順は `harness-growth` スキルの「Step 1」「Step 2」。
@@ -48,5 +52,6 @@ harness-core プラグインの `harness-record` の `templates/record.md`「出
 形式・層の語彙・分類の語彙は harness-core プラグインの `harness-record` の `templates/record.md`。
 
 - 指摘 1 件 = 1 ブロック(まとめない)
+- 採否の行が無い指摘(行を足す前の記録と、どうなったか分からなかったもの)は数える
 - 指摘 0 件の回も記録を残す(「順調だった」もデータ)
 - **過去の記録は書き換えない。** 判断が変わったら新しい記録に書く

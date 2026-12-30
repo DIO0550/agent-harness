@@ -3,9 +3,10 @@
 # 分類ごとの「最後の介入以降の再発数」を数える。
 # harness-core プラグインの `harness-growth` スキルの Step 1 / Step 3 の入力。
 #
-# 読むのは記録の次の 4 種類の行:
+# 読むのは記録の次の行:
 #   - 分類: `<分類>`                       … 指摘 1 件
 #   - 出どころ: `<出どころ>`               … 直前の「分類」の指摘を誰が見つけたか
+#   - 採否: `<採否>`                       … その指摘を採ったか（`採用` / `不採用` / `誤検知`）
 #   - 対策済: `<分類>` 層=<層> at pr-<番号> … その回に介入したこと
 #   - 見送り: `<分類>` at pr-<番号>        … 縮める候補を見送ったこと（--shrink が数える）
 #
@@ -16,18 +17,20 @@
 #                       paths: を持つ rules/ のファイルが .claude/rules の下の同じパスと同じファイルでなければ exit 2
 #   count.sh --shrink   縮める側の条件を数字で出す（Step 3 の棚卸し。--unused を含む）
 #   count.sh --unused   語彙表にあるが記録に 1 件も出ていない分類だけを出す
+#   引数なしと --shrink は、語彙に無い採否の行があれば標準エラーへも出す（終了コードは変えない）
 #   上のどれでもない引数・2 つ以上の引数は、この使い方を標準エラーへ出して exit 2
 #
 # --shrink / --unused は harness-core プラグインの語彙表と装置を読むので、環境変数 HARNESS_CORE_ROOT に
 # プラグインのディレクトリを渡す（未設定・空・ディレクトリでなければ exit 2）。既定でも --ratchet でも読まない。
 #
 # 出力の列:
-#   再発      最後の介入より後の記録に出た件数。2a / 2b / 2c の判断はこれで行う
+#   再発      最後の介入より後の記録に出た件数。2a / 2b / 2c の判断はこれで行う。
+#             採否が `不採用`・`誤検知` の指摘は除く
 #   すり抜け  再発のうち出どころが人・bot だった件数。plan-reviewer も
 #             観点別の *-reviewer も捕まえられなかった＝ハーネスが効かなかった証拠
 #             （その観点の *-reviewer を呼んでいなかったなら、呼ぶ条件の漏れ）。
 #             サブエージェントが捕まえた分は逆に効いた証拠なので、混ぜて数えない
-#   通算      全記録での件数。語彙が飽和していないかを目視するときの参考
+#   通算      全記録での件数。語彙が飽和していないかを目視するときの参考。採否では除かない
 #   以降      最後の介入より後の記録の本数（「介入後 N 本再発ゼロ」の N）
 #   最終介入  最後に置いた層と、その回の PR 番号。無ければ「未介入」
 
@@ -193,38 +196,58 @@ unused_tags() {
   done
 }
 
-# 1 つの記録の中で「分類」行と、その次に現れる「出どころ」行が指摘 1 件の対になる。
-# 指定した分類の件数と、そのうち出どころが人・bot だった件数を "<件数> <すり抜け>" で返す。
+# 1 つの記録から、指定した分類の件数を "<再発分> <すり抜け> <全件>" で返す。
+# 再発分とすり抜けは採否が `不採用`・`誤検知` の指摘を除き、全件は除かない。
+#
+# 指摘 1 件は「分類」行から始まり、次の「分類」行・見出し・ファイル末尾で終わる。「出どころ」行の無いものは数えない。
 #
 # 出どころの語彙を決める前の記録は、出どころの綴りが割れている（`レビュー` / `レビュー（人間）` /
 # `レビュー（human）` / `レビュー（オーナー）` / `レビュー（Copilot）`）。過去の記録は
 # 書き換えない規約なので、読む側が古い綴りも人・bot として扱う
 # （harness-core プラグインの `harness-record` の `templates/record.md`「出どころの語彙」）。
+#
+# @param $1 記録のパス
+# @param $2 分類
 count_tag() {
   awk -v want="$2" '
-    /^- 分類: `/ {
-      tag = $0
-      sub(/^- 分類: `/, "", tag)
-      sub(/`.*/, "", tag)
-      pending = (tag == want)
-      next
-    }
-    /^- 出どころ:/ {
-      if (pending) {
-        found++
-        # 括弧なしの `レビュー` は語彙を決める前に人のレビューを指していた綴り。
-        byBareReview = ($0 ~ /^- 出どころ: *`?レビュー`? *$/)
-        # 語彙表の `レビュー（人）` `レビュー（bot）` と、それ以前の綴り。
-        byHumanOrBot = ($0 ~ /^- 出どころ: *`?レビュー（(人間|人|human|オーナー|owner|Copilot|bot)）/)
-        if (byBareReview || byHumanOrBot) {
-          escaped++
-        }
-        pending = 0
+    function close_finding() {
+      if (sourced) total++
+      if (sourced && !dismissed) {
+        recurred++
+        escaped += byHumanOrBot
       }
+      wanted = sourced = dismissed = byHumanOrBot = 0
+    }
+    /^#+[ \t]/ { close_finding(); next }
+    /^- 分類:/ {
+      close_finding()
+      wanted = (index($0, "- 分類: `" want "`") == 1)
       next
     }
-    END { printf "%d %d\n", found, escaped }
+    /^- 出どころ:/ && wanted && !sourced {
+      sourced = 1
+      # 括弧なしの `レビュー` は語彙を決める前に人のレビューを指していた綴り。
+      byBareReview = ($0 ~ /^- 出どころ: *`?レビュー`? *$/)
+      # 語彙表の `レビュー（人）` `レビュー（bot）` と、それ以前の綴り。
+      byNamedReview = ($0 ~ /^- 出どころ: *`?レビュー（(人間|人|human|オーナー|owner|Copilot|bot)）/)
+      byHumanOrBot = (byBareReview || byNamedReview)
+      next
+    }
+    /^- 採否:/ { dismissed = ($0 ~ /^- 採否: *(`(不採用|誤検知)`|不採用|誤検知) *$/) }
+    END { close_finding(); printf "%d %d %d\n", recurred, escaped, total }
   ' "$1"
+}
+
+# 語彙に無い採否の行を、`<記録名>:<行番号>:<その行>` の形で標準エラーへ書く。無ければ何も書かない。
+warn_unknown_dispositions() {
+  awk '
+    /^- 採否: *(`(採用|不採用|誤検知)`|採用|不採用|誤検知) *$/ { next }
+    /^- 採否/ {
+      if (!warned) print "語彙に無い採否（除かずに数えた）:"
+      warned = 1
+      printf "  %s:%d:%s\n", FILENAME, FNR, $0
+    }
+  ' pr-*.md >&2
 }
 
 # 分類ごとの集計行を返す（列は「出力の列」のとおり・並べ替えは呼び出し側で行う）。
@@ -252,12 +275,12 @@ for tag in $tags; do
   for record in pr-*.md; do
     number="${record#pr-}"
     number="${number%.md}"
-    read -r count escaped <<EOF
+    read -r recurred escaped found <<EOF
 $(count_tag "$record" "$tag")
 EOF
-    total=$((total + count))
+    total=$((total + found))
     [ "$number" -gt "$last_pr" ] || continue
-    recurrence=$((recurrence + count))
+    recurrence=$((recurrence + recurred))
     escape=$((escape + escaped))
     after=$((after + 1))
   done
@@ -268,6 +291,10 @@ EOF
 done
 printf '%s' "$body"
 }
+
+if [ "${1:-}" != "--unused" ]; then
+  warn_unknown_dispositions
+fi
 
 # --unused: 語彙表にあるのに記録へ 1 件も出ていない分類。
 if [ "${1:-}" = "--unused" ]; then
@@ -289,9 +316,9 @@ if [ "${1:-}" = "--shrink" ]; then
   # 層=rules は最下層で「下の層」が無いので、削るのではなく実例・経緯を判例へ落とせるかを見る。
   # 見送り回数は「- 見送り: `<分類>` at pr-<番号>」の行（harness-growth だけが書く）から数える。
   # 見送りを PR 本文にしか書かないと、同じ候補を何回見送ったかが数えられない。
-  printf '%s\n' "1. 効いている対策（以降 10 本以上・再発 0）— その対策より下の層の記述を削る"
+  printf '%s\n' "1. 効いている対策（介入済み・以降 10 本以上・再発 0）— その対策より下の層の記述を削る"
   printf '%s\n' "   ※ 層=rules は下の層が無い。実例・経緯を判例へ落とせるかを見る"
-  proven="$(summary_rows | awk '$1 == 0 && $4 >= 10 {print $5, $4, $6}' \
+  proven="$(summary_rows | awk '$1 == 0 && $4 >= 10 && $6 != "未介入" {print $5, $4, $6}' \
     | while read -r tag after intervention; do
       deferrals="$( { grep -hoE "^- 見送り: \`$tag\` at pr-[0-9]+" pr-*.md || true; } | wc -l | tr -d ' ')"
       note=""
