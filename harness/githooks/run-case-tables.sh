@@ -128,6 +128,9 @@ bash plugins/harness-core/skills/implementation-flow/scripts/diff-line-mutations
 echo "pre-push: 実装方式の試作を検査するスクリプトの判定表"
 bash plugins/harness-core/skills/arena/scripts/check-candidates-cases.sh
 
+echo "pre-push: 発火ログを記録の行へ変換するスクリプトの判定表"
+bash plugins/harness-core/skills/harness-record/scripts/firing-lines-cases.sh
+
 echo "pre-push: Storybook の動作検証スクリプトの判定表"
 bash plugins/harness-core/skills/verify-storybook/scripts/verify-storybook-cases.sh
 
