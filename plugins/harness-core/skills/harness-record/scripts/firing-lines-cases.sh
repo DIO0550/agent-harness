@@ -90,6 +90,23 @@ report_case "$unmeasured" "$(converted "")" "ID が空なら、見出しも発�
 record_events resumed session arena session arena
 report_case '- 発火: `arena` 2回 exit=0' "$(converted resumed)" "途中で再開して見出しが 2 つあるログも、発火をまとめて数える"
 
+record_events many-names session zeta agent:planner alpha arena commit
+report_case '- 発火: `zeta` 1回 / - 発火: `planner` 1回 / - 発火: `alpha` 1回 / - 発火: `arena` 1回 / - 発火: `commit` 1回 exit=0' \
+  "$(converted many-names)" "名前が 5 つあっても、初めて出た順に並べる"
+
+record_events same-name session arena agent:arena
+report_case '- 発火: `arena` 2回 exit=0' "$(converted same-name)" "同じ名前のスキルとエージェントは、1 つの名前にまとめる"
+
+printf '\tsession\tno-time\n\tskill\tarena\n' >"$TMPDIR/agent-harness-firings-no-time.log"
+report_case '- 発火: `arena` 1回 exit=0' "$(converted no-time)" "時刻の列が空のログも、見出しと発火を読む"
+
+# TMPDIR が無いときの置き場所は本物の /tmp なので、ほかの実行と重ならない ID にし、書く前に片付けを仕掛ける。
+default_place_session="firing-lines-cases-$$"
+trap 'rm -rf "$work"; rm -f "/tmp/agent-harness-firings-$default_place_session.log"' EXIT
+(unset TMPDIR; record_events "$default_place_session" session arena)
+report_case '- 発火: `arena` 1回 exit=0' "$(unset TMPDIR; converted "$default_place_session")" \
+  "TMPDIR が無くても、フックが書いたログを読む"
+
 printf '#!/bin/sh\nexit 1\n' >"$work/fakes/awk"
 chmod +x "$work/fakes/awk"
 record_events broken session arena
