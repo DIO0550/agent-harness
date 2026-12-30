@@ -17,6 +17,10 @@
 # これが記録 PR の形であることは harness-core プラグインの `harness-record` スキル「Step 3」が持つ。
 # **Step 3 の「差分は 1 ファイルだけ」を変えるときは、この条件も一緒に直す。**
 #
+# 環境変数 `GITHUB_OUTPUT` があれば、閉じる Issue の `flow:` のラベルを重複なしで `flow_labels=<空白区切り>` と書き足す。
+# 1 つも無ければ `flow_labels=none`。空にしないのは、受け取る `check-first-stage-tests.sh` が「ラベルが無い」と
+# 「渡っていない」を分けるため。
+#
 # 使い方:
 #   bash .github/scripts/check-pr-closing-issue.sh              # GitHub へ問い合わせる(CI)
 #   bash .github/scripts/check-pr-closing-issue.sh <file.json>  # 問い合わせ結果を差し替える(動作確認)
@@ -49,7 +53,7 @@ fetch_pull_request() {
         query($owner: String!, $repo: String!, $number: Int!) {
           repository(owner: $owner, name: $repo) {
             pullRequest(number: $number) {
-              closingIssuesReferences(first: 10) { nodes { number } }
+              closingIssuesReferences(first: 10) { nodes { number labels(first: 20) { nodes { name } } } }
               files(first: 1) { totalCount nodes { path changeType } }
             }
           }
@@ -77,6 +81,14 @@ closing_issues="$(
   jq -r '.data.repository.pullRequest.closingIssuesReferences.nodes
          | map("#\(.number)") | join(" ")' <<<"$result"
 )"
+
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  flow_labels="$(
+    jq -r '[.data.repository.pullRequest.closingIssuesReferences.nodes[].labels.nodes[]?.name | select(startswith("flow:"))]
+           | unique | join(" ") | if . == "" then "none" else . end' <<<"$result"
+  )"
+  printf 'flow_labels=%s\n' "$flow_labels" >>"$GITHUB_OUTPUT"
+fi
 
 if [ -n "$closing_issues" ]; then
   echo "マージ時に閉じる Issue: ${closing_issues}"

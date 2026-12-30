@@ -207,6 +207,7 @@ bash harness/githooks/pre-push
 bash harness/records/count.sh
 bash harness/records/count.sh --ratchet
 bash harness/records/count-cases.sh
+bash .github/scripts/check-first-stage-tests-cases.sh
 command -v jq >/dev/null && bash .github/scripts/check-pr-closing-issue-cases.sh
 command -v jq >/dev/null && bash .github/scripts/comment-duplicate-issue-pr-cases.sh
 echo hook-canary
@@ -235,12 +236,14 @@ echo hook-canary
 2. `unsupported-stack` のスタック(規範がまだ無いので、共通の規範だけを置いた)と、`ci-unprepared` のツールとその検査コマンド(CI では走らず、pre-push だけで走る)と、書き出した library のスタックの検査(`harness/githooks/<スタック>/`。pre-push と `stack-githooks.yml` から呼ぶ)
 3. Step 7 の配線の結果(向けた・残した・今のフックから呼ぶ)と、そのために変えたか作った作業ツリーのファイル、検査の各コマンドの終了コードと、飛ばした検査
 4. 人の作業
-   - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」と
-     ワークフロー `harness` のジョブ「ハーネスの検査」の 2 つを登録する。`stack-checks.yml` を書き出したときは、
+   - GitHub の必須チェックに、ワークフロー `pr-closing-issue` のジョブ「PR が閉じる Issue のチェック」「第 1 工程のテストの照合」と
+     ワークフロー `harness` のジョブ「ハーネスの検査」の 3 つを登録する。`stack-checks.yml` を書き出したときは、
      ワークフロー `stack-checks` のジョブ「スタックの検査」も登録する。`stack-checks-macos.yml` を書き出したときは、
      ワークフロー `stack-checks-macos` のジョブ「スタックの検査（macOS）」も登録する。`stack-githooks.yml` を書き出したときは、
-     ワークフロー `stack-githooks` のジョブ「library のスタックの githooks」も登録する。`pr-closing-issue` のもう 1 つのジョブ
+     ワークフロー `stack-githooks` のジョブ「library のスタックの githooks」も登録する。`pr-closing-issue` の残りのジョブ
      「同じ Issue を閉じる PR の知らせ」は、重なりがあっても赤にならないので登録しない(PR にコメントを書くため、このジョブだけが `pull-requests: write` を持つ)
+   - テストの置き場が `.github/scripts/check-first-stage-tests.sh` の `test_paths` に当たらなければ、`harness/flow/test-paths.txt` に
+     glob を 1 行ずつ足す(足さないと、第 1 工程のテストが見つからずに落ちる)
    - 公式以外の action と SHA で固定していない action を、GitHub の設定で止める。[GitHub Actions の許可の設定](actions-policy.md)の「公開か非公開かを見る」「止まりうるものを調べる」を走らせ、「渡す」に書いたものを渡す
      (設定を変えるのは人)。宛先は Step 2 の `detect.json` の `github` で、`null` なら人にリポジトリを聞く
    - Step 3 で作ると答えたなら `flow:*` の 5 つのラベル(Step 3 の 4 に並べたもの)を作る。宛先は Step 2 の `detect.json` の `github`

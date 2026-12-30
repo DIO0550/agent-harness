@@ -146,6 +146,7 @@ bash harness/githooks/pre-push
 bash harness/records/count.sh
 bash harness/records/count.sh --ratchet
 bash harness/records/count-cases.sh
+if [ -f .github/scripts/check-first-stage-tests-cases.sh ]; then bash .github/scripts/check-first-stage-tests-cases.sh; fi
 if command -v jq >/dev/null && [ -f .github/scripts/check-pr-closing-issue-cases.sh ]; then bash .github/scripts/check-pr-closing-issue-cases.sh; fi
 if command -v jq >/dev/null && [ -f .github/scripts/comment-duplicate-issue-pr-cases.sh ]; then bash .github/scripts/comment-duplicate-issue-pr-cases.sh; fi
 ```

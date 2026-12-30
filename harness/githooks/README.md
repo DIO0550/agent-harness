@@ -27,7 +27,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・Rust の編集の後に走らせるフック・harness-init・harness-sync・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・差分の行の変異を走らせるスクリプト・実装方式の試作を検査するスクリプト・発火ログを記録の行へ変換するスクリプト・Storybook の動作検証スクリプト・呼び出し元の git の環境変数が渡ったときの判定表・一時フォルダを作れないときの判定表・道具の欠けで検査を飛ばした `pre-push` の終わり方の判定表・library のスタックの検査スクリプト / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・Rust の編集の後に走らせるフック・harness-init・harness-sync・第 1 工程のテストの照合・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・差分の行の変異を走らせるスクリプト・実装方式の試作を検査するスクリプト・発火ログを記録の行へ変換するスクリプト・Storybook の動作検証スクリプト・呼び出し元の git の環境変数が渡ったときの判定表・一時フォルダを作れないときの判定表・道具の欠けで検査を飛ばした `pre-push` の終わり方の判定表・library のスタックの検査スクリプト / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
