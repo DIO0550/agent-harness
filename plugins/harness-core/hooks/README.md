@@ -15,7 +15,7 @@ Claude Code のセッション中に走るフックスクリプトの置き場�
 | `record-firings.sh` | `SessionStart` / `PostToolUse` (Skill/Task/Agent) | **スキル・サブエージェントの発火ログ**。`harness-record` の「発火」欄の材料。`block-parent-session-edit.sh` も implementation-flow の中かどうかを決めるために読む |
 | `post-merge-review.sh` | `PostToolUse` (Bash / merge) | **マージ後の 3 つ**を提示する(Issue への追記 / 続きの Issue / `harness-record`) |
 | `track-verification-agent-activity.sh` | `PreToolUse` + `PostToolUse` (Task/Agent) | **作業ツリーを書き換えるサブエージェントの実行中フラグ**。`plan-reviewer` / `test-reviewer` / `implementer` の開始・終了をセッション別・種類別のマーカーで数える。この 3 つの起動のうち、**`run_in_background: true` を明示したものは拒否する**(背景で起動すると印が起動の直後に消えるため。フックの冒頭) |
-| `block-git-during-verification-agent.sh` | `PreToolUse` (Bash) | 上のマーカーがある間、`git add` / `commit` / `push` を拒否する。古いマーカーは無視する(種類ごとに有効期間が違う。値と理由はフックの本文)。拒否文に印のディレクトリを出す |
+| `block-git-during-verification-agent.sh` | `PreToolUse` (Bash) | 上のマーカーがある間、`git add` / `commit` / `push` を拒否する。見るのはコマンドの文字列のうちダブルクォートの外だけで、止めすぎる形と見ない綴りは「カバー範囲と残る穴」。古いマーカーは無視する(種類ごとに有効期間が違う。値と理由はフックの本文)。拒否文に印のディレクトリを出す |
 | `block-parent-session-edit.sh` | `PreToolUse` (Edit/Write) | **implementation-flow の中の親セッションの編集を拒否**(`implementation-flow`「役割の分担」)。入力に `agent_id` の無い(親の)Edit / Write で、リポジトリの中のファイルを指し、発火ログの最後の区切りが flow の中なら deny する。区切りになる起動と通す入力はフックの冒頭 |
 | `block-run-without-install.sh` | `PreToolUse` (Bash) | **インストールせずに取ってきて実行するコマンドの禁止**。`npx` / `bunx` / `uvx` / `pnpm dlx` / `yarn dlx` / `pipx run` / `npm exec` / `npm create` / `pnpm create` / `yarn create`、および引数がリモートのときの `go run` / `deno run` を拒否する |
 | `block-issue-without-flow-kind.sh` | `PreToolUse` (Bash / `mcp__github__issue_write`) | **作業の種類を決めていない Issue と、本文の共通節(ゴール / 完了の確かめ方 / 拠り所 / 決めてよい範囲)が揃っていない Issue の作成を拒否**(`implementation-flow` フェーズ 1「種類の確定」の 4)。作成とみなす形・通す条件・行の書式は `lib/issue-flow-kind-violations.py` の docstring と定数が持つ。python3 が使えなければ通し(python3 は `-I` で走らせ、対象リポジトリの `json.py` などを読まない)、検出器が異常終了したら deny する |
@@ -104,7 +104,7 @@ git のイベントに対応物が無い。
 
 | 効かなくなるもの | CI の代替 |
 | --- | --- |
-| `block-git-during-verification-agent.sh`(セッション中の行為の禁止) | **無し**。この競合はセッションの実行タイミングだけが原因で、コミット後のリポジトリの状態には痕跡が残らない |
+| `block-git-during-verification-agent.sh`(セッション中の行為の禁止) | **無し**。この競合はセッションの実行タイミングだけが原因で、コミット後のリポジトリの状態には痕跡が残らない。発火する環境でも残る穴は下 |
 | `block-run-without-install.sh`(セッション中の行為の禁止) | **無し**。取ってきて即実行したことはリポジトリに何も残さない(依存ファイルにもロックファイルにも書かれない)ので、push の時点では検査する対象が無い |
 | `session-url-notice.sh`(セッション URL の提示) | **無し**。URL はセッションの中にしか無く、残す先も GitHub のコメントなので、push の時点で痕跡が残らない。落ちても穴は開かない(規約が rules/process/process.md に残り、失っても情報が 1 つ足りないだけでガードは破れない) |
 | `wire-githooks.sh`(push 前検査の配線) | 検査そのものは CI でも走る(`harness/githooks/README.md`)。配線されていたかは、push の後には分からない。発火する環境でも残る穴は下 |
@@ -131,6 +131,17 @@ git のイベントに対応物が無い。
 | `pre-push` の有無と実行権 | 見ない。向いていても、`harness/githooks/pre-push` が無ければ push は何も言わずに通る。実行権が無ければ git は hint を出すだけで通す |
 | 別の置き場からの呼び出し | 別の置き場のフックが `harness/githooks/pre-push` を呼んでいるかは見分けないので、呼んでいても知らせる |
 | リポジトリを並べた親ディレクトリでの起動 | 配線せずに知らせるだけ(開くつもりのない隣のリポジトリのスクリプトを走らせないため)。見るのは直下だけで、2 段以上下のリポジトリと、直下でも名前が `.` で始まるフォルダは知らせもしない |
+
+`block-git-during-verification-agent.sh` が発火する環境でも残る穴は次のとおり。前にある `"` の数だけで引用符の内外を分け、
+字句解析は持たない。
+
+| 残る穴 | 内容 |
+| --- | --- |
+| 止めすぎ | git を実行しない綴りでも、シングルクォート・ヒアドキュメント・コメントの中なら止める(`grep -rn 'git add ' .`)。`'"'` のように対にならない `"` の後ろでは内外が逆になり、ダブルクォートの中の綴りも止める(`grep -c '"' f; echo "git add x"`) |
+| ダブルクォートの中で走る git | `bash -c "git add a"` と `echo "$(git commit -m x)"` は見ない。シングルクォートの `bash -c 'git add a'` は止める |
+| 対にならない `"` の後ろの git | 内外が逆になるので、`grep -c '"' f; git add a` は見ない |
+| `git` と `add` / `commit` / `push` の間のオプション | `git -C <パス> add` と `git -c <設定> commit` は見ない。`git -C` は、サブエージェントが一時リポジトリで作業するための書き方として残し、拒否文でも案内する |
+| 空白でも終わりでもない文字や引用符が付く綴り | `add` / `commit` / `push` の直後が空白でも終わりでもない綴り(`git push; ls`・`(git push)`)と、サブコマンドを引用符で囲む `git "add" a` は見ない |
 
 `block-parent-session-edit.sh` が発火する環境でも残る穴は 5 つ。
 
@@ -324,7 +335,7 @@ deny のメッセージは、`jq` / `python3` が欠けていればその名前�
   `implementation-flow`「サブエージェントの使い方」の「呼べないことがある」とは別の結果で、どちらも起きる
 - プラグインの `agents/` に足した定義を同じセッションの途中から呼べるか、`/reload-plugins` で呼べるかは未測
 - `block-git-during-verification-agent.sh` はコマンドの文字列だけを見るので、git を実行しない
-  コマンド(本文に `git add` の綴りを含むだけ)も止まる
+  コマンドも、ダブルクォートの外に `git add` の綴りを含むだけで止まる(形は「カバー範囲と残る穴」)
 
 **判定の分かれ目:** git 操作の競合は、**誰の呼び出しか**と**いま前面か背景か**を分けて見る。前面の
 起動中に git を叩きうるのはサブエージェント自身で、親の呼び出しは返るまで走らない(Bash で 1 回)。

@@ -28,12 +28,48 @@ extract() {
   [[ "$input" =~ $pattern ]] && printf '%s' "${BASH_REMATCH[1]}"
 }
 
-command_text="$(extract command)"
-[[ "$command_text" =~ git[[:space:]]+(add|commit|push)([[:space:]]|$) ]] || exit 0
+# 入力の `command` に、ダブルクォートの外の git add / commit / push の綴りがあるかを見る。前にある `"` が偶数個なら外とみなす。
+# シングルクォート・ヒアドキュメント・コメントは見分けず、その中の綴りも `"` も、外にあるのと同じに数える。
+#
+# シェルの `\\`・`\"`・残りの `\`(行の継続など)は、JSON の逃がしを戻す前に消す。先に戻すと、逃がした `"` を区切りに、
+# シェルの `\n`(JSON では `\\n`)を改行に取り違える。
+#
+# `LC_ALL=C` を置くのは、UTF-8 のロケールだと長いコマンドの分割が遅いため。
+#
+# @returns 綴りがあれば 0。無いか、`command` を取り出せなければ 1
+#
+# `'\\'` は入力の JSON の字句で、シングルクォートを逃がす書き方ではない。
+# shellcheck disable=SC1003
+has_git_write_outside_double_quotes() {
+  local command_pattern='"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
+  local git_pattern='git[[:space:]]+(add|commit|push)([[:space:]]|$)'
+  local text pieces i IFS='"' LC_ALL=C
+  [[ "$input" =~ $command_pattern ]] || return 1
+  text="${BASH_REMATCH[1]}"
+
+  text="${text//'\\\\'/}"
+  text="${text//'\\\"'/}"
+  text="${text//'\\'/}"
+  text="${text//'\"'/\"}"
+  text="${text//'\n'/$'\n'}"
+  text="${text//'\t'/$'\t'}"
+
+  set -f
+  # `"` で割るために引用符で囲まない(ファイル名への展開は上の set -f が止める)。
+  # shellcheck disable=SC2206
+  pieces=($text)
+  set +f
+
+  for ((i = 0; i < ${#pieces[@]}; i += 2)); do
+    [[ "${pieces[i]}" =~ $git_pattern ]] && return 0
+  done
+  return 1
+}
 
 session_id="$(extract session_id)"
 lock_dir="${TMPDIR:-/tmp}/agent-harness-verification-agents-${session_id:-unknown}"
 [ -d "$lock_dir" ] || exit 0
+has_git_write_outside_double_quotes || exit 0
 
 # 実行が異常終了して消し忘れたマーカーで恒久的にブロックし続けないよう、
 # 一定時間より古いマーカーは無視する(フェイルオープン側へ倒す)。implementer だけ長いのは
@@ -67,5 +103,5 @@ done
 # 手前で切るが `\` は残りうり、TMPDIR は制約されないので、JSON の文字列として `\` と `"` をエスケープする。
 lock_dir_json="${lock_dir//\\/\\\\}"
 lock_dir_json="${lock_dir_json//\"/\\\"}"
-reason="作業ツリーを書き換えるサブエージェントが実行中です(分類: subagent-control)。ミューテーション実測や実装の途中でコミットすると、その瞬間の書き換えが取り込まれます。サブエージェントの完了を待ってから git add / commit / push を実行してください。実行中の印は ${lock_dir_json}/active.* にあります。該当するサブエージェントが動いていないなら、中断で残った印です。消すかどうかは利用者に確認してください。"
+reason="作業ツリーを書き換えるサブエージェントが実行中です(分類: subagent-control)。ミューテーション実測や実装の途中でコミットすると、その瞬間の書き換えが取り込まれます。サブエージェントの完了を待ってから git add / commit / push を実行してください。mktemp -d などで作った一時リポジトリでの作業は対象ではないので、cd で移らず git -C <一時リポジトリのパス> と書いてください(この作業ツリーへの git 操作に使う書き方ではありません)。実行中の印は ${lock_dir_json}/active.* にあります。該当するサブエージェントが動いていないなら、中断で残った印です。消すかどうかは利用者に確認してください。"
 printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PreToolUse",\n    "permissionDecision": "deny",\n    "permissionDecisionReason": "%s"\n  }\n}\n' "$reason"
