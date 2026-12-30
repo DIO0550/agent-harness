@@ -25,7 +25,7 @@ jobs:
   case-tables:
     name: 判定表
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     # 判定表が道具やロケールの欠けで飛ばす行を skip ではなく NG にする条件（case-table.sh の report_unrunnable）。
     # ランナーの既定の環境変数に任せず、判定がこの値に依ることをここで見せる。
     env:

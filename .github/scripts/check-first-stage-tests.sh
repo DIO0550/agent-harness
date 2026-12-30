@@ -87,6 +87,23 @@ print_version() {
   git show "$1:$2" || cannot_check "$1 の $2 を引けない"
 }
 
+# 第 1 工程と head で中身が違う(片方に無いものを含む)ファイルを `$work/changed-paths` へ書く。mode だけの変更は含めない。
+write_changed_paths() {
+  # `git diff` と違い、走らせる人の `diff.orderFile` などを読まない。`diff.ignoreSubmodules` は読むので打ち消す。
+  git diff-tree -r --raw -z --no-abbrev --no-renames --ignore-submodules=none "$first_stage" "$head" >"$work/raw-changes" ||
+    cannot_check '第 1 工程と head の違いを引けない'
+  tr '\0' '\n' <"$work/raw-changes" | LC_ALL=C awk '
+    /^:[0-7]+ [0-7]+ [0-9a-f]+ [0-9a-f]+ [A-Z]$/ { changed = $3 != $4; next }
+    changed' >"$work/changed-paths"
+}
+
+# 第 1 工程と head で中身が違うファイルか。
+#
+# @param $1 ファイルのパス
+is_changed() {
+  LC_ALL=C grep -qxF -e "$1" "$work/changed-paths"
+}
+
 # --- PR 本文の省略の行 ---
 
 # 標準入力から `<!-- … -->` を除く。複数行に跨るものも除く。
@@ -173,6 +190,8 @@ write_expected() {
   local merge_status
   conflicted=false
   print_version "$first_stage" "$1" >"$work/expected"
+  # main を取り込んでいなければ、足し合わせる main の変更が無い。
+  [ "$first_stage_fork" != "$head_fork" ] || return 0
   has_file "$head_fork" "$1" || return 0
   if ! has_file "$first_stage_fork" "$1"; then
     conflicted=true
@@ -346,19 +365,15 @@ print_changed_lines() {
   grep "$1" "$work/hunks" | head -n 5 | indented
 }
 
-# 第 1 工程のテストのファイル 1 つを head と比べ、弱められていれば報告する。
+# 第 1 工程から中身が変わったテストのファイル 1 つを head と比べ、弱められていれば報告する。
 #
 # @param $1 ファイルのパス
 check_test_file() {
-  local first_blob head_blob deleted allows_additions=true
+  local deleted allows_additions=true
   if ! has_file "$head" "$1"; then
     is_removed_by_main "$1" || report "第 1 工程のテストのファイルが無くなった。戻す: $1"
     return
   fi
-  first_blob="$(git rev-parse -q --verify "$first_stage:$1")" || cannot_check "第 1 工程の $1 を引けない"
-  head_blob="$(git rev-parse -q --verify "$head:$1")" || cannot_check "head の $1 を引けない"
-  [ "$first_blob" != "$head_blob" ] || return 0
-
   write_comparison "$1"
   print_diff --numstat >"$work/numstat"
   # バイナリの変更では `-` になり、0 でないので既存の行の変更として落ちる。
@@ -400,13 +415,9 @@ write_wiring_lines() {
     grep -vE '^[^:]*:(#|(echo|printf)[[:space:]])' >"$work/wiring-lines"
 }
 
-# 配線の行の集合を、パスを除いて書く。行がほかの配線のファイルへ移っただけなら、集合は変わらない。
-#
-# @param $1 コミット
-# @param $2 書き出す `$work` の中のファイル名
-write_wiring_line_set() {
-  write_wiring_lines "$1"
-  sed 's/^[^:]*://' "$work/wiring-lines" | LC_ALL=C sort -u >"$work/$2"
+# `$work/wiring-lines` の行の集合を、パスを除いて出す。行がほかの配線のファイルへ移っただけなら、集合は変わらない。
+wiring_line_set() {
+  sed 's/^[^:]*://' "$work/wiring-lines" | LC_ALL=C sort -u
 }
 
 # 守るテストを配線で探す名前を出す。拡張子の無い名前(`run` など)は無関係な行に当たるので、親フォルダを付ける。
@@ -418,7 +429,7 @@ wiring_names_of_tests() {
 }
 
 # テストを呼ぶファイル、それを呼ぶファイル、… と増えなくなるまで辿り、配線のファイルを `$work/wiring` へ、
-# 辿るのに使った名前を `$work/names` へ書く。
+# 辿るのに使った名前を `$work/names` へ書く。`$work/wiring-lines` には第 1 工程の配線の行が残る。
 collect_wiring() {
   wiring_names_of_tests >"$work/test-names"
   : >"$work/wiring"
@@ -432,14 +443,30 @@ collect_wiring() {
 }
 
 # 第 1 工程にあって head に無い配線の行を `$work/unwired` へ書く。取り込んだ main が消した行は除く。
+# `collect_wiring` が残した第 1 工程の配線の行を使うので、その直後に呼ぶ。
 write_unwired_lines() {
-  write_wiring_line_set "$first_stage" lines-first-stage
-  write_wiring_line_set "$head" lines-head
-  write_wiring_line_set "$first_stage_fork" lines-first-stage-fork
-  write_wiring_line_set "$head_fork" lines-head-fork
+  wiring_line_set >"$work/lines-first-stage"
+  write_wiring_lines "$head"
+  wiring_line_set >"$work/lines-head"
+  LC_ALL=C comm -23 "$work/lines-first-stage" "$work/lines-head" >"$work/unwired"
+  [ -s "$work/unwired" ] || return 0
+
+  write_wiring_lines "$first_stage_fork"
+  wiring_line_set >"$work/lines-first-stage-fork"
+  write_wiring_lines "$head_fork"
+  wiring_line_set >"$work/lines-head-fork"
   LC_ALL=C comm -23 "$work/lines-first-stage-fork" "$work/lines-head-fork" >"$work/lines-removed-by-main"
   LC_ALL=C comm -23 "$work/lines-first-stage" "$work/lines-head" |
     LC_ALL=C comm -23 - "$work/lines-removed-by-main" >"$work/unwired"
+}
+
+# `$work/wiring` に、第 1 工程のファイルに無いパスがあれば終わる。git が引用したパス(`"` を含むなど)は綴りが違い、
+# 変わっていないのと区別できない。
+require_readable_wiring() {
+  local unreadable
+  git ls-tree -r -z --name-only "$first_stage" >"$work/first-stage-files" || cannot_check '第 1 工程のファイルの一覧を引けない'
+  unreadable="$(tr '\0' '\n' <"$work/first-stage-files" | LC_ALL=C sort | LC_ALL=C comm -13 - "$work/wiring")"
+  [ -z "$unreadable" ] || cannot_check "第 1 工程の配線のファイル $unreadable を引けない"
 }
 
 # 第 1 工程のテストを呼ぶ配線が消えたか、無効にされていれば報告する。
@@ -447,13 +474,13 @@ check_wiring() {
   local path
   collect_wiring
   write_unwired_lines
+  require_readable_wiring
   if [ -s "$work/unwired" ]; then
     report '第 1 工程のテストを呼ぶ行が harness/githooks・.github/workflows から消えたか書き換わった。戻す:'
     indented <"$work/unwired"
   fi
   while IFS= read -r path; do
-    # git が引用したパス(`"` を含むなど)は head に無いのと区別できないので、第 1 工程でも引けなければ飛ばさずに終わる。
-    has_file "$first_stage" "$path" || cannot_check "第 1 工程の配線のファイル $path を引けない"
+    is_changed "$path" || continue
     has_file "$head" "$path" || continue
     write_comparison "$path"
     report_disabling_lines "$path"
@@ -520,7 +547,9 @@ tr '\0' '\n' <"$work/protected" | sed 's/^/  守るテスト: /'
 
 # --- 照合する ---
 
+write_changed_paths
 while IFS= read -r -d '' path; do
+  is_changed "$path" || continue
   check_test_file "$path"
 done <"$work/protected"
 check_wiring
