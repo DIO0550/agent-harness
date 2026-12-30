@@ -141,7 +141,7 @@ git のイベントに対応物が無い。
 | ダブルクォートの中で走る git | `bash -c "git add a"` と `echo "$(git commit -m x)"` は見ない。シングルクォートの `bash -c 'git add a'` は止める |
 | 対にならない `"` の後ろの git | 内外が逆になるので、`grep -c '"' f; git add a` は見ない |
 | `git` と `add` / `commit` / `push` の間のオプション | `git -C <パス> add` と `git -c <設定> commit` は見ない。`git -C` は、サブエージェントが一時リポジトリで作業するための書き方として残し、拒否文でも案内する |
-| 空白でも終わりでもない文字や引用符が付く綴り | `add` / `commit` / `push` の直後が空白でも終わりでもない綴り(`git push; ls`・`(git push)`)と、サブコマンドを引用符で囲む `git "add" a` は見ない |
+| 直後に空白・終わり・`"` 以外が続く綴りと、引用符で囲むサブコマンド | `add` / `commit` / `push` の直後が空白・終わり・`"` のどれでもない綴り(`git push; ls`・`(git push)`)と、サブコマンドを引用符で囲む `git "add" a` は見ない |
 
 `block-parent-session-edit.sh` が発火する環境でも残る穴は 5 つ。
 
