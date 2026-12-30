@@ -262,6 +262,16 @@ build_rejected_only_tree() {
   done
 }
 
+# 語彙どおりの採否を綴りを変えて 7 件持つ記録と、知らない採否を 1 件持つ記録の、2 本のツリーを組む。
+build_disposition_spellings_tree() {
+  local disposition
+  build_tree agents=2 rules=3 cap=5 records=0
+  for disposition in '`採用`' '採用' '`不採用`' '不採用' '`誤検知`' '誤検知' '`誤検知` '; do
+    finding '`tag-used`' 'レビュー（人）' "- 採否: $disposition"
+  done >"$repo/harness/records/pr-1.md"
+  finding '`tag-used`' 'レビュー（人）' '- 採否: `保留`' >"$repo/harness/records/pr-2.md"
+}
+
 # `--shrink` の 1（効いている対策）の節だけを書く。
 proven_section() {
   run_count_with_root "$plugin" --shrink 2>/dev/null | sed -n '/^1\. /,/^2\. /p'
@@ -475,6 +485,65 @@ build_tree agents=2 rules=3 cap=5 records=0
   printf '%s\n' '## 手戻り' '- 採否: `不採用`'
 } >"$repo/harness/records/pr-1.md"
 report 1/1/1 "$(counts_of tag-used)" "指摘の後の見出しより下にある採否の行は、前の指摘に当てない"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）'
+  printf '%s\n' '### 次の指摘' '- 採否: `不採用`'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/1 "$(counts_of tag-used)" "### の見出しより下にある採否の行も、前の指摘に当てない"
+
+build_disposition_spellings_tree
+report 3/3/8 "$(counts_of tag-used)" "不採用 と 誤検知 は、バッククォートの有無・行末の空白によらず再発に数えない"
+
+build_disposition_spellings_tree
+report 'pr-2.md:3:- 採否: `保留`' "$(reported_lines_of "$(run_count 2>&1 >/dev/null)")" \
+  "語彙どおりの綴りは知らせず、2 本目の記録の行番号はその記録の中で数える"
+
+build_tree agents=2 rules=3 cap=5 records=0
+finding '`tag-used`' 'レビュー（人）' '- 採否： `不採用`' >"$repo/harness/records/pr-1.md"
+report 'pr-1.md:3:- 採否： `不採用`' "$(reported_lines_of "$(run_count 2>&1 >/dev/null)")" \
+  "コロンが全角の採否の行も標準エラーに出す"
+
+build_unknown_dispositions_tree
+report 0 "$(exit_code_of run_count)" "知らない採否があっても、引数なしは exit 0"
+
+build_unknown_dispositions_tree
+report 0 "$(exit_code_of run_count_with_root "$plugin" --shrink)" "知らない採否があっても、--shrink は exit 0"
+
+build_unknown_dispositions_tree
+report '' "$(run_count_with_root "$plugin" --unused 2>&1 >/dev/null)" "--unused は、知らない採否を標準エラーに出さない"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（code-reviewer）'
+  for source in 'レビュー' 'レビュー（人間）' 'レビュー（human）' 'レビュー（オーナー）' 'レビュー（owner）' 'レビュー（Copilot）'; do
+    finding '`tag-used`' "$source"
+  done
+} >"$repo/harness/records/pr-1.md"
+report 7/6/7 "$(counts_of tag-used)" "語彙を決める前の綴りの、人・bot の出どころもすり抜けに数える"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）'
+  printf '%s\n' '- 分類: `tag-used`'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/1 "$(counts_of tag-used)" "出どころの行が無い分類の行は数えない"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）'
+  finding '`tag-used-more`' 'レビュー（人）'
+} >"$repo/harness/records/pr-1.md"
+report 1/1/1 "$(counts_of tag-used)" "名前の前半が同じ別の分類は数えない"
+
+build_tree agents=2 rules=3 cap=5 records=0
+{
+  finding '`tag-used`' 'レビュー（人）' '- 採否: `採用`'
+  printf '%s\n' '- 対策済: `tag-used` 層=hook at pr-1'
+} >"$repo/harness/records/pr-1.md"
+finding '`tag-used`' 'レビュー（人）' '- 採否: `不採用`' >"$repo/harness/records/pr-2.md"
+report 0/0/2 "$(counts_of tag-used)" "通算は、介入より前の指摘と、介入より後の 不採用 も数える"
 
 printf '\n%s\n' "引数の検査"
 

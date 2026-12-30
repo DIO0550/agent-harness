@@ -242,7 +242,7 @@ count_tag() {
 warn_unknown_dispositions() {
   awk '
     /^- 採否: *(`(採用|不採用|誤検知)`|採用|不採用|誤検知) *$/ { next }
-    /^- 採否:/ {
+    /^- 採否/ {
       if (!warned) print "語彙に無い採否（除かずに数えた）:"
       warned = 1
       printf "  %s:%d:%s\n", FILENAME, FNR, $0
