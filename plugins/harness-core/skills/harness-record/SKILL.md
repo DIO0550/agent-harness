@@ -32,7 +32,7 @@ description: "マージ済み PR を振り返り、その回のレビュー指�
 | 関連 Issue | PR 本文のリンク。Issue のコメント履歴に計画と却下案がある |
 | 実装中の手戻り | このセッションの履歴。計画から外れた箇所、書き直した箇所 |
 | フックの発火 | セッション中に hooks が止めた操作(lint 抑制・push ブロックなど) |
-| スキル・サブエージェントの発火 | **発火ログ**(`record-firings.sh` が書く。読み方は下記) |
+| スキル・サブエージェントの発火 | **発火ログ**(`record-firings.sh` が書く。取り方は下記) |
 
 ### 人のレビューは 3 つ引かないと落ちる
 
@@ -61,16 +61,20 @@ GitHub に残らない口頭の指示(「その UI はやめて欲しい」な�
 `${CLAUDE_PLUGIN_ROOT}/hooks/record-firings.sh` が発火の瞬間に
 `${TMPDIR:-/tmp}/agent-harness-firings-<session_id>.log` へ 1 行ずつ書き出している
 (1 列目 = 時刻、2 列目 = `session` / `skill` / `agent`、3 列目 = 名前)。
-**記憶(自己申告)からではなく、このログを読んで記録の「発火」に書く。**
+**記憶(自己申告)からではなく、このログを次のコマンドで行に変換し、出力をそのまま記録の「発火」に貼る。**
 このスキルを Skill ツールで起動したときは、その起動が `implementation-flow` の区切りになる(→ `${CLAUDE_PLUGIN_ROOT}/hooks/block-parent-session-edit.sh`)。
 
 ```bash
-ls "${TMPDIR:-/tmp}"/agent-harness-firings-*.log
+bash "${CLAUDE_PLUGIN_ROOT}/skills/harness-record/scripts/firing-lines.sh" "<セッションの ID>"
 ```
 
-読み方は先頭の `session` 行(セッション見出し)で決まる。スキルは Skill ツールを通らない起動(打ったスラッシュコマンド等)だとログに行が書かれないので、発火行がある回でもスキルの行が抜けうる(→ `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「カバー範囲と残る穴」)。
+- ID は環境変数 `CLAUDE_CODE_SESSION_ID` の値。無ければ `ls "${TMPDIR:-/tmp}"/agent-harness-firings-*.log` で候補を出し、
+  見出しの時刻で自分のログを特定する。特定できなければ空文字を渡す
+- 0 以外で終わったら「不明」と書く。計測対象外とは書かない
 
-| ログの状態 | 記録に書くこと(書式は崩さない — `count.sh --shrink` が数える) |
+出力の読み方は先頭の `session` 行(セッション見出し)で決まる。スキルは Skill ツールを通らない起動(打ったスラッシュコマンド等)だとログに行が書かれないので、発火行がある回でもスキルの行が抜けうる(→ `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「カバー範囲と残る穴」)。
+
+| ログの状態 | 出力(記録に書くこと。書式は崩さない — `count.sh --shrink` が数える) |
 | --- | --- |
 | 見出しがあり、発火行もある | ``- 発火: `<名前>` <回数>回``(1 行 1 装置) |
 | 見出しがあり、発火行が無い | `- 発火: 無し`(**本当に起動していない** — それ自体が指摘の材料) |

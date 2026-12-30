@@ -7,8 +7,10 @@
 # 記録の材料のうち発火だけは記憶(自己申告)からしか取れなかった。「すり抜け」列は
 # サブエージェントが見落としたことしか言えず、そもそも起動していなかったのかを
 # 区別できない。発火の瞬間に機械で書き出せば、harness-record が最後にログを読むだけで済む。
-# 同じログを block-parent-session-edit.sh も読み、implementation-flow の中かどうかを決める
-# (ログのパスはあちらも同じ綴りで組み立てる。揃っていることは lib/parent-session-edit-cases.sh が守る)。
+# ログを記録の行へ変換するのは harness-record の scripts/firing-lines.sh。
+# 同じログを block-parent-session-edit.sh も読み、implementation-flow の中かどうかを決める。
+# ログのパスは読む 2 本も同じ綴りで組み立てる。揃っていることは、前者を firing-lines-cases.sh、
+# 後者を lib/parent-session-edit-cases.sh が守る。
 #
 # **SessionStart でセッション見出しを先に書く。** フックはフェイルオープンかつ
 # サイレント(hooks/README.md「強制力の序列」)なので、ログが空のとき
