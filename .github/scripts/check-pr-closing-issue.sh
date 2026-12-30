@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 #
-# この PR がマージ時に閉じる Issue を持っているかを検査する。1 件も無ければ exit 1。
+# この PR がマージ時に閉じる Issue を持っているかを検査する。1 件も無ければ、閉じ忘れの案内を出して exit 1。
+# 問い合わせ結果を読めなければ、閉じ忘れとは言わず、読めなかったものを標準エラーに出して exit 1。
+# 変更したファイルを読むのは、閉じる Issue が 1 件も無いときだけ。
 #
 # **判定は本文の綴りではなく、GitHub の GraphQL `closingIssuesReferences` に聞く。**
 # 自前の正規表現で本文を見ると、`Closes: #1` のように GitHub が実際にはリンクしない
@@ -26,7 +28,7 @@
 #   bash .github/scripts/check-pr-closing-issue.sh <file.json>  # 問い合わせ結果を差し替える(動作確認)
 #
 # **クエリ本体は CI でしか動かせない。** 判定表(`check-pr-closing-issue-cases.sh`)は
-# 「問い合わせ結果 → 終了コード」と「5xx のときの再試行」と「問い合わせの変数の型」を `gh` の差し替えで覆うが、
+# 「問い合わせ結果 → 終了コードと案内」と「5xx のときの再試行」と「問い合わせの変数の型」を `gh` の差し替えで覆うが、
 # クエリのフィールド名・`permissions` の過不足が分かるのは CI で実際に叩いたときだけ。
 
 # GraphQL の問い合わせの `$` は gh が渡す変数の字句で、シェルに展開させない。
@@ -77,10 +79,20 @@ else
   result="$(fetch_pull_request)"
 fi
 
+# 問い合わせ結果から何かを読めなかったことを標準エラーへ出し、exit 1 で終える。
+#
+# $1 読めなかったもの
+exit_unreadable_result() {
+  printf '問い合わせ結果から「%s」を読めないので確かめられない\n' "$1" >&2
+  exit 1
+}
+
 closing_issues="$(
-  jq -r '.data.repository.pullRequest.closingIssuesReferences.nodes
-         | map("#\(.number)") | join(" ")' <<<"$result"
-)"
+  jq -sr 'if length != 1 then error("JSON の値がちょうど 1 つでない") else .[0] end
+          | .data.repository.pullRequest.closingIssuesReferences.nodes
+          | if type == "array" and all(.[]; (.number | type) == "number") then . else error("閉じる Issue の形でない") end
+          | map("#\(.number)") | join(" ")' <<<"$result"
+)" || exit_unreadable_result '閉じる Issue'
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   flow_labels="$(
@@ -95,16 +107,18 @@ if [ -n "$closing_issues" ]; then
   exit 0
 fi
 
-# 記録 PR かどうか。`harness/records/pr-<番号>.md` の新規 1 ファイルだけがその形
-is_record_pull_request="$(
-  jq -r '.data.repository.pullRequest.files
-         | .totalCount == 1
-           and .nodes[0].changeType == "ADDED"
-           and (.nodes[0].path | test("^harness/records/pr-[0-9]+\\.md$"))' <<<"$result"
-)"
+# 記録 PR ならそのファイルのパス、違えば空。`harness/records/pr-<番号>.md` の新規 1 ファイルだけがその形
+record="$(
+  jq -r 'def is_file: (.changeType | type) == "string" and (.path | type) == "string";
+         def is_record: .changeType == "ADDED" and (.path | test("^harness/records/pr-[0-9]+\\.md$"));
+         .data.repository.pullRequest.files
+         | if (.totalCount | type) == "number" then . else error("件数が数でない") end
+         | if .totalCount != 1 then empty else .nodes[0] end
+         | if is_file then . else error("1 件目が変更したファイルの形でない") end
+         | select(is_record) | .path' <<<"$result"
+)" || exit_unreadable_result '変更したファイル'
 
-if [ "$is_record_pull_request" = "true" ]; then
-  record="$(jq -r '.data.repository.pullRequest.files.nodes[0].path' <<<"$result")"
+if [ -n "$record" ]; then
   echo "記録 PR のため対象外: ${record}"
   exit 0
 fi

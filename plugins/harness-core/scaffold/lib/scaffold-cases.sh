@@ -715,6 +715,19 @@ fi
 report_case 0 "$skipped_got" "check_commands のツールが無い PATH では pre-push が「飛ばします」と出して exit 0"
 
 new_repo
+run_scaffold apply >/dev/null
+cdpath_got=absent
+if [ -f "$repo/harness/githooks/pre-push" ]; then
+  fixture_git "$repo" init -q
+  # 自分の置き場を `cd` で解決する、本物の count-cases.sh と同じ形の偽物。閉じる Issue の検査の判定表は、再試行の待ちで 20 秒ほどかかるので空にする。
+  printf '%s\n' '[ "$(cd "$(dirname "$0")" && pwd)" = "$PWD/harness/records" ]' >"$repo/harness/records/count-cases.sh"
+  : >"$repo/.github/scripts/check-pr-closing-issue-cases.sh"
+  (cd "$repo" && CDPATH=.: bash harness/githooks/pre-push >/dev/null 2>&1)
+  cdpath_got=$?
+fi
+report_case 0 "$cdpath_got" "CDPATH を export した環境でも、生成した pre-push は検査の置き場の解決が変わらずに通る"
+
+new_repo
 created_paths="$(planned create-paths)"
 run_scaffold apply >/dev/null
 record_got=absent

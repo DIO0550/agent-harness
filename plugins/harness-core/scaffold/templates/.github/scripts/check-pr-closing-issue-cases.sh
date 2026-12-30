@@ -2,6 +2,7 @@
 #
 # `check-pr-closing-issue.sh` の判定表。問い合わせ結果を模した JSON を食わせ、
 # exit コードと、ステップの出力へ書くラベルが期待どおりかを 1 コマンドで確かめる。
+# 空・途中で切れたものなど読めない結果も食わせ、読めない・閉じ忘れのどちらと案内したかも合わせて見る。
 #
 # 使い方: bash .github/scripts/check-pr-closing-issue-cases.sh
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら判定が変わっている。
@@ -102,6 +103,49 @@ run_output_case 'flow_labels=flow:bugfix flow:feature' "$(result_json "$labeled_
 run_output_case 'flow_labels=none' "$(result_json "$issue_without_flow" 2 "$record")" \
   '閉じる Issue に flow: のラベルが無ければ none を書く'
 run_output_case 'flow_labels=none' "$(result_json "$no_issue" 1 "$record")" '記録 PR なら none を書く'
+
+# --- 読めない結果と閉じ忘れの案内 ---
+
+# 問い合わせ結果の JSON を食わせ、終了コードと、標準エラーに出た読めなかったもの・標準出力の閉じ忘れの案内を合わせて確かめる。
+#
+# $1 期待(`exit=<終了コード>` に、出ていれば ` 読めない=<読めなかったもの>`・` 閉じ忘れ` を続けたもの)
+# $2 問い合わせ結果
+# $3 ケースの名前
+run_message_case() {
+  local expected="$1" result="$2" label="$3" dir actual=0 got unreadable
+  dir="$(mktemp -d)" || exit 1
+  printf '%s' "$result" >"$dir/result.json"
+  bash "$script" "$dir/result.json" >"$dir/stdout" 2>"$dir/stderr" || actual=$?
+  got="exit=$actual"
+  unreadable="$(sed -n 's/^問い合わせ結果から「\(.*\)」を読めないので.*/\1/p' "$dir/stderr")"
+  got="$got${unreadable:+ 読めない=$unreadable}"
+  ! grep -q '閉じる Issue がありません' "$dir/stdout" || got="$got 閉じ忘れ"
+  rm -rf "$dir"
+
+  if [ "$got" = "$expected" ]; then
+    printf 'ok   %s  %s\n' "$got" "$label"
+    return
+  fi
+  printf 'NG   expected=%s got=%s  %s\n' "$expected" "$got" "$label"
+  failed=1
+}
+
+run_message_case 'exit=1 読めない=閉じる Issue' ''            '結果が空なら、閉じ忘れと言わず読めないと出して落とす'
+run_message_case 'exit=1 読めない=閉じる Issue' 'null'        '結果が null なら、読めないと出して落とす'
+run_message_case 'exit=1 読めない=閉じる Issue' '{}'          '結果が空のオブジェクトなら、読めないと出して落とす'
+run_message_case 'exit=1 読めない=閉じる Issue' '[]'          '結果が配列なら、読めないと出して落とす'
+run_message_case 'exit=1 読めない=閉じる Issue' '{"data":'    '結果が途中で切れた JSON なら、読めないと出して落とす'
+run_message_case 'exit=1 読めない=閉じる Issue' "$(result_json '[{"number":null}]' 2 "$record")" '閉じる Issue の番号が null なら、読めないと出して落とす'
+run_message_case 'exit=1 読めない=閉じる Issue' "$(result_json "$one_issue" 2 "$record"; result_json "$one_issue" 2 "$record")" '結果に JSON の値が 2 つあれば、読めないと出して落とす'
+run_message_case 'exit=1 読めない=閉じる Issue' "$(result_json '{}' 2 "$record")" '閉じる Issue の一覧が配列でなければ、閉じ忘れと言わず読めないと出して落とす'
+run_message_case 'exit=1 読めない=閉じる Issue' "$(result_json '[{"number":"517"}]' 2 "$record")" '閉じる Issue の番号が文字列なら、読めないと出して落とす'
+run_message_case 'exit=1 読めない=変更したファイル' "$(result_json "$no_issue" 1 '[]')" '変更したファイルが 1 件なのに中身が無ければ、閉じ忘れと言わず読めないと出して落とす'
+run_message_case 'exit=1 読めない=変更したファイル' "$(result_json "$no_issue" null null)" '変更したファイルの件数が null なら、閉じ忘れと言わず読めないと出して落とす'
+run_message_case 'exit=1 読めない=変更したファイル' "$(result_json "$no_issue" '"1"' "$record")" '変更したファイルの件数が文字列なら、閉じ忘れと言わず読めないと出して落とす'
+run_message_case 'exit=1 読めない=変更したファイル' "$(result_json "$no_issue" 1 '[{"path":"harness/records/pr-1.md","changeType":null}]')" '変更したファイルの変更の種類が null なら、閉じ忘れと言わず読めないと出して落とす'
+run_message_case 'exit=1 読めない=変更したファイル' "$(result_json "$no_issue" 1 '[{"path":null,"changeType":"MODIFIED"}]')" '変更したファイルのパスが null なら、閉じ忘れと言わず読めないと出して落とす'
+run_message_case 'exit=1 閉じ忘れ' "$(result_json "$no_issue" 2 "$record")" '閉じる Issue が無いと読めたときは、閉じ忘れの案内を出して落とす'
+run_message_case 'exit=0' "$(result_json "$one_issue" null null)" '閉じる Issue があれば、変更したファイルを読めなくても通る'
 
 # --- 問い合わせの再試行と変数の型 ---
 #
