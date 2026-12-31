@@ -66,10 +66,10 @@ python3 -I -c 'import json, sys; plan = json.load(open(sys.argv[1], encoding="ut
 | `both-changed` | 両方が違う中身に変えた。reason は `deleted-locally`(対象で消した)/ `not-regular`(対象が通常ファイル・symlink でない、または親が symlink)/ `unrecorded`(前の記録に無いパスに対象のファイルがある) | `keep` だけ |
 | `converged` | 両方が同じ中身に変えた・両方で消えた | 選ばない(記録だけ進む) |
 
-## Step 3: 古い版を取り出す(`both-changed` があるときだけ)
+## Step 3: 古い版を取り出す(`both-changed` か、`removed` の `local-changed` があるときだけ)
 
-`both-changed` があり `recorded_commit` が `null` でなければ、前に書き出した版のプラグインを取り出す。
-ライブラリが何を変えたかだけを、対象の変更と混ぜずに見せるため。`<source_url>` と `<recorded_commit>` は `plan.json` の値をそのまま使う。
+`both-changed` か、`removed` の `local-changed` があり、`recorded_commit` が `null` でなければ、前に書き出した版のプラグインを取り出す。
+`both-changed` はライブラリの変更だけを、置き場が変わった規約の `local-changed`(Step 5)は対象の変更だけを、もう一方の変更と混ぜずに見せるため。`<source_url>` と `<recorded_commit>` は `plan.json` の値をそのまま使う。
 
 ```bash
 rm -rf .git/harness-sync/base && git init -q .git/harness-sync/base
@@ -84,7 +84,7 @@ git -C .git/harness-sync/base checkout -q FETCH_HEAD
 ```
 
 どれかが失敗したら(ネットワークが無い・ローカルにしか無い commit から書き出した)、古い版なしで Step 4 へ進み、
-`both-changed` は対象と新しい生成物の 2 者の差分になることを人に伝える。
+`both-changed` は対象と新しい生成物の 2 者の差分になることを人に伝える(`local-changed` の見せ方は Step 5)。
 
 ## Step 4: 差分を見せる
 
@@ -114,6 +114,16 @@ Step 3 を行わなかった・失敗したときは `--base-plugin` を外す�
 - **今回は取り込みを走らせない**: 決めずに止める。記録は変わらず、次の `/harness-sync` にもう一度出る
 
 どちらの場合も、**`keep` を選ぶとその版の変更は次の sync に出ない(ライブラリがまた変わるまで出ない)** ことを 1 文で伝える。
+
+規約の置き場が変わった版では、古いパスの `removed` と新しいパスの `added` が対で出る(`rules/<スタック>.md` と `rules/<スタック>/<スタック>.md` など)。
+片方だけを `take` にすると規約が消えるか二重に読み込まれるので、対と、新しいパスと同じフォルダの `case-law.md` をまとめ、上の 2 つの代わりに次を聞く。
+
+- `removed` に reason が無い: 取り込むなら対をすべて `take`、見送るならすべて `keep`
+- `removed` が `local-changed`: 取り込むなら古いパスは `keep`、新しいパスは `take`、見送るならすべて `keep`。取り込むなら Step 7 の後に、対象だけの変更を
+  `git diff --no-index .git/harness-sync/base/plugins/harness-core/library/<スタック>/<古いパス> <古いパス>` で見せ(共通の規約は `<スタック>` を `common` にする。
+  `rules/` の外にあった古い判例 `case-law/<名前>.md` は、`library/common/` の下の `case-law/<名前>.md` と比べる)、人の指示で新しいパスへ写してから
+  (育てた判例は同じフォルダの `case-law.md` へ)、古いパスを `git rm` で消す。Step 3 で古い版を取り出せなかったら古いパスと新しいパスを比べ、
+  ライブラリの変更(名指しのパスなど)も混ざることを伝える
 
 答えを受けたら、`choices.json` の各 `"choice": null` を `"take"` / `"keep"` に置き換える(Edit で値だけを変える。
 キーと `generated` は触らない)。
@@ -168,7 +178,7 @@ exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude
 `rules/process/github-actions.md` が Step 2 で `added` に出た回も、どちらを選んでも、
 [GitHub Actions の許可の設定](../harness-init/actions-policy.md)の「公開か非公開かを見る」から始めて「止まりうるものを調べる」までを走らせ、結果を控える。設定は変えない。
 
-`rules/typescript.md` が Step 2 の `actions` に出た回は(`added` だけでなく `upstream-changed` や `both-changed` でも。既に入っているリポジトリには、この節が変更として届くため)、どれを選んでも、
+`rules/typescript/typescript.md` が Step 2 の `actions` に出た回は(`added` だけでなく `upstream-changed` や `both-changed` でも。既に入っているリポジトリには、この節が変更として届くため)、どれを選んでも、
 [worktree のテストを拾わない設定](../harness-init/worktree-tests.md)の「判定する」で、ランナーごとの判定を控える。
 
 ## Step 9: 渡す

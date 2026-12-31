@@ -47,7 +47,7 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 上書きせず、食い違うものは差分を見せて人に選んでもらう。
 
 - `AGENTS.md`（`CLAUDE.md` はその symlink）— 規約一覧の `@rules/` の import と、検査コマンド
-- `rules/`（共通は観点フォルダ `rules/<観点>/` に規範と判例の空の枠 `case-law.md` を並べる + スタック別）・`harness/records/`（`count.sh` と `always-loaded-cap`）
+- `rules/`（共通は `rules/<観点>/`、スタックの規約は `rules/<スタック>/` に、規範と判例の空の枠 `case-law.md` を並べる）・`harness/records/`（`count.sh` と `always-loaded-cap`）
 - `harness/githooks/pre-push`・`.github/`（CI・Issue テンプレート）・`.claude/settings.json`（プラグインの有効化）・`.claude/rules`（`rules/` への symlink。`paths:` 付きの規約を読み込ませる）
 
 書き出したあと、配線・push 前検査・常時ロードの上限を一度走らせて確かめてから渡す。手順は
