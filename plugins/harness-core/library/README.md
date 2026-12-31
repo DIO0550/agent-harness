@@ -63,7 +63,7 @@ plan に出る（pre-push では今まで通り走る）。2 つのワークフ�
 5. **規範は 1 スタック 1 本、`<スタック>/<スタック>.md`**
 6. **javascript はフォルダを置かない。** 元にできる JavaScript の規範が無い（detect が返しても `unsupported-stack` になる）
 7. **スタックの規約は `paths:` でそのスタックのファイル（設定ファイルを含む）に絞る。** 設定ファイルは本文が名指すものだけを入れる
-8. **CI の準備手順は、CLI で書けるなら `run:`、書けないときだけ `uses:` で書く。** 公式以外の action は、`ExceptionActions` に載せたものだけ。
+8. **ツールを入れる CI の準備手順は、そのための setup 系の action が公式か `ExceptionActions` にあれば `uses:`、無ければ `run:` で書く。** runner に入っている版から選ぶだけの手順は `run:` でよい。公式以外の action は、`ExceptionActions` に載せたものだけ。
    固定した SHA は自動では上がらないので、agent-harness の PR で `uses` の SHA と `version` を一緒に上げる（生成先へは `harness-sync` が届ける）
 9. **`githooks/` に置く検査は、`rules/<スタック>/<スタック>.md` に規範があるものだけにする。** 検査の冒頭の doc はその規範の節を名指す。規範の無い検査を配ると、
    生成先で何を守らせているのかを読む先が無い
