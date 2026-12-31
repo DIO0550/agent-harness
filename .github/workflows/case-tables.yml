@@ -6,6 +6,8 @@
 # - issue-flow-kind-real-gh-cases.sh は run-case-tables.sh に入れず、ここでだけ走らせる（理由は
 #   plugins/harness-core/hooks/README.md「配線」の表）
 # - 必須チェックへの登録はリポジトリ設定で、ここからは変えられない。登録したらジョブ名を変えない
+# - 既存のコード規約の判定表を TypeScript 7.1.2 でも走らせるのは別のジョブにする。「判定表」のジョブは 12〜17 分かかり、
+#   上限の 20 分に近くて足せない
 #
 # `edited` は入れない（`pr-closing-issue.yml` 冒頭の方針）。
 name: case-tables
@@ -36,8 +38,9 @@ jobs:
         with:
           fetch-depth: 1
 
+      # 2 つの版を 1 つのコマンドで入れるのは、別々に入れると bin の tsc がぶつかって落ちるため。
       - name: TS / JS の表が読む typescript
-        run: npm install -g --ignore-scripts typescript@6.0.2
+        run: npm install -g --ignore-scripts typescript@6.0.2 typescript7@npm:typescript@7.1.2
 
       # ubuntu-24.04 のイメージは rustfmt を持つが clippy を持たない（runner-images の Ubuntu2404-Readme「Rust Tools」）。
       - name: Rust の表が使う clippy と rustfmt
@@ -56,6 +59,7 @@ jobs:
           node --version
           google-chrome --version
           tsc --version
+          "$(npm root -g)/typescript7/bin/tsc" --version
           gh --version
           openssl version
           localedef --version
@@ -70,3 +74,25 @@ jobs:
 
       - name: 実物の gh で確かめる Issue の作業の種類の判定表
         run: bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases.sh
+
+  code-style-typescript7:
+    name: コード規約の判定表（TypeScript 7）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CI: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+      - name: TS / JS の表が読む typescript
+        run: npm install -g --ignore-scripts typescript@7.1.2
+      - name: 道具の版
+        run: |
+          python3 --version
+          jq --version
+          node --version
+          tsc --version
+      - name: コード規約の判定表
+        run: bash plugins/harness-core/hooks/lib/code-style-cases.sh

@@ -50,6 +50,9 @@ run_check "保護ブランチの編集の拒否の判定表" bash plugins/harnes
 # node と typescript も要る。無ければ TS / JS の表だけを飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
 run_check "コード規約(条件の組み合わせ・三項演算子・else if / elif の連鎖・1 ファイル 1 関数・ネストの深さ・引数の数・テストの入れ子)の判定表" bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
+# node と、6 系の `typescript`・別名 `typescript7` の 7.1.2 も要る。無ければ表全体を飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
+run_check "TypeScript 7 の入ったリポジトリでのコード規約の判定表" bash plugins/harness-core/hooks/lib/code-style-typescript7-cases.sh
+
 run_check "lint 抑制の追加の拒否の判定表" bash plugins/harness-core/hooks/lib/lint-suppression-cases.sh
 
 run_check "push 前検査の自動の配線の判定表" bash plugins/harness-core/hooks/lib/wire-githooks-cases.sh
