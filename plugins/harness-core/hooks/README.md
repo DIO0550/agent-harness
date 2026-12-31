@@ -96,6 +96,7 @@ import 規約・判別子の直読みを見るフックは置いていない。*
 
 **push 前検査の enforcement は git hooks が担う。** `harness-growth` が「層 1(`hook`)に置く」と
 判断したときは、`harness/githooks/` か CI のどちらかに置き、Claude Code 側はその共有版として足す。
+どちらのリポジトリに置くかは `../skills/harness-growth/placement.md`。
 
 ### カバー範囲と残る穴
 
@@ -452,4 +453,4 @@ echo '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}' | bash plug
 - `../skills/commit/` — コミットメッセージの書き方と分割。`block-git-add-all.sh` / `block-commit-md-heading.sh` が対応する規範
 - `../skills/pull-request/` — PR 本文の書き方(対象リポジトリの `.claude/.pr-template.yml` に従う)
 - `../skills/harness-record/` — `record-firings.sh` のログを `scripts/firing-lines.sh` が読み、「発火」欄に貼る行へ変換する
-- `../skills/harness-growth/` — どの層へ置くかを決める(層の序列は上の表)
+- `../skills/harness-growth/` — どの層・どちらのリポジトリへ置くかを決める(層の序列は上の表)
