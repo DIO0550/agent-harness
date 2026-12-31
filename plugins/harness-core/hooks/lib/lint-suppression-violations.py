@@ -6,8 +6,8 @@
 
 | 拡張子 | 抑制とみなす綴り | 規範 |
 | --- | --- | --- |
-| `.ts` `.tsx` `.mts` `.cts` `.jsx` | `biome-ignore`(`-all` / `-start` を含み、範囲の終わりの `biome-ignore-end` は除く)・`eslint-disable`・`oxlint-disable`(`-line` / `-next-line` を含む)。行のどこに出ても拾う | rules/typescript.md「書き方」・rules/react.md「effect」 |
-| `.rs` | 語 `allow` / `expect` / `warn` の後に、rustc の空白(下の `WHITESPACE`)を挟んでよいとして `(`・`//`・`/*`・行末のどれかが続くもの。語の直前が `.` / `:` / ASCII の識別子の文字なら拾わない。外側の `#[..]`・内側の `#![..]`・`cfg_attr` の中・生の識別子 `r#allow` を区別しない | rules/rust.md「禁止事項」 |
+| `.ts` `.tsx` `.mts` `.cts` `.jsx` | `biome-ignore`(`-all` / `-start` を含み、範囲の終わりの `biome-ignore-end` は除く)・`eslint-disable`・`oxlint-disable`(`-line` / `-next-line` を含む)。行のどこに出ても拾う | rules/typescript/typescript.md「書き方」・rules/react/react.md「effect」 |
+| `.rs` | 語 `allow` / `expect` / `warn` の後に、rustc の空白(下の `WHITESPACE`)を挟んでよいとして `(`・`//`・`/*`・行末のどれかが続くもの。語の直前が `.` / `:` / ASCII の識別子の文字なら拾わない。外側の `#[..]`・内側の `#![..]`・`cfg_attr` の中・生の識別子 `r#allow` を区別しない | rules/rust/rust.md「禁止事項」 |
 
 終了コード: 0 = 増えた抑制が無い・対象外の拡張子・置き換え元が見つからない / 1 = 抑制を報告した。それ以外(捕まえていない例外)は
 フックが「走り切れなかった」として止める。行は `"\n"` だけで割る(`str.splitlines()` は U+0085 でも割り、層 2 と行番号がずれる)。

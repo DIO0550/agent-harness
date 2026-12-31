@@ -4,13 +4,13 @@ paths:
 ---
 # TanStack Query の規約
 
-TanStack Query（v5）の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/react.md`・`rules/typescript.md` に足すもの。
+TanStack Query（v5）の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/react/react.md`・`rules/typescript/typescript.md` に足すもの。
 
 ## 共通の規範の読み替え
 
-- `rules/react.md`「state と ref」の「UI の状態と連打防止は `useState` と `disabled` で受ける」（`rules/react.md` が置かれているとき）:
+- `rules/react/react.md`「state と ref」の「UI の状態と連打防止は `useState` と `disabled` で受ける」（`rules/react/react.md` が置かれているとき）:
   Query で扱う取得・送信の状態は自前の state に持たず、Query の状態で受ける。送信中の連打防止は `useMutation` の `isPending` を `disabled` に渡す
-- TypeScript なら、`rules/typescript.md`「エラーと不在」の「例外を投げない」と「同じモジュールの中で `throw` と `Result` を混ぜない」:
+- TypeScript なら、`rules/typescript/typescript.md`「エラーと不在」の「例外を投げない」と「同じモジュールの中で `throw` と `Result` を混ぜない」:
   `queryFn`・`mutationFn` は失敗を throw / reject で表す（query は throw を見て `status` が `'error'` に遷移し、mutation の失敗は `error` の状態と `onError` に届く）。
   Query に渡す関数のうち、`Result` を throw / reject に直してよいのは、この 2 つの関数の中と、この 2 つの関数からだけ呼ぶ変換の関数（直す処理を 1 か所にまとめたもの）に限る
 

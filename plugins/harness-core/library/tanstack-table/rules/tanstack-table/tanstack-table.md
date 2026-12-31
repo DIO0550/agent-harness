@@ -4,16 +4,16 @@ paths:
 ---
 # TanStack Table の規約
 
-TanStack Table（v8・v9、React）の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/react.md`・`rules/typescript.md` に足すもの。
+TanStack Table（v8・v9、React）の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/react/react.md`・`rules/typescript/typescript.md` に足すもの。
 
 ## 共通の規範の読み替え
 
-- `rules/react.md`「state と ref」の「前の state から次を計算する」なら `useReducer`（`rules/react.md` が置かれているとき）: Table の状態を外に出すとき、
+- `rules/react/react.md`「state と ref」の「前の state から次を計算する」なら `useReducer`（`rules/react/react.md` が置かれているとき）: Table の状態を外に出すとき、
   連動しない項目は、変更の通知に `useState` の setter をそのまま渡してよい（通知に届く「前の値から次の値を作る関数」は Table が作る）。
   並べ替えでページも戻すなど複数の項目が連動するなら、読み替えずに 1 つの reducer にまとめる
-- `rules/react.md`「コンポーネント」の「コンポーネントやフックの中でコンポーネントを定義しない」（`rules/react.md` が置かれているとき）: 表を描くコンポーネントの中で
+- `rules/react/react.md`「コンポーネント」の「コンポーネントやフックの中でコンポーネントを定義しない」（`rules/react/react.md` が置かれているとき）: 表を描くコンポーネントの中で
   メモ化した列の定義には、`header`・`cell` の関数をその場に書いてよい（列の参照が変わらない限り、同じ型のまま描かれる）。
-  列の定義を返すカスタムフックには切り出さない（`rules/react.md`「カスタムフック」はそのまま守る）
+  列の定義を返すカスタムフックには切り出さない（`rules/react/react.md`「カスタムフック」はそのまま守る）
 
 ## 分担
 

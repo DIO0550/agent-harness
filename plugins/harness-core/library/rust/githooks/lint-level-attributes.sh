@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Rust に、lint の水準を deny / forbid 以外(allow / expect / warn)にする属性が無いかの検査(`rules/rust.md`「禁止事項」)。
+# Rust に、lint の水準を deny / forbid 以外(allow / expect / warn)にする属性が無いかの検査(`rules/rust/rust.md`「禁止事項」)。
 #
 # 使い方: bash harness/githooks/rust/lint-level-attributes.sh   (引数は取らない)
 # リポジトリの根の git が追跡する `.rs` を読む。違反が無ければ何も出さずに exit 0。
