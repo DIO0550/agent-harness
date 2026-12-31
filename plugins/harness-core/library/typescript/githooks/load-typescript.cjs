@@ -11,7 +11,8 @@ const { pathToFileURL } = require('node:url');
  * 最後に `directories` を渡した `require.resolve` の答えを足したもの(Yarn PnP は `node_modules` を作らず、`require.resolve` だけが場所を知っている)。
  *
  * @param directories 探し始めるフォルダ。先のものを優先する
- * @returns 使える候補が無ければ undefined(API を持たない 7.0 系と、API を読めない・動かせない 7.1 系は使えない候補)
+ * @returns 使える候補が無ければ undefined(API を持たない 7.0 系と、API を読めない・動かせない 7.1 系は使えない候補。入口のファイルが欠けた `typescript` は
+ *          候補に数えない)
  * @throws 使える候補が無く、`typescript` 自体の読み込みが例外を投げた候補があるとき、そのうちの 1 つ
  */
 async function loadTypeScript(directories) {
@@ -26,7 +27,7 @@ async function loadTypeScript(directories) {
 
   function mainsVisibleFrom(directory) {
     const folders = createRequire(path.resolve(directory, 'noop.js')).resolve.paths('typescript');
-    return folders.map(folder => path.join(folder, 'typescript')).filter(root => fs.existsSync(root)).map(mainOf);
+    return folders.map(folder => path.resolve(folder, 'typescript')).filter(root => fs.existsSync(root)).map(mainOf);
   }
 
   /** @returns パッケージの入口。`main` の無い 7 系は、自分の名前で `exports` から引く。見つからなければ undefined */

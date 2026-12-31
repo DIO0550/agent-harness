@@ -1,4 +1,5 @@
 # library のスタックの push 前の検査（harness/githooks/<スタック>/pre-push-checks.sh）を CI でも走らせる（harness/githooks/README.md「何が走るか」）。
+# 検査が使う道具の準備手順があるスタックは、入口の前にそれを走らせる。
 # PR の CI はマージコミットを checkout し、その第 1 親が base の先端なので、fetch-depth: 2 で PRE_PUSH_BASE=HEAD^1 と比べれば PR が足した分になる。
 #
 # 本文の編集（edited）では走らせない（pr-closing-issue.yml 冒頭の方針）。

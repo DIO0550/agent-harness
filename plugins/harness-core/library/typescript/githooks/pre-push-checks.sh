@@ -4,8 +4,9 @@
 # `bash harness/githooks/typescript/pre-push-checks.sh </dev/null` で 1 回ずつ呼ぶ。
 #
 # 使い方: bash harness/githooks/typescript/pre-push-checks.sh
-# リポジトリの根をカレントにして added-lint-suppressions.sh を引数なしで、標準入力を空にして 1 回呼び、その終了コードで終わる。
-# 環境変数(`PRE_PUSH_BASE` など)はそのまま渡す。
+# リポジトリの根をカレントにして added-lint-suppressions.sh・added-code-style-violations.sh をこの順に引数なしで、標準入力を空にして
+# 1 回ずつ呼ぶ。1 つ目が落ちても 2 つ目を走らせ、2 つの終了コードの大きいほうで終わる(検査できない 2 を、違反の 1 で隠さない)。
+# 環境変数(`PRE_PUSH_BASE`・`CI` など)はそのまま渡す。
 # 検査できないとき(検査の置き場へ移れない / git の作業ツリーの外 / 根へ移れない)は、理由を `pre-push: <理由>` で
 # 標準エラーへ出し、検査を呼ばずに exit 2。
 #
@@ -26,5 +27,11 @@ CDPATH='' cd -- "$top" || {
   exit 2
 }
 
-echo "pre-push: typescript の added-lint-suppressions"
-bash "$here/added-lint-suppressions.sh" </dev/null
+status=0
+for check in added-lint-suppressions added-code-style-violations; do
+  echo "pre-push: typescript の $check"
+  bash "$here/$check.sh" </dev/null
+  check_status=$?
+  [ "$check_status" -le "$status" ] || status=$check_status
+done
+exit "$status"

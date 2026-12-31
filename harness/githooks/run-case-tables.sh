@@ -115,6 +115,9 @@ run_case_group() {
 
       run_check "library の typescript の足した lint の抑制の検査の判定表" bash plugins/harness-core/library/typescript/cases/added-lint-suppressions-cases.sh
 
+      # node と typescript も要る。無ければ表全体を、別名 `typescript7` の 7.1.2 が無ければその行だけを飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
+      run_check "library の typescript の足したコード規約の違反の検査の判定表" bash plugins/harness-core/library/typescript/cases/added-code-style-violations-cases.sh
+
       run_check "library の typescript の push 前の検査の入口の判定表" bash plugins/harness-core/library/typescript/cases/pre-push-checks-cases.sh
       ;;
     skills)

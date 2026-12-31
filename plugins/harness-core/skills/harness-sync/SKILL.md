@@ -199,6 +199,9 @@ exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude
 `rules/typescript/typescript.md` が Step 2 の `actions` に出た回は(`added` だけでなく `upstream-changed` や `both-changed` でも。既に入っているリポジトリには、この節が変更として届くため)、どれを選んでも、
 [worktree のテストを拾わない設定](../harness-init/worktree-tests.md)の「判定する」で、ランナーごとの判定を控える。
 
+`harness/githooks/typescript/*.cjs` が Step 2 で `added` に出た回は、`harness-init` スキルの「検査を走らせる」にある、
+`.cjs` を ESLint・Prettier・Biome・`checkJs` の対象から外すかと、生成したコード・取り込んだコードの印の 2 つを見て、結果を控える。設定は変えない。
+
 ## Step 9: 渡す
 
 次を 1 つのメッセージで渡す。commit と PR は `commit` / `pull-request` スキルで行う(人が頼んだとき)。
@@ -212,3 +215,4 @@ exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude
 7. Step 8 で止まりうるものを調べたなら、[GitHub Actions の許可の設定](../harness-init/actions-policy.md)の「渡す」に書いたもの(結果と、人が流すコマンド)。`stack-checks.yml` に公式以外の `uses:` があるなら、設定は push の前に人が済ませる
 8. Step 8 でランナーごとの判定を控えたなら、[worktree のテストを拾わない設定](../harness-init/worktree-tests.md)の「渡す」に書いたもの
 9. Step 8 で npm・pnpm・yarn・bun の検査を見たなら、CI で落ちるものと、`harness-init` の Step 3 にある直し方。検査コマンドを替えるか外すなら、`harness/scaffold.json` は書き換えず、`stack-checks.yml` と `harness/githooks/pre-push` を手で直す
+10. Step 8 で `.cjs` を lint・整形の対象から外すかを見たなら、外すかの選択と、生成したコード・取り込んだコードの印の付け方

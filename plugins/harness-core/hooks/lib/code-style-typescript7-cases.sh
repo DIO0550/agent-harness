@@ -5,7 +5,7 @@
 #
 # 使い方: bash plugins/harness-core/hooks/lib/code-style-typescript7-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。6 系の `typescript` と、別名 `typescript7` の 7.1.2 を `npm root -g` から読む。2 つは 1 つのコマンドで入れる
-# (別々に入れると `tsc` がぶつかって落ちる): npm install -g --ignore-scripts typescript@6.0.2 typescript7@npm:typescript@7.1.2
+# (別々に入れると `tsc` がぶつかって落ちる): npm install -g --ignore-scripts typescript@6.0.3 typescript7@npm:typescript@7.1.2
 # python3・node・どちらかの版が無いか、`typescript` が `createSourceFile` を持たなければ、表を走らせず `report_unrunnable` で報告する。
 
 set -uo pipefail
