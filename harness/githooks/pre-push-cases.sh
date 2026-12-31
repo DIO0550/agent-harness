@@ -21,6 +21,7 @@ repo="$work/repo"
 { mkdir -p "$repo/harness/githooks" "$repo/harness/records" "$repo/.github/scripts" && fixture_git "$repo" init -q &&
   fixture_git "$repo" commit -q --allow-empty -m base &&
   cp "$repo_root/harness/githooks/pre-push" "$repo/harness/githooks/pre-push"; } || exit 1
+cp "$repo_root/harness/githooks/failed-checks.sh" "$repo/harness/githooks/failed-checks.sh" || exit 1
 for script in harness/githooks/lint-shell-scripts.sh harness/records/count.sh harness/records/count-cases.sh \
   .github/scripts/check-plugin-version-bump.sh; do
   : >"$repo/$script" || exit 1
