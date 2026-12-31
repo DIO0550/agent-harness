@@ -194,7 +194,7 @@ def is_ci_run(run):
     return isinstance(run, str) and run != "" and not run[0].isspace() and not has_actions_expression(run)
 
 
-def is_allowed_action(uses):
+def is_allowed_ci_action(uses):
     """準備手順の `uses`（`<owner>/<repo>@<40 桁の commit SHA>` の、公式か `ExceptionActions` の action）か。"""
     pinned = PinnedActionPattern.fullmatch(uses) if isinstance(uses, str) else None
     if pinned is None:
@@ -204,7 +204,7 @@ def is_allowed_action(uses):
     return is_official or is_exception
 
 
-def is_action_inputs(value):
+def is_ci_action_inputs(value):
     """action に渡す `with`（入力の名前から 1 行の文字列への、空でない object）か。
 
     値の `${{` は弾かない（理由は library/README.md「形式」）。
@@ -222,8 +222,8 @@ def is_ci_action_step(step):
         return False
     version = step["version"]
     has_version = isinstance(version, str) and ActionVersionPattern.fullmatch(version) is not None
-    has_valid_inputs = "with" not in step or is_action_inputs(step["with"])
-    return has_version and has_valid_inputs and is_allowed_action(step["uses"])
+    has_valid_inputs = "with" not in step or is_ci_action_inputs(step["with"])
+    return has_version and has_valid_inputs and is_allowed_ci_action(step["uses"])
 
 
 def is_ci_step(step):
