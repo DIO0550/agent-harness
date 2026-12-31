@@ -29,7 +29,7 @@ agent-harness の進め方（スキル・サブエージェント・フック）
 - `.github/workflows/pr-closing-issue.yml` / `.github/workflows/harness.yml` — 前者は、閉じる Issue を持たない PR を落とす検査と、同じ Issue を閉じる PR・既に閉じた Issue をコメントで知らせるジョブ（`pull-requests: write`）と、第 1 工程のテストが後から弱められていないかの照合。後者は、常時ロードの上限・記録の集計の判定表
 - `harness/scaffold.json` — `harness-init` が書き出したときの答え・検査コマンド・書き出した版の commit と、ファイルの sha256（conflict を残したパスはそのとき生成した中身。`harness-sync` が取り込んだ後は、最後に人が見た生成物）。`harness-sync` が読む
 
-規約をフォルダに分ける前の版（共通の規約・スタックの規約）で書き出したリポジトリでは、`harness-sync` が古いパスを removed、新しいパスを added として出す。手を入れた規約と育てた判例は、`harness-sync` スキルの Step 5 の手順で新しいパスへ手で移す。
+規約をフォルダに分ける前の版（共通の規約・スタックの規約）で書き出したリポジトリでは、`harness-sync` が古いパスを removed、新しいパスを added として出す。手を入れた規約と育てた判例は、`harness-sync` スキルの Step 5 で取り込むと選んだ後、Step 7 の末尾の手順で新しいパスへ手で移す。
 
 このほか、検査コマンドに library の CI の準備手順があれば `.github/workflows/stack-checks.yml`（`xcodebuild` は `stack-checks-macos.yml`）も書き出し、選んだスタックが library に検査を持てば `harness/githooks/<スタック>/` も書き出して `harness/githooks/pre-push` と `.github/workflows/stack-githooks.yml` から呼ぶ（どちらもスキル・エージェント・フックは読まない）。
 

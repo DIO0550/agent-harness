@@ -16,7 +16,7 @@ tools: Read, Grep, Glob, Bash
 - `rules/ui-verification.md`
 - `rules/hooks.md`
 
-下の観点が `rules/react/react.md` の節を名指していても、それが無いリポジトリでは `rules/hooks.md`(状態管理)と
+下の観点が `rules/react/react.md` の節を名指していても、共通の指示の読み替えでも開けないリポジトリでは `rules/hooks.md`(状態管理)と
 `rules/ui-verification.md`(UI 案)の対応する節を規範とする。どちらにも無い観点は「規範が無いので見ていない」と返す。
 
 ---
