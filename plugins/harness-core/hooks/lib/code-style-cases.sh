@@ -582,6 +582,46 @@ parser_case() {
 parser_case pass "typescript が見つからなければ通す" ""
 parser_case pass "コンパイラ API を持たない typescript(7 系の形)なら通す" "module.exports = {};"
 parser_case deny "検出器が異常終了したら止める" "module.exports = { createSourceFile() { throw new Error('boom'); }, SyntaxKind: {}, ScriptKind: {}, ScriptTarget: {} };"
+NODE_OPTIONS=--unhandled-rejections=warn parser_case deny "捕まえていない Promise の失敗を警告に留める設定でも、typescript の読み込みが例外を投げたら止める" "throw new Error('boom');"
+
+# `typescript` を 1 つだけ置いた node_modules。下の表はこのフォルダの名前で版を指す。`動かない版` は、API は読めるが解析で例外を投げる 7.1 系の形。
+kinds="$work_root/kinds"
+global_modules="$(npm root -g 2>/dev/null)"
+mkdir -p "$kinds/動かない版/typescript" || exit 1
+ln -s "$global_modules" "$kinds/使える版"
+printf '%s\n' '{"name":"typescript","version":"7.1.2","exports":{".":"./version.js","./sync":"./sync.js","./ast":"./ast.js"}}' \
+  >"$kinds/動かない版/typescript/package.json"
+printf '%s\n' 'module.exports = { version: "7.1.2" };' >"$kinds/動かない版/typescript/version.js"
+printf '%s\n' "exports.API = class { createSourceFile() { throw new Error('boom'); } };" >"$kinds/動かない版/typescript/sync.js"
+printf '%s\n' 'exports.SyntaxKind = {}; exports.ScriptKind = {}; exports.ScriptTarget = {};' >"$kinds/動かない版/typescript/ast.js"
+
+# 列は `期待|ケース名|node_modules を置くフォルダ|そこに置く版|NODE_PATH の版(空なら無し)|内容`。
+# フォルダは、互いに上位でない `編集先`・`根`(CLAUDE_PROJECT_DIR)・`作業`(作業ディレクトリ)の 3 つ。
+cases_before=$cases_reported
+while IFS='|' read -r expected label folder kind node_path content; do
+  fresh_project
+  mkdir -p "$project_dir"/{編集先,根,作業} || exit 1
+  ln -s "$kinds/$kind" "$project_dir/$folder/node_modules"
+  payload="$(jq -n --arg f "$project_dir/編集先/a.ts" --arg c "$content" '{tool_name: "Write", tool_input: {file_path: $f, content: $c}}')"
+  status=0
+  output="$(cd "$project_dir/作業" && printf '%s' "$payload" |
+    NODE_PATH="${node_path:+$kinds/$node_path}" CLAUDE_PROJECT_DIR="$project_dir/根" bash "$hook")" || status=$?
+  report_case "$expected" "$(expected_decision "$expected" "$(judge_output "$output" "$status")")" "$label"
+done <<'CASES'
+pass|解析で例外を投げる 7.1 系だけのとき、違反があっても通す|編集先|動かない版||if (a && b) {}
+pass|解析で例外を投げる 7.1 系があっても NODE_PATH に使える版があるとき、違反の無い編集は通す|編集先|動かない版|使える版|const x = 1;
+deny|使える版が編集先のフォルダの近くからだけ見えるとき、違反を止める|編集先|使える版||if (a && b) {}
+deny|使える版が CLAUDE_PROJECT_DIR からだけ見えるとき、違反を止める|根|使える版||if (a && b) {}
+deny|使える版が作業ディレクトリからだけ見えるとき、違反を止める|作業|使える版||if (a && b) {}
+CASES
+report_cases_ran "使える構文解析器を探す表" "$cases_before"
+
+bom=$'\xEF\xBB\xBF'
+cases_before=$cases_reported
+NODE_PATH="$global_modules" report_reason_cases <<CASES
+先頭に BOM が 2 つ重なった内容でも、if の組んだ条件を同じ綴りで報告する|a.ts|${bom}${bom}if (a && b) {}|combined-if-condition|:1: if (a && b) — 条件を名前の付いた変数へ入れる
+CASES
+report_cases_ran "BOM が重なった内容の表" "$cases_before"
 
 # node が無い環境は通す。
 fresh_project

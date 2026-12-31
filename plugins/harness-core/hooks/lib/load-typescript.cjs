@@ -8,15 +8,16 @@ const { pathToFileURL } = require('node:url');
  * 使える最初の `typescript` を読み込み、6 系までのコンパイラ API の形で返す。
  *
  * 候補は、`directories` のそれぞれから node が探すフォルダ(上位の `node_modules` と `NODE_PATH` の各項目)を順に並べ、
- * 最後に `require.resolve` の答えを足したもの(Yarn PnP は `node_modules` を作らず、`require.resolve` だけが場所を知っている)。
+ * 最後に `directories` を渡した `require.resolve` の答えを足したもの(Yarn PnP は `node_modules` を作らず、`require.resolve` だけが場所を知っている)。
  *
  * @param directories 探し始めるフォルダ。先のものを優先する
  * @returns 使える候補が無ければ undefined(API を持たない 7.0 系と、API を読めない・動かせない 7.1 系は使えない候補)
- * @throws 使える候補が無く、`typescript` 自体の読み込みが例外を投げた候補があるとき、最初のその例外
+ * @throws 使える候補が無く、`typescript` 自体の読み込みが例外を投げた候補があるとき、そのうちの 1 つ
  */
 async function loadTypeScript(directories) {
   const loadErrors = [];
-  for (const main of new Set([...directories.flatMap(mainsVisibleFrom), ...mainsResolvedByNode()])) {
+  const candidates = [...directories.flatMap(mainsVisibleFrom), mainResolvedByNode()].filter(Boolean);
+  for (const main of new Set(candidates)) {
     const typescript = await usableTypeScript(main);
     if (typescript !== undefined) return typescript;
   }
@@ -24,19 +25,18 @@ async function loadTypeScript(directories) {
   return undefined;
 
   function mainsVisibleFrom(directory) {
-    const folders = createRequire(path.resolve(directory, 'noop.js')).resolve.paths('typescript') ?? [];
-    return folders.map(folder => path.join(folder, 'typescript')).filter(root => fs.existsSync(root)).flatMap(mainOf);
+    const folders = createRequire(path.resolve(directory, 'noop.js')).resolve.paths('typescript');
+    return folders.map(folder => path.join(folder, 'typescript')).filter(root => fs.existsSync(root)).map(mainOf);
   }
 
-  /** @returns パッケージの入口。`main` の無い 7 系は、自分の名前で `exports` から引く */
+  /** @returns パッケージの入口。`main` の無い 7 系は、自分の名前で `exports` から引く。見つからなければ undefined */
   function mainOf(root) {
     const own = createRequire(path.join(root, 'package.json'));
-    return [resolved(() => own.resolve(root)) ?? resolved(() => own.resolve('typescript'))].filter(Boolean);
+    return resolved(() => own.resolve(root)) ?? resolved(() => own.resolve('typescript'));
   }
 
-  function mainsResolvedByNode() {
-    const answers = [resolved(() => require.resolve('typescript', { paths: directories })), resolved(() => require.resolve('typescript'))];
-    return answers.filter(Boolean);
+  function mainResolvedByNode() {
+    return resolved(() => require.resolve('typescript', { paths: directories }));
   }
 
   /** @returns `resolve` の答え。見つからなければ undefined */
@@ -65,7 +65,9 @@ async function loadTypeScript(directories) {
   }
 
   /**
-   * 7.1 系の API を、6 系までの形(`createSourceFile` と `forEachChild`)に合わせる。
+   * 7.1 系の API を、6 系までの形(`createSourceFile` と `forEachChild`)に合わせる。`createSourceFile` の引数のうち、対象の版と親の設定の指定は使わない。
+   *
+   * 実行ファイルに実行権が無いときの失敗は非同期に届き、呼び出し側の `try` では捕まらない(検出器が異常終了する)。
    *
    * @throws API が無い(7.0 系)・読めない・OS 用の実行ファイルが無くて動かせないとき。動かせるかは空の内容の解析で確かめる
    */
@@ -74,11 +76,11 @@ async function loadTypeScript(directories) {
     const syntax = await import(pathToFileURL(packageRequire.resolve('typescript/ast')));
     const api = new API({});
     const forEachChild = (node, visit) => node.forEachChild(visit);
-    const createSourceFile = (fileName, text, ...options) => {
-      const [, , scriptKind] = options;
+    const createSourceFile = (...compilerArguments) => {
+      const [fileName, text, , , scriptKind] = compilerArguments;
       return api.createSourceFile(fileName, parsableText(text), { scriptKind }).sourceFile;
     };
-    forEachChild(createSourceFile('probe.ts', ''), () => undefined);
+    createSourceFile('probe.ts', '');
     return { ...syntax, forEachChild, createSourceFile };
   }
 
