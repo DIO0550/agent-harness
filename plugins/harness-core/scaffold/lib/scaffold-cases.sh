@@ -406,17 +406,19 @@ real_common_rules=(
   testing/case-law.md testing/testing.md
 )
 
-# 実ライブラリで common と渡したスタックの規約を書き出したときの、`imported_rules` の期待を書く。@rules/ に入るのは
-# common の paths の無い 4 本だけ。
+# 実ライブラリで common と渡したスタックの規約を書き出したときの、`imported_rules` の期待を書く。スタックごとに、規範
+# `<スタック>/<スタック>.md` と判例の枠 `<スタック>/case-law.md` を並べる。@rules/ に入るのは common の paths の無い 4 本だけ。
 #
-# @param $@ スタックが書き出す規約の、rules/ からの相対パス
+# @param $@ スタック
 expected_real_library_rules() {
   python3 -c '
 import json, sys
 dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 imported = ["coding/coding.md", "comments/comments.md", "naming/naming.md", "process/process.md"]
-print(f"imported={dump(imported)} written={dump(sorted(sys.argv[1:]))}")
-' "${real_common_rules[@]}" "$@"
+common_rules, stacks = sys.argv[1].split(), sys.argv[2:]
+stack_rules = [f"{stack}/{name}.md" for stack in stacks for name in (stack, "case-law")]
+print(f"imported={dump(imported)} written={dump(sorted(common_rules + stack_rules))}")
+' "${real_common_rules[*]}" "$@"
 }
 
 build_fixture_library
@@ -562,49 +564,49 @@ report_case conflict "$(planned action CLAUDE.md reason=differs)" "CLAUDE.md が
 new_repo
 printf '%s\n' '{"stacks":["swift"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case "$(expected_real_library_rules swift.md)" \
+report_case "$(expected_real_library_rules swift)" \
   "$(imported_rules)" \
   "実ライブラリで swift を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で swift.md を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["aws-cdk","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case "$(expected_real_library_rules aws-cdk.md typescript.md)" \
+report_case "$(expected_real_library_rules aws-cdk typescript)" \
   "$(imported_rules)" \
   "実ライブラリで aws-cdk と typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で aws-cdk.md と typescript.md を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["java","spring-boot"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case "$(expected_real_library_rules java.md spring-boot.md)" \
+report_case "$(expected_real_library_rules java spring-boot)" \
   "$(imported_rules)" \
   "実ライブラリで java と spring-boot を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で java.md と spring-boot.md を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["react","tanstack-query","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case "$(expected_real_library_rules react.md tanstack-query.md typescript.md)" \
+report_case "$(expected_real_library_rules react tanstack-query typescript)" \
   "$(imported_rules)" \
   "実ライブラリで react・tanstack-query・typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本でスタックの規約を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["react","tanstack-router","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case "$(expected_real_library_rules react.md tanstack-router.md typescript.md)" \
+report_case "$(expected_real_library_rules react tanstack-router typescript)" \
   "$(imported_rules)" \
   "実ライブラリで react・tanstack-router・typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本でスタックの規約を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["react","tanstack-table","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case "$(expected_real_library_rules react.md tanstack-table.md typescript.md)" \
+report_case "$(expected_real_library_rules react tanstack-table typescript)" \
   "$(imported_rules)" \
   "実ライブラリで react・tanstack-table・typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本でスタックの規約を入れない"
 
 new_repo
 printf '%s\n' '{"stacks":["cucumber","typescript"],"package_manager":null,"check_commands":[],"ambiguous":[],"github":null}' >"$detect_json"
 run_scaffold apply "$real_library" >/dev/null
-report_case "$(expected_real_library_rules cucumber.md typescript.md)" \
+report_case "$(expected_real_library_rules cucumber typescript)" \
   "$(imported_rules)" \
   "実ライブラリで cucumber と typescript を選んで apply すると、共通の規約を観点フォルダごとに書き出し、@rules/ は paths の無い 4 本で cucumber.md と typescript.md を入れない"
 
