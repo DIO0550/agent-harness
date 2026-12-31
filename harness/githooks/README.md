@@ -38,7 +38,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 | `inherited-git-env-cases.sh` | `run-case-tables.sh`（最初に走らせる。落ちたときは下の「検査が落ちたとき」） | 判定表が、呼び出し元から渡った git の環境変数（linked worktree からの push の `GIT_DIR` など）の指すリポジトリに触らないことと、走らせる人の git の設定が `case-table.sh` の `fixture_git` に効かないことの判定表。`case-table.sh` を source しない（失敗しても止まらない形で source するものを含む）判定表と、source する前に git を打つ判定表が増えていないかも見る |
 | `missing-temp-dir-cases.sh` | `run-case-tables.sh`（2 番目に走らせる。落ちたときは下の「検査が落ちたとき」） | 一時フォルダを作れないとき、判定表が何も消さず・書き換えずに 0 以外で終わることの判定表。走らせるのは選んだ 7 本だけで、消す・書くコマンドは偽物に差し替える。どの判定表・`case-table.sh`・`run-case-tables.sh` にも、`mktemp` が失敗しても止まりも報告もしない行が無いかも、行の形で見る |
 | `lint-shell-scripts-cases.sh` | `run-case-tables.sh` | `lint-shell-scripts.sh` の終了コードの判定表。shellcheck の有るケースは、無い環境では `report_unrunnable` で報告する |
-| `pre-push-cases.sh` | `run-case-tables.sh` | 道具や `origin/main` が欠けて検査を飛ばしたときの、`pre-push` の終了コードと出力に出る名前と、`CDPATH` を export した環境でも通ることの判定表。本物の `pre-push` を一時リポジトリに写し、呼ばれるスクリプトと bash・git 以外の道具は偽物に差し替える |
+| `pre-push-cases.sh` | `run-case-tables.sh` | 道具や `origin/main` が欠けて検査を飛ばしたときの、`pre-push` の終了コードと出力に出る名前と、`CDPATH` を export した環境でも通ることの判定表。本物の `pre-push` と `failed-checks.sh` を一時リポジトリに写し、呼ばれるスクリプトと bash・git 以外の道具は偽物に差し替える |
 | `failed-checks-cases.sh` | `run-case-tables.sh` | 検査が落ちたときに `pre-push` と `run-case-tables.sh` がどこまで走り、最後に何を並べて終わるかの判定表。本物の `pre-push`・`run-case-tables.sh`・`failed-checks.sh` を一時リポジトリに写し、呼ばれるスクリプトと道具は偽物に差し替える |
 
 **構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
@@ -53,7 +53,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 `pre-push` と `run-case-tables.sh` は、検査が落ちても残りを走らせ、最後に `pre-push: 落ちた検査` の見出しで落ちた検査の名前を標準エラーへ並べ、exit 1 で終わる。
 `pre-push` の一覧には、`run-case-tables.sh` の中で落ちた判定表も `判定表: <判定表の名前>` で並ぶ。
 
-- 最初に走らせる 2 本（`inherited-git-env-cases.sh`・`missing-temp-dir-cases.sh`）が落ちたときだけは、残りの判定表を走らせない。後の判定表が、渡されたリポジトリや走らせた場所を書き換えうるため。一覧の名前に「（ここで止めたので、残りは走らせていない）」が付き、`pre-push` は判定表の後の検査へ進む
+- 最初に走らせる 2 本（`inherited-git-env-cases.sh`・`missing-temp-dir-cases.sh`）が落ちたときだけは、残りの判定表を走らせない（理由は `run-case-tables.sh` のコメント）。一覧の名前に「（ここで止めたので、残りは走らせていない）」が付き、`pre-push` は判定表の後の検査へ進む
 - `run-case-tables.sh` が自分の一覧を出す前に落ちたときは、`pre-push` の一覧に「判定表（落ちた検査の一覧を出す前に終わった）」と出る
 - `lint-shell-scripts.sh` は 1 つの検査として数える。どのファイルで落ちたかは、その検査の出力を見る
 

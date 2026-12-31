@@ -179,4 +179,31 @@ report_case "判定表=true 後の検査=無し" \
   "判定表=$(ci_given_to "$canary") 後の検査=$(ci_given_to "$version_check")" \
   "PRE_PUSH_REQUIRE_ALL=1 で判定表に CI=true が渡り、後の検査へは漏れない"
 
+everything_but_guards="$(grep -vxF -e "$git_env_guard" -e "$temp_dir_guard" "$work/scripts" | paste -sd' ' -) claude"
+run_script pre-push "$everything_but_guards"
+tables_total="$(grep -c '' "$work/tables")"
+tables_ran="$(cut -d' ' -f1 "$work/ran" | LC_ALL=C sort -u | grep -cFxf "$work/tables")"
+checks_ran="$(grep -c '' "$work/ran")"
+checks_listed="$(grep -c '^  - ' "$work/output")"
+passing_guards=2
+report_case "走った表=$tables_total 一覧に無い検査=0" \
+  "走った表=$tables_ran 一覧に無い検査=$((checks_ran - passing_guards - checks_listed))" \
+  "番人のほかの検査がすべて落ちるとき、どれも最後まで走り、すべて一覧に出る"
+
+run_script pre-push "" CI=true
+report_case true "$(ci_given_to "$canary")" \
+  "PRE_PUSH_REQUIRE_ALL を付けないとき、呼び出し元の CI が判定表に渡る"
+
+run_script pre-push ""
+report_case 3 "$(grep -cxE 'pre-push: (記録の集計の判定表|判定表|カナリアの判定表)' "$work/output")" \
+  "検査の前に見出しを出す"
+
+guard_after_failure="$(bash -c '
+  . "$1" || exit 1
+  run_check 前の検査 false
+  run_guard_check 番人 true
+  echo 続いた
+' _ "$repo_root/harness/githooks/failed-checks.sh" 2>/dev/null | tail -n 1)"
+report_case "続いた" "$guard_after_failure" "前の検査が落ちていても、番人が通れば止めない"
+
 exit "$cases_failed"

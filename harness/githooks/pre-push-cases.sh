@@ -3,6 +3,7 @@
 # 道具や origin/main が欠けて検査を飛ばしたときと、`CDPATH` を export した環境で走らせたときに、
 # `pre-push` がどう終わるかの判定表。
 # 本物の `pre-push` を一時リポジトリに写し、そこから呼ばれるスクリプトと道具は偽物に差し替えて走らせる。
+# `pre-push` が source する `failed-checks.sh` は、偽物にせず本物を写す。
 #
 # 使い方: bash harness/githooks/pre-push-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。
