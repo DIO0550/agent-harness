@@ -215,7 +215,7 @@ echo hook-canary
 
 - `pre-push` の「<コマンド> が無いため飛ばします」は、その検査が走らなかったことを示す。渡すときに書く
 - `pre-push` の library のスタックの検査（`harness/githooks/<スタック>/pre-push-checks.sh`）が落ちたら、そのスタックの規範
-  （`rules/<スタック>.md`）に合わない箇所が既存のコードにある。直すか、`harness/githooks/pre-push` からそのスタックの 2 行
+  （`rules/<スタック>/<スタック>.md`）に合わない箇所が既存のコードにある。直すか、`harness/githooks/pre-push` からそのスタックの 2 行
   （`echo "pre-push: <スタック> の検査…"` と `bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null`）と
   `.github/workflows/stack-githooks.yml` のそのスタックの step を外すかを人に渡す
   （勝手に直さない・外さない）。外すとそのスタックの検査がすべて走らなくなる。外した後、`harness-sync` がテンプレートの変更か、

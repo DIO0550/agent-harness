@@ -27,7 +27,7 @@
 ## 渡す
 
 ランナーごとに 1 行、`<ランナー>: <判定> — <足す行と、そのファイル>` の形で渡す。`確かめられない` には理由を添える。
-足す行は [TypeScript の規約](../../library/typescript/rules/typescript.md)の「テストランナーの対象」の形にし、今の設定にある値は残す。
+足す行は [TypeScript の規約](../../library/typescript/rules/typescript/typescript.md)の「テストランナーの対象」の形にし、今の設定にある値は残す。
 足す先は、今ランナーが読んでいる設定ファイルにする。新しい設定ファイルを作るのは、1 つも無いときだけ(`vite.config.*` に設定がある所へ `vitest.config.*` を作ると、元の設定が黙って効かなくなる)。
 `projects` があれば、ルートではなく、`.claude/worktrees/` の下のテストを拾った project の設定に足す(ルートの値は引き継がれないことがある)。
 失敗で `足りない` に決まり、一覧に出ないなら、エラーが名指す project か、worktree に当たる glob を見る。

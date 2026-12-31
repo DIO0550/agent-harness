@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # workspace のメンバーの crate が、根の `[workspace.lints]` を `[lints]` の下の `workspace = true` で受けているかの検査
-# (`rules/rust.md`「unwrap / expect」)。
+# (`rules/rust/rust.md`「unwrap / expect」)。
 #
 # 使い方: bash harness/githooks/rust/lints-inheritance.sh [<workspace の根>]   (<workspace の根> の既定は .)
 # 受けていない crate が無ければ何も出さずに exit 0。

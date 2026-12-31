@@ -147,6 +147,6 @@ tools: Read, Grep, Glob, Bash
 ## 過剰ではない場合（指摘しない）
 
 - 外部との境界（`libs/`）で、外部ライブラリの例外を `Result` へ変換する処理
-- Provider の外で呼ばれたときに落とす Context アクセサフック（`rules/react.md`「カスタムフック」）
+- Provider の外で呼ばれたときに落とす Context アクセサフック（`rules/react/react.md`「カスタムフック」）
 - `rules/coding/coding.md`「取れなかった値を既定値で埋めない」が対象外とした値の解決
 - ユーザー入力の検証（`create` が `Result` を返す形）。不正な値を存在させないための境界

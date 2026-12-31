@@ -13,7 +13,9 @@
 # implementation-flow の「作業の種類」の表と 1 対 1 で合うか（`issue_form_label_mismatches.py`）も見る。
 #
 # 規約は観点ごとのフォルダ `rules/<観点>/` に、規範の `.md` と判例の `case-law.md` を並べて置く。library の `case-law.md` は
-# 対象リポジトリへ書き出す空の枠で、判例を持たない。各観点の `case-law.md` が自分だけを `paths:` に持つこと・library の枠が
+# 対象リポジトリへ書き出す空の枠で、判例を持たない。library の `common` 以外のスタックは、`rules/<スタック>/` に
+# 規範 `<スタック>.md` と枠 `case-law.md` の 2 本だけを持つことを見る（スタックを足したときの枠の書き落としは
+# `check-library` では見つからない）。各観点の `case-law.md` が自分だけを `paths:` に持つこと・library の枠が
 # 枠の見出しだけを持つこと・プラグインが判例の置き場を `harness/case-law` / `common/case-law` で名指していないこと・
 # プラグインが名指す枠の見出しがあることを見る。
 #
@@ -224,21 +226,26 @@ report_case 'feature.yml=flow:feature,perf.yml=flow:perf' "$(form_label_mismatch
 report_case none "$(python3 "$issue_form_label_mismatches" "$plugin_root/skills/implementation-flow/SKILL.md" "$repo_root/.github/ISSUE_TEMPLATE" 2>&1)" \
   "agent-harness の Issue フォームの flow:* は、implementation-flow の種類の表と 1 対 1 で合う"
 
+# library の common 以外のスタックの `rules/`。`rules/` が無いスタックも並べ、下の検査で落とす。
+stack_rules_dirs=()
+for stack_dir in "$plugin_root"/library/*/; do
+  [ "${stack_dir%/}" = "$library" ] || stack_rules_dirs+=("${stack_dir}rules")
+done
+
 # 観点フォルダ（rules の直下のフォルダ）のうち、`case-law.md` の `paths:` が `rules/<観点>/case-law.md` の 1 本だけでないものを
 # `<観点>=<paths の並び>` で `,` で繋いで書く。すべて揃っていれば `none`、観点フォルダが無ければそう書く。
 #
-# @param $1 rules のディレクトリ
+# @param $@ rules のディレクトリ
 case_law_paths_mismatches() {
   local folder name globs joined
   local folders=0
   local mismatches=()
-  for folder in "$1"/*/; do
-    [ -d "$folder" ] || continue
+  while IFS= read -r folder; do
     folders=$((folders + 1))
     name="$(basename "$folder")"
-    globs="$(paths_of "${folder}case-law.md")"
+    globs="$(paths_of "$folder/case-law.md")"
     [ "$globs" = "rules/$name/case-law.md" ] || mismatches+=("$name=$globs")
-  done
+  done < <(find "$@" -mindepth 1 -maxdepth 1 -type d | sort)
   if [ "$folders" -eq 0 ]; then
     printf '観点フォルダが 0 本'
     return 0
@@ -252,18 +259,44 @@ report_case none "$(case_law_paths_mismatches "$library/rules")" \
 report_case none "$(case_law_paths_mismatches "$repo_root/rules")" \
   "agent-harness の rules の観点フォルダごとに、自分だけを paths に持つ case-law.md がある"
 
+report_case none "$(case_law_paths_mismatches "${stack_rules_dirs[@]}")" \
+  "library の common 以外のスタックのフォルダごとに、自分だけを paths に持つ case-law.md がある"
+
+# common 以外のスタックのうち、`rules/` の下の `.md` が `<スタック>/<スタック>.md` と `<スタック>/case-law.md` の 2 本でないものを
+# `<スタック>=<あるもの>` で `,` で繋いで書く。すべて揃っていれば `none`、スタックが無ければそう書く。
+stack_rules_layout_mismatches() {
+  local rules_dir name expected present joined
+  local mismatches=()
+  if [ "${#stack_rules_dirs[@]}" -eq 0 ]; then
+    printf 'スタックが 0 本'
+    return 0
+  fi
+  for rules_dir in "${stack_rules_dirs[@]}"; do
+    name="$(basename "$(dirname "$rules_dir")")"
+    expected="$(printf '%s\n' "$name/$name.md" "$name/case-law.md" | LC_ALL=C sort | paste -sd' ' -)"
+    present="$(find "$rules_dir" -name '*.md' 2>/dev/null | sed "s|^$rules_dir/||" | LC_ALL=C sort | paste -sd' ' -)"
+    [ "$present" = "$expected" ] || mismatches+=("$name=${present:-missing}")
+  done
+  joined="$(IFS=,; printf '%s' "${mismatches[*]}")"
+  printf '%s' "${joined:-none}"
+}
+
+report_case none "$(stack_rules_layout_mismatches)" \
+  "library の common 以外のスタックの rules は、<スタック>/<スタック>.md と判例の枠 <スタック>/case-law.md の 2 本"
+
 # library の `case-law.md`（判例の空の枠）が持つ、枠の見出し以外の `## ` の見出しの数を書く。枠の見出しは process/ の
 # `## 単発（まだ語彙にしていない）` だけ。`case-law.md` が 1 本も無ければそう書く。
+#
+# @param $@ rules のディレクトリ
 library_case_law_extra_headings() {
   local frame allowed
   local extra=0 frames=0
-  for frame in "$library"/rules/*/case-law.md; do
-    [ -f "$frame" ] || continue
+  while IFS= read -r frame; do
     frames=$((frames + 1))
     allowed=''
     [ "$(basename "$(dirname "$frame")")" = process ] && allowed='## 単発（まだ語彙にしていない）'
     extra=$((extra + $(grep '^## ' "$frame" | grep -cvxF -- "$allowed")))
-  done
+  done < <(find "$@" -mindepth 2 -maxdepth 2 -name case-law.md)
   if [ "$frames" -eq 0 ]; then
     printf 'case-law.md が 0 本'
     return 0
@@ -271,8 +304,10 @@ library_case_law_extra_headings() {
   printf '%s' "$extra"
 }
 
-report_case 0 "$(library_case_law_extra_headings)" \
+report_case 0 "$(library_case_law_extra_headings "$library/rules")" \
   "library/common/rules の case-law.md は判例の枠の見出し以外の ## を持たない"
+report_case 0 "$(library_case_law_extra_headings "${stack_rules_dirs[@]}")" \
+  "library の common 以外のスタックの case-law.md は ## の見出しを持たない"
 
 # プラグイン（判定表のこのファイルと scaffold-cases.sh を除く）で、判例の置き場を `harness/case-law` か `common/case-law` で
 # 名指す行の数。2 本を除くのは、置き場が無いことを確かめる側として綴りを持つため。
@@ -618,22 +653,12 @@ plugin_lines_with_in_fixture() {
 report_case 3 "$(plugin_lines_with_in_fixture 'other-repository')" \
   "綴りを含む行は、スキル・エージェント・フックのどれも数え、判定表（*-cases.*）の行は数えない"
 
-# common 以外のスタックの rules で、判例を名指す行の数。スタックのフォルダが無ければ 0。
+# common 以外のスタックの規範（`case-law.md` を除く rules の `.md`）で、判例を名指す行の数。
 stack_rules_lines_naming_case_law() {
-  local rules_dir
-  local stack_rules=()
-  for rules_dir in "$plugin_root"/library/*/rules; do
-    [ "$rules_dir" = "$library/rules" ] && continue
-    [ -d "$rules_dir" ] && stack_rules+=("$rules_dir")
-  done
-  if [ "${#stack_rules[@]}" -eq 0 ]; then
-    printf '0'
-    return 0
-  fi
-  grep -r '判例\|case-law' "${stack_rules[@]}" | wc -l | tr -d ' '
+  grep -r --exclude=case-law.md '判例\|case-law' "${stack_rules_dirs[@]}" | wc -l | tr -d ' '
 }
 
-report_case 0 "$(stack_rules_lines_naming_case_law)" "common 以外のスタックの rules に判例の名指し（判例・case-law）が無い"
+report_case 0 "$(stack_rules_lines_naming_case_law)" "common 以外のスタックの規範（case-law.md を除く rules）に判例の名指し（判例・case-law）が無い"
 
 report_cases_ran drift "$cases_before"
 

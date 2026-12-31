@@ -9,7 +9,7 @@ paths:
 ---
 # Cucumber の規約
 
-Cucumber.js の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/typescript.md` に足すもの。
+Cucumber.js の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/typescript/typescript.md` に足すもの。
 `Given`・`When`・`Then` でステップを登録するファイルを、登録ファイルと呼ぶ。
 
 ## 共通の規範の読み替え
@@ -22,11 +22,11 @@ Cucumber.js の規範。共通の規範（`rules/coding/coding.md` ほか）と�
 - `rules/coding/coding.md`「イミュータブル」: ステップと `Before`・`After` が、`this`（World）とその中のオブジェクトに値を書くのは対象外にする
 - `rules/testing/testing.md`「テスト用ヘルパーの置き場所」: 登録から切り出した通信の関数・手続き・照合は、テスト対象を外から動かし、確かめるためのものなので、
   実装側へ移さず、テストの側に置いてよい
-- TypeScript なら、`rules/typescript.md`「コンパニオンオブジェクト」の「`class` は使わない」: `World` を継承するクラスだけは使ってよい
-- TypeScript なら、`rules/typescript.md`「エラーと不在」の「例外を投げない」: ステップと `Before`・`After`、そこから呼ぶ照合の関数は、
+- TypeScript なら、`rules/typescript/typescript.md`「コンパニオンオブジェクト」の「`class` は使わない」: `World` を継承するクラスだけは使ってよい
+- TypeScript なら、`rules/typescript/typescript.md`「エラーと不在」の「例外を投げない」: ステップと `Before`・`After`、そこから呼ぶ照合の関数は、
   満たされない条件をアサーションの失敗（throw）で表す。
   ステップから呼ぶ通信の関数は、通信に失敗したら例外のまま伝え、返ってきた応答は拒否でも値で返す
-- TypeScript なら、`rules/typescript.md`「状態の表し方」の取りうる状態の並べ方: World の、まだ作られていない値は省略可能なプロパティで表してよい
+- TypeScript なら、`rules/typescript/typescript.md`「状態の表し方」の取りうる状態の並べ方: World の、まだ作られていない値は省略可能なプロパティで表してよい
 
 ## 登録ファイルの分け方
 

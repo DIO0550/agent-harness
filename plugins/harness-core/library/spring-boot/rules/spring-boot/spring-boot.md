@@ -5,7 +5,7 @@ paths:
 ---
 # Spring Boot の規約
 
-Spring Boot のアプリケーションの規範。共通の規範（`rules/coding/coding.md` ほか）と `rules/java.md` に足すもの。
+Spring Boot のアプリケーションの規範。共通の規範（`rules/coding/coding.md` ほか）と `rules/java/java.md` に足すもの。
 
 ## 共通の規範の読み替え
 

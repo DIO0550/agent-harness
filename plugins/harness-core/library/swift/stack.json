@@ -1,1 +1,1 @@
-{"name":"swift","rules":["swift.md"],"ci_setup":{"swift":[],"xcodebuild":[]}}
+{"name":"swift","rules":["swift/case-law.md","swift/swift.md"],"ci_setup":{"swift":[],"xcodebuild":[]}}

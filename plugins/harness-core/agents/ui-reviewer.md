@@ -11,12 +11,12 @@ tools: Read, Grep, Glob, Bash
 
 次のうち、あるもの。
 
-- `rules/react.md`
-- `rules/storybook.md`
+- `rules/react/react.md`
+- `rules/storybook/storybook.md`
 - `rules/ui-verification.md`
 - `rules/hooks.md`
 
-下の観点が `rules/react.md` の節を名指していても、それが無いリポジトリでは `rules/hooks.md`(状態管理)と
+下の観点が `rules/react/react.md` の節を名指していても、共通の指示の読み替えでも開けないリポジトリでは `rules/hooks.md`(状態管理)と
 `rules/ui-verification.md`(UI 案)の対応する節を規範とする。どちらにも無い観点は「規範が無いので見ていない」と返す。
 
 ---
@@ -28,7 +28,7 @@ tools: Read, Grep, Glob, Bash
 - **1 つのイベントハンドラ内で複数の setter を順に呼んでいないか。** state が連動している
   サインなので、`useReducer` で 1 つの state + アクションに統合する
 - **reducer にドメイン知識が入っていないか。** 判定・計算・変換は `domains/` / `services/` を呼ぶ
-- **render で読む値を `useRef` で持っていないか**（`rules/react.md`「state と ref」）
+- **render で読む値を `useRef` で持っていないか**（`rules/react/react.md`「state と ref」）
 
 ## 入れ子の対話要素とイベント境界の観点
 
@@ -47,7 +47,7 @@ tools: Read, Grep, Glob, Bash
 
 差分やコメント・doc が UI 要素について**「これは◯◯を表す」「常に◯◯している」**と断定して
 いたら、その主張を UI 案のマークアップで裏取りする（`分類: ui-fidelity-misread`）。
-マークアップを見たうえで意味を取り違える形は `rules/react.md`「表示の確認」では防げず、
+マークアップを見たうえで意味を取り違える形は `rules/react/react.md`「表示の確認」では防げず、
 実装（特に doc コメント）は typecheck・lint・テストのどれも落とさずに書き換えられるため、
 計画検証で一度確かめていても独立に確認する。
 
@@ -62,7 +62,7 @@ tools: Read, Grep, Glob, Bash
 差分が実装した UI が、規約か `docs/` が名指す UI 案に**そのまま存在しない**画面・要素・値を
 扱っていたら、その決定がどう下されたかを確かめる（`分類: ui-fidelity`）。UI 案の
 開き方と数え方は、`rules/ui-verification.md` があればそれに従う。操作以外(画面・要素・値)に当てるのは
-`rules/ui-verification.md` があるときだけ(`rules/react.md`「表示の確認」が禁じるのは、案に無い操作を足すことだけ)。
+`rules/ui-verification.md` があるときだけ(`rules/react/react.md`「表示の確認」が禁じるのは、案に無い操作を足すことだけ)。
 
 - **UI 案に対象が無いのに、実測値・グレップ件数などの根拠だけで決めて実装していないか。**
   根拠があっても、UI 案が明示していない対象への当てはめは推測

@@ -53,7 +53,7 @@ React の規範。共通の規範（`rules/coding/coding.md` ほか）に足す�
 - 1 か所でしか使わない単純な state・ハンドラを公開のフックへ切り出さない（2 か所に現れたら抽出する）
 - `document` / `window` のリスナーは、本質的にグローバルなもの（`resize`・全体のショートカット・要素の外のクリック）
   だけを、カスタムフックに切り出して張る。要素の props で済むイベントは props で受ける
-- `useContext` を包むアクセサのフックは、Provider の外で呼ばれたら throw してよい（TypeScript なら `rules/typescript.md`「エラーと不在」の
+- `useContext` を包むアクセサのフックは、Provider の外で呼ばれたら throw してよい（TypeScript なら `rules/typescript/typescript.md`「エラーと不在」の
   例外を投げないに対し、この throw だけを許す）。既定値を返して埋めない
 - `createContext` の値は Provider のファイルに置かず、それを読むアクセサのフックのファイルに置く。Provider も、Provider が描画する側も
   そのファイルを参照し、そのファイルからはどちらも参照しない（Provider に置くと、描画する側が Context を読むときに参照が循環する）
@@ -77,7 +77,7 @@ React の規範。共通の規範（`rules/coding/coding.md` ほか）に足す�
 - 1 コンポーネント 1 責務。表示と状態管理・データ取得を同居させない
 - ドメインの state を持つ Provider から通知（トーストなど）を出さない。操作の結果の通知は、その操作を起こしたイベントハンドラが結果を受けて出す。
   外からの更新のように操作から始まらない変化は、Provider が state として公開し、その内側に置いた通知専用のコンポーネントが
-  その state から描画する（変化を見て effect で通知を呼ばない）。TanStack Query で取得するものの失敗は、`rules/tanstack-query.md`「取得」に従う
+  その state から描画する（変化を見て effect で通知を呼ばない）。TanStack Query で取得するものの失敗は、`rules/tanstack-query/tanstack-query.md`「取得」に従う
 - 使わない props を先回りで足さない。真偽値の props より状態を表す列挙（`variant="primary"`）を選ぶ
 - TypeScript なら、コンポーネントの戻り値の型は `ReactNode` ではなく `ReactElement` と書く
 - 入力欄・表示の都合をドメインへ持ち込まない。「空欄なら未設定」のような解釈はコントロールの側で、人向けの文言と 1 行の整形は表示の側で行う
@@ -93,7 +93,7 @@ React の規範。共通の規範（`rules/coding/coding.md` ほか）に足す�
   入れ子の単位は、自分を入れている単位の Context のアクセサも参照しない（機能の単位が持つ Context で
   配るのはその単位の中だけにし、単位の境目は props で渡す。どの単位の知識も持たない横断の Context は、どの単位から読んでもよい）
 - TypeScript で、上位が差し込む中身を選択（タブなど）で切り替えるなら、選択肢の union をキーにした `Record<選択肢, ReactElement>` の 1 つの props で
-  受け取る（中身を運ぶ対応表なので、`rules/typescript.md`「状態の表し方」の網羅のためだけの対応表には当たらない）
+  受け取る（中身を運ぶ対応表なので、`rules/typescript/typescript.md`「状態の表し方」の網羅のためだけの対応表には当たらない）
 - 入れ子は 2 段まで（`features/a/features/b` の `b` の中に、さらに機能の単位を入れない）
 - 同じドメイン・同じ選択状態に反応して一緒に変わる UI は、画面の領域が分かれていても別々の単位に割らず、1 つの単位のまま置く。
   2 つ以上の単位の画面に出すなら、使う側のどれかの中には入れず、共通の上位の直下に置いて上位が差し込む

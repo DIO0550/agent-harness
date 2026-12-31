@@ -5,13 +5,13 @@ paths:
 ---
 # TanStack Router の規約
 
-TanStack Router（v1、React）の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/react.md`・`rules/typescript.md` に足すもの。
+TanStack Router（v1、React）の規範。共通の規範（`rules/coding/coding.md` ほか）と、置かれていれば `rules/react/react.md`・`rules/typescript/typescript.md` に足すもの。
 
 ## 共通の規範の読み替え
 
 - `rules/naming/naming.md`「ファイル名」の 1 ファイル 1 関数: file-based routing のルートのファイルは、名前を Router が決める形
   （`__root.tsx`・`index.tsx`・`posts.$postId.tsx` など）にし、関数名に揃えない
-- TypeScript なら、`rules/typescript.md`「エラーと不在」の「例外を投げない」と「同じモジュールの中で `throw` と `Result` を混ぜない」:
+- TypeScript なら、`rules/typescript/typescript.md`「エラーと不在」の「例外を投げない」と「同じモジュールの中で `throw` と `Result` を混ぜない」:
   Router に渡す関数のうち、throw してよいのと、`Result`・`Option` を throw に直してよいのは、次の 4 つの中だけにする
   - `validateSearch` を関数で書くとき: 検証の失敗（Router は throw を見て `errorComponent` を描く。`Result` を返すと、それが検証済みの値として扱われる）
   - `params.parse`: 値の形が合わないときの `notFound()`（下の「path params」）

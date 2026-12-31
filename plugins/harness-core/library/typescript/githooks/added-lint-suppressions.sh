@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# TS / JSX で、base との差分で足した lint の抑制のコメントが無いかの検査(`rules/typescript.md`「書き方」と、
-# react を選んでいれば `rules/react.md`「effect」も)。
+# TS / JSX で、base との差分で足した lint の抑制のコメントが無いかの検査(`rules/typescript/typescript.md`「書き方」と、
+# react を選んでいれば `rules/react/react.md`「effect」も)。
 #
 # 使い方: bash harness/githooks/typescript/added-lint-suppressions.sh   (引数は取らない)
 # base は次の順で決める。差分は base と HEAD の共通の祖先(merge-base)から HEAD まで。
@@ -37,7 +37,7 @@
 #   名前を変えたファイルは、古い側の blob と比べる
 # - `.jsx` は typescript の規範の `paths:` に無いが落とす。Claude Code のフックは選んだスタックに依らず `.jsx` の抑制を
 #   止めるので、ここだけが通すと、フックが止めた編集を push 前に通してしまう。`.jsx` の規範は、react を選んでいれば
-#   `rules/react.md`「effect」にある
+#   `rules/react/react.md`「effect」にある
 #
 # 止めすぎる形
 # - ファイルをまたいだ抑制の移動(分割・統合)と、名前の変更と見なされない移動(類似度が足りない・名前の変更の検出の上限を
