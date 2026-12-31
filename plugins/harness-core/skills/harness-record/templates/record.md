@@ -72,12 +72,14 @@
 `harness/records/count.sh` が次回の起点として読む
 (`../../harness-growth/SKILL.md`「Step 2」)。
 
-| 層 | 置いた場所 |
+| 層 | 使ったもの |
 | --- | --- |
-| `hook` | linter 設定(`.oxlintrc.json` / Biome)・git hooks(`harness/githooks/`)・CI・`../../../hooks/` |
-| `skill` | プラグインの `skills/`(`../../`)の新しいスキル |
-| `観点` | 既存スキルの手順、または `../../../agents/` の検証エージェントの観点 |
+| `hook` | linter 設定(`.oxlintrc.json` / Biome など)・git hooks・CI・Claude Code のフック |
+| `skill` | 新しいスキル |
+| `観点` | 既存スキルの手順、検証エージェントの観点、エージェントを呼ぶ条件 |
 | `rules` | `rules/` への追記・表現の修正 |
+
+agent-harness と対象リポジトリのどちらに置いても同じ語を使う。場所は `../../harness-growth/placement.md`。
 
 ---
 
