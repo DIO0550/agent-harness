@@ -22,6 +22,7 @@ git grep --untracked -nE "^[^#]*(^|[[:space:]{,])[\"']?uses[\"']?[[:space:]]*:([
   grep -vE "uses[\"']?[[:space:]]*:[[:space:]]+[\"']?([.\$]/|(actions|github)/[^@[:space:]]+@[0-9a-f]{40}([\"'[:space:],}]|\$))"
 ```
 
+- `--untracked` を付けるのは、書き出したばかりでまだ `git add` していないワークフローも見るため
 - 出たものは、公式に替える・CLI に替える・SHA で固定する・例外にする、のどれかを人が決める。同じ持ち主の action を SHA で固定したものは対応不要
 - `stack-checks.yml` の `pnpm/action-setup` と `oven-sh/setup-bun` は、`harness-init` が書き出したもの。例外として残す
 - 拾わない形: 1 行に `uses` が 2 つあり片方が公式の SHA 固定 / `? uses` の形 / `uses` より前に `#` がある行

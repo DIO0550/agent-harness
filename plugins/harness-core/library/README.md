@@ -26,6 +26,7 @@ library/<スタック>/
 - `run` は空にせず、1 文字目を空白にしない（`run: |` の字下げとして読まれ、ワークフローが YAML として読めなくなる）。1 文字目の改行も同じく弾く（YAML は壊さないが、条件を「1 文字目が空白文字でない」の 1 つに保つため）。`name`・`run` には `${{` を書かない（Actions が式として展開する）。どれも `invalid-ci-setup` になる
 - `with` の値には `${{` を書いてよい。シェルのコードに展開される `run` と違い、setup 系の action は入力を値として読む。入力をコードとして走らせる action（`actions/github-script` の `script` など）の値には書かない（`check-library` は見分けない）
 - `typescript` の準備手順（npm・pnpm・yarn・bun）が入れる依存は、ルートの lockfile のものだけ。それで依存が入らない package の検査は CI で落ちる（選べる直し方は `harness-init` スキルの Step 3）
+- setup 系の action のキャッシュは切る。`stack-checks.yml` は `pull_request` だけで走り、PR で保存したキャッシュは別の PR から使えない
 - 準備手順と検査コマンドの `run` は Actions の既定のシェル（`bash -e`）で走り、途中の行が失敗すればそこで止まる。pre-push は同じ検査コマンドを `-e` 無しの `bash -c` で走らせるので、`;` でコマンドをつないだ検査コマンドは、途中の失敗が pre-push では最後のコマンドの結果に隠れ、CI では落ちる、と動きが分かれうる
 - `common` は `rules/` を観点フォルダ `rules/<観点>/` に分け、ほかのスタックは `rules/<スタック>/` の 1 つだけを持つ。どちらも規範の `.md` と、判例の空の枠 `case-law.md`（自分だけを `paths:` に持つ）を並べる。スタックを足すときも 2 本とも置く（`drift-cases.sh` が見る）
 - スタックの `rules/<スタック>/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）・`rule-upkeep.md`（規約・判例・記録）・`structure.md`（ソース・層・機能のフォルダらしい名前。モジュールの境界と置き場所の規範は、そこに置くコードを書くときだけ要る）は言語に依らない glob で、`dependencies.md`（依存の宣言と、取り込みの設定）は道具ごとのファイル名で、`github-actions.md`（ワークフローと action の定義）は GitHub が決めた置き場とファイル名で、`entity-identity.md`（スキーマとマイグレーションの定義）は道具ごとの置き場とファイル名で絞り、`coding.md`・`comments.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
@@ -64,6 +65,7 @@ plan に出る（pre-push では今まで通り走る）。2 つのワークフ�
 6. **javascript はフォルダを置かない。** 元にできる JavaScript の規範が無い（detect が返しても `unsupported-stack` になる）
 7. **スタックの規約は `paths:` でそのスタックのファイル（設定ファイルを含む）に絞る。** 設定ファイルは本文が名指すものだけを入れる
 8. **ツールを入れる CI の準備手順は、そのための setup 系の action が公式か `ExceptionActions` にあれば `uses:`、無ければ `run:` で書く。** runner に入っている版から選ぶだけの手順は `run:` でよい。公式以外の action は、`ExceptionActions` に載せたものだけ。
+   `rules/process/github-actions.md` の「action を足す前に、CLI を `run:` で直接叩いてできないかを確かめる」は、ツールを入れる準備手順には当てない。`ExceptionActions` に足すときの条件は同じファイルに従う。
    固定した SHA は自動では上がらないので、agent-harness の PR で `uses` の SHA と `version` を一緒に上げる（生成先へは `harness-sync` が届ける）
 9. **`githooks/` に置く検査は、`rules/<スタック>/<スタック>.md` に規範があるものだけにする。** 検査の冒頭の doc はその規範の節を名指す。規範の無い検査を配ると、
    生成先で何を守らせているのかを読む先が無い

@@ -67,7 +67,8 @@ cat .git/harness-init/detect.json
      手元の JDK で走る。CI の版を決めたいなら `.java-version` を置く
    - npm・pnpm・yarn・bun の検査は、CI ではルートの lockfile から依存を入れた後に走る。`package.json` と食い違えば落ちる。
      lockfile が無いと、npm・pnpm・yarn 2 以降は落ち、yarn 1 と bun は版を固定しないまま通るので、コミットしてあるかを確かめる
-     - pnpm・yarn・bun は、ルートの `package.json` の `packageManager` に版を書く(`"pnpm@10.0.0"` の形)。無ければ CI は落ちる
+     - yarn・bun は、ルートの `package.json` の `packageManager` に版を書く(`"yarn@4.11.0"` の形)。pnpm は同じ `package.json` の
+       `devEngines.packageManager`(`name` が `pnpm` で `version` があれば優先)か `packageManager` に書く。無ければ CI は落ちる
      - Node は、ルートの `.nvmrc`・`.node-version`・`package.json` のうち先にあるファイルの版を使う。そこに版が無ければ runner の既定。bun の検査では選ばず、runner の既定のまま
      - ルートの lockfile で依存が入らない package の検査(workspace に入っていない `web/` への `npm --prefix web run test` など)は、CI で落ちる。次から選んでもらう。はじめの 2 つはルートの `package.json` と lockfile が要る
        - その package をルートの workspace に入れる

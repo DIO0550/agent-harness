@@ -193,7 +193,7 @@ exit 2 (上限が無い・整数でない、`paths:` を持つ規約が `.claude
 - `.github/workflows/stack-checks.yml` が Step 2 の `actions` に出て、新しい生成物に公式以外の `uses:` がある
 
 `.github/workflows/stack-checks.yml` が Step 2 の `actions` に出て、新しい生成物に npm・pnpm・yarn・bun の検査が入る回は、
-[`harness-init` の Step 3](../harness-init/SKILL.md) の「npm・pnpm・yarn・bun の検査は」の項に照らし、ルートの lockfile、`packageManager` の版、
+[`harness-init` の Step 3](../harness-init/SKILL.md) の「npm・pnpm・yarn・bun の検査は」の項に照らし、ルートの lockfile、パッケージマネージャの版、
 ルートの lockfile で依存が入らない package の検査を見て、CI で落ちるものを控える。
 
 `rules/typescript/typescript.md` が Step 2 の `actions` に出た回は(`added` だけでなく `upstream-changed` や `both-changed` でも。既に入っているリポジトリには、この節が変更として届くため)、どれを選んでも、
