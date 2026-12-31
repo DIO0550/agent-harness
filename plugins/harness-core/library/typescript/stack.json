@@ -1,1 +1,1 @@
-{"name":"typescript","rules":["typescript/case-law.md","typescript/typescript.md"]}
+{"name":"typescript","rules":["typescript/case-law.md","typescript/typescript.md"],"githooks_setup":[{"name":"コード規約の検査が使う構文解析器を入れる","run":"npm install -g --ignore-scripts typescript@6.0.3\necho \"NODE_PATH=$(npm root -g)\" >>\"$GITHUB_ENV\""}]}
