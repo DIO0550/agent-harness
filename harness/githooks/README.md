@@ -27,17 +27,19 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・Rust の編集の後に走らせるフック・harness-init・harness-sync・第 1 工程のテストの照合・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・差分の行の変異を走らせるスクリプト・実装方式の試作を検査するスクリプト・発火ログを記録の行へ変換するスクリプト・Storybook の動作検証スクリプト・呼び出し元の git の環境変数が渡ったときの判定表・一時フォルダを作れないときの判定表・道具の欠けで検査を飛ばした `pre-push` の終わり方の判定表・library のスタックの検査スクリプト / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・Rust の編集の後に走らせるフック・harness-init・harness-sync・第 1 工程のテストの照合・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・差分の行の変異を走らせるスクリプト・実装方式の試作を検査するスクリプト・発火ログを記録の行へ変換するスクリプト・Storybook の動作検証スクリプト・呼び出し元の git の環境変数が渡ったときの判定表・一時フォルダを作れないときの判定表・道具の欠けで検査を飛ばした `pre-push` の終わり方の判定表・落ちた検査をまとめて出す終わり方の判定表・library のスタックの検査スクリプト / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
 | `set-hooks-path.sh` | セッションの開始時に harness-core の `wire-githooks.sh` か、手で 1 度 | `core.hooksPath` をここへ向ける（別の値があっても上書きする）。git の無い環境・git リポジトリでない場所では黙って飛ばす |
-| `run-case-tables.sh` | `pre-push`（python3 と jq があるとき。`PRE_PUSH_REQUIRE_ALL=1` なら `CI=true` を渡す）と CI の `.github/workflows/case-tables.yml` | プラグイン・`.github/scripts/`・`harness/githooks/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びはスクリプトが持つ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる。コード規約の判定表は、その下の空白・`"`・`$` を含むディレクトリに python3 の symlink を置き、PATH の先頭にしてもう 1 回走らせる |
+| `run-case-tables.sh` | `pre-push`（python3 と jq があるとき。`PRE_PUSH_REQUIRE_ALL=1` なら `CI=true` を渡す）と CI の `.github/workflows/case-tables.yml` | プラグイン・`.github/scripts/`・`harness/githooks/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びはスクリプトが持つ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる。コード規約の判定表は、その下の空白・`"`・`$` を含むディレクトリに python3 の symlink を置き、PATH の先頭にしてもう 1 回走らせる。これらの置き場を最初に作れなければ、判定表を走らせずに落ちる |
+| `failed-checks.sh` | `pre-push` と `run-case-tables.sh` が source する | 検査を 1 つずつ走らせ、落ちた検査の名前を最後に並べる関数。落ちたときの進み方は下の「検査が落ちたとき」 |
 | `lint-shell-scripts.sh` | `pre-push`（`--skip-missing-shellcheck`）と CI の `.github/workflows/lint.yml`（引数無し） | git が追跡する `*.sh` と `pre-push` の構文と shellcheck。辿る source は `.shellcheckrc`、外す指摘は各ファイルの先頭の指示が持つ |
-| `inherited-git-env-cases.sh` | `run-case-tables.sh`（最初に走らせる） | 判定表が、呼び出し元から渡った git の環境変数（linked worktree からの push の `GIT_DIR` など）の指すリポジトリに触らないことと、走らせる人の git の設定が `case-table.sh` の `fixture_git` に効かないことの判定表。`case-table.sh` を source しない（失敗しても止まらない形で source するものを含む）判定表と、source する前に git を打つ判定表が増えていないかも見る |
-| `missing-temp-dir-cases.sh` | `run-case-tables.sh`（2 番目に走らせる） | 一時フォルダを作れないとき、判定表が何も消さず・書き換えずに 0 以外で終わることの判定表。走らせるのは選んだ 7 本だけで、消す・書くコマンドは偽物に差し替える。どの判定表・`case-table.sh`・`run-case-tables.sh` にも、`mktemp` が失敗しても止まりも報告もしない行が無いかも、行の形で見る |
+| `inherited-git-env-cases.sh` | `run-case-tables.sh`（最初に走らせる。落ちたときは下の「検査が落ちたとき」） | 判定表が、呼び出し元から渡った git の環境変数（linked worktree からの push の `GIT_DIR` など）の指すリポジトリに触らないことと、走らせる人の git の設定が `case-table.sh` の `fixture_git` に効かないことの判定表。`case-table.sh` を source しない（失敗しても止まらない形で source するものを含む）判定表と、source する前に git を打つ判定表が増えていないかも見る |
+| `missing-temp-dir-cases.sh` | `run-case-tables.sh`（2 番目に走らせる。落ちたときは下の「検査が落ちたとき」） | 一時フォルダを作れないとき、判定表が何も消さず・書き換えずに 0 以外で終わることの判定表。走らせるのは選んだ 7 本だけで、消す・書くコマンドは偽物に差し替える。どの判定表・`case-table.sh`・`run-case-tables.sh` にも、`mktemp` が失敗しても止まりも報告もしない行が無いかも、行の形で見る |
 | `lint-shell-scripts-cases.sh` | `run-case-tables.sh` | `lint-shell-scripts.sh` の終了コードの判定表。shellcheck の有るケースは、無い環境では `report_unrunnable` で報告する |
 | `pre-push-cases.sh` | `run-case-tables.sh` | 道具や `origin/main` が欠けて検査を飛ばしたときの、`pre-push` の終了コードと出力に出る名前と、`CDPATH` を export した環境でも通ることの判定表。本物の `pre-push` を一時リポジトリに写し、呼ばれるスクリプトと bash・git 以外の道具は偽物に差し替える |
+| `failed-checks-cases.sh` | `run-case-tables.sh` | 検査が落ちたときに `pre-push` と `run-case-tables.sh` がどこまで走り、最後に何を並べて終わるかの判定表。本物の `pre-push`・`run-case-tables.sh`・`failed-checks.sh` を一時リポジトリに写し、呼ばれるスクリプトと道具は偽物に差し替える |
 
 **構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
 （`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`、
@@ -46,13 +48,24 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
 （`rules/coding/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
 
+### 検査が落ちたとき
+
+`pre-push` と `run-case-tables.sh` は、検査が落ちても残りを走らせ、最後に `pre-push: 落ちた検査` の見出しで落ちた検査の名前を標準エラーへ並べ、exit 1 で終わる。
+`pre-push` の一覧には、`run-case-tables.sh` の中で落ちた判定表も `判定表: <判定表の名前>` で並ぶ。
+
+- 最初に走らせる 2 本（`inherited-git-env-cases.sh`・`missing-temp-dir-cases.sh`）が落ちたときだけは、残りの判定表を走らせない。後の判定表が、渡されたリポジトリや走らせた場所を書き換えうるため。一覧の名前に「（ここで止めたので、残りは走らせていない）」が付き、`pre-push` は判定表の後の検査へ進む
+- `run-case-tables.sh` が自分の一覧を出す前に落ちたときは、`pre-push` の一覧に「判定表（落ちた検査の一覧を出す前に終わった）」と出る
+- `lint-shell-scripts.sh` は 1 つの検査として数える。どのファイルで落ちたかは、その検査の出力を見る
+
+### 道具が無いとき
+
 `shellcheck` / `python3` / `jq` / `claude` が無い環境では、それを使う検査だけを飛ばして通す。
 検査できないことを理由に push を止めても検査の質は上がらないため。
 
 `PRE_PUSH_REQUIRE_ALL=1` を付けると、飛ばした検査を残したまま exit 0 で終わらない（未設定・空・`0` は付けないときと同じで、ほかの値は exit 2）。
 
-- `pre-push` が道具や `origin/main` の欠けで検査を飛ばしたときは、判定表で NG が出なければ、残りの検査も走らせ、飛ばした検査と理由の一覧を標準エラーに出して exit 1 で終わる
-- 判定表には `CI=true` を渡すので、道具やロケールの欠けで飛ばす行は NG になる。検査の失敗と同じく、最初に NG の出た判定表で止まり、上の一覧は出ない（欠けたものは NG の行に出る）。python3 と jq があって shellcheck が無いときもこちらに当たる
+- `pre-push` が道具や `origin/main` の欠けで検査を飛ばしたときは、残りの検査も走らせ、飛ばした検査と理由の一覧を標準エラーに出して exit 1 で終わる
+- 判定表には `CI=true` を渡すので、道具やロケールの欠けで飛ばす行は NG になる。その判定表は飛ばした検査の一覧ではなく、落ちた検査の一覧に出る（欠けたものは NG の行に出る）。python3 と jq があって shellcheck が無いときは、両方の一覧に出る
 
 CI（`.github/workflows/lint.yml` の `shellcheck` ジョブ）は shellcheck を飛ばさない。shellcheck が無ければ「道具の版」のステップで落ちる（`lint-shell-scripts.sh` も引数無しでは 127 で落ちる）。
 手元の POSIX ロケール（`LC_ALL=C` など）では、日本語を含む行に指摘があると shellcheck が `commitBuffer` の誤りで exit 2 になり、指摘の中身が出ない。中身は `LC_ALL=C.UTF-8` を付けて走らせ直すと出る（`shellcheck` ジョブはこのロケールで走らせる）。スクリプト側でロケールを固定しないのは、`C.UTF-8` が無い環境があるため。
@@ -90,4 +103,4 @@ PRE_PUSH_REQUIRE_ALL=1 bash harness/githooks/pre-push   # 道具の欠けなど�
 ```
 
 `core.hooksPath` を設定したうえで push すると、失敗した検査の出力がそのまま出て
-push が中止される。
+push が中止される。落ちた検査の名前は、最後の一覧で見る（「検査が落ちたとき」）。
