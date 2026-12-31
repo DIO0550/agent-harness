@@ -1366,7 +1366,7 @@ typescript_cache_inputs() {
   python3 -c '
 import json, sys
 setup = json.load(open(sys.argv[1], encoding="utf-8"))["ci_setup"]
-cache_input_names = ("package-manager-cache", "no-cache")
+cache_input_names = ("package-manager-cache", "cache", "no-cache")
 inputs = [(tool, name, text) for tool, steps in setup.items() for step in steps for name, text in step.get("with", {}).items()]
 print(" ".join(f"{tool}:{name}={text}" for tool, name, text in inputs if name in cache_input_names))
 ' "$real_library/typescript/stack.json"
