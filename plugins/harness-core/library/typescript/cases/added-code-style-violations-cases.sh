@@ -11,6 +11,8 @@
 # 構文解析器の `typescript` は `npm root -g` のものを `NODE_PATH` で検査へ渡す。渡さないケースで走らせる人の `~/.node_modules` の
 # typescript を読まないよう、`HOME` は空のディレクトリにする。`CI` はケースごとに渡し、書いていなければ空にする。
 # node か typescript が無い環境では、表を走らせず `report_unrunnable` で報告して終わる。
+# TypeScript 7.1 系の行だけは、`npm root -g` の別名 `typescript7`(7.1.2)も読み、無ければその行だけを同じく報告する。2 つの版は 1 つのコマンドで
+# 入れる: npm install -g --ignore-scripts typescript@6.0.3 typescript7@npm:typescript@7.1.2
 #
 # 使い方: bash plugins/harness-core/library/typescript/cases/added-code-style-violations-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。`NG` が 1 行でも出たら検査の判定が変わっている。
@@ -317,6 +319,27 @@ start_repo || exit 1
 put a.ts "$violating_if" && commit_all add && place_fake_typescript 'throw new Error("broken parser");' || exit 1
 report_case unavailable "$(verdict_from_base '^added-code-style-violations: .' NODE_PATH=)" \
   'A31 構文解析器の読み込みで例外が出れば、CI が空でも理由を出して exit 2(違反なし・構文解析器が無いと読まない)'
+
+# 版の違う構文解析器
+
+typescript7_label='A32 リポジトリに TypeScript 7.1.2 だけがあり NODE_PATH が空でも、違反を出して exit 1'
+if [ -f "$global_modules/typescript7/package.json" ]; then
+  start_repo || exit 1
+  put a.ts "$violating_if" && commit_all add && mkdir "$repo/node_modules" &&
+    ln -s "$global_modules/typescript7" "$repo/node_modules/typescript" || exit 1
+  report_case deny "$(verdict_from_base "$(if_violation a.ts)" NODE_PATH= CI=1)" "$typescript7_label"
+else
+  report_unrunnable 走る "typescript7 が無い" "$typescript7_label"
+fi
+
+# 4.4 未満の形。static ブロックの判定と節の種類を外す。
+without_static_block="const { isClassStaticBlockDeclaration, ...api } = require('$global_modules/typescript');
+const { ClassStaticBlockDeclaration, ...SyntaxKind } = api.SyntaxKind;
+module.exports = { ...api, SyntaxKind };"
+start_repo || exit 1
+put a.ts "$violating_if" && commit_all add && place_fake_typescript "$without_static_block" || exit 1
+report_case deny "$(verdict_from_base "$(if_violation a.ts)" NODE_PATH= CI=1)" \
+  'A33 class の static ブロックを知らない版(4.4 未満の形)の typescript でも、if を持つファイルを調べて違反を出す'
 
 report_cases_ran added-code-style-violations "$cases_before"
 

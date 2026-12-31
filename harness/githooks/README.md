@@ -75,7 +75,8 @@ CI（`.github/workflows/lint.yml` の `shellcheck` ジョブ）は shellcheck �
 
 CI（`.github/workflows/case-tables.yml`）は判定表（`run-case-tables.sh` が走らせるものと `issue-flow-kind-real-gh-cases.sh`）を飛ばさない。
 `run-case-tables.sh` のまとまりごとにジョブを分け、道具はそのジョブの表が使うものだけを入れて確かめる。
-道具が無ければ「道具の版」のステップで落ち、判定表が道具やロケールの欠けで飛ばす行（作れなかったロケールの行・code-style の表・`added-code-style-violations-cases.sh` の表（node か typescript が無いとき）・`scaffold-cases.sh` のコード規約の行（同じ）・`post-edit-rust-cases.sh` の表（cargo・clippy・rustfmt・jq が無いとき）・`lints-inheritance-cases.sh` の表（cargo・jq が無いとき）・`diff-line-mutations-cases.sh` の cargo を使う行（cargo・cargo-mutants が無いとき）・`lint-level-attributes-cases.sh` の UTF-8 のロケールの行・`lint-shell-scripts-cases.sh` の shellcheck の有るケース・`verify-storybook-cases.sh` の Chrome・`WebSocket` を要る行と root で Chrome が起動しない行と表全体（node が無いとき））は `CI` が空でなければ skip ではなく NG になる（`case-table.sh` の `report_unrunnable`。`PRE_PUSH_REQUIRE_ALL=1` の `pre-push` もこれを使う）。
+道具が無ければ「道具の版」のステップで落ち、判定表が道具やロケールの欠けで飛ばす行（作れなかったロケールの行・code-style の表・`code-style-typescript7-cases.sh` の表（python3・node・`typescript`・`typescript7` が無いとき）・`added-code-style-violations-cases.sh` の表（node か typescript が無いとき）・`scaffold-cases.sh` のコード規約の行（同じ）・`added-code-style-violations-cases.sh` の 7.1.2 の行（`typescript7` が無いとき）・`post-edit-rust-cases.sh` の表（cargo・clippy・rustfmt・jq が無いとき）・`lints-inheritance-cases.sh` の表（cargo・jq が無いとき）・`diff-line-mutations-cases.sh` の cargo を使う行（cargo・cargo-mutants が無いとき）・`lint-level-attributes-cases.sh` の UTF-8 のロケールの行・`lint-shell-scripts-cases.sh` の shellcheck の有るケース・`verify-storybook-cases.sh` の Chrome・`WebSocket` を要る行と root で Chrome が起動しない行と表全体（node が無いとき））は `CI` が空でなければ skip ではなく NG になる（`case-table.sh` の `report_unrunnable`。`PRE_PUSH_REQUIRE_ALL=1` の `pre-push` もこれを使う）。
+`code-style` のジョブは、`typescript` を 7.1.2 にして `code-style-cases.sh` をもう一度走らせる。
 
 版の上げ忘れの検査は、`jq` か、比べる相手の `origin/main` がこの環境に無いときに飛ばす（python3 の有無は見ない）。
 `origin/main` はあるが浅い clone で共通の祖先が見えないときは止める（相手はあり、履歴が足りないだけで `git fetch --unshallow` の 1 コマンドで直るため）。

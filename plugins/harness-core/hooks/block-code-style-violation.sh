@@ -18,7 +18,7 @@
 # 検出器 lib/code-style-violations.cjs が読み、push 前の検査と共有する)と検出器 lib/python-code-style-violations.py(Python)・lib/rust-code-style-violations.py(Rust)の doc と定数だけが持つ。ここは拡張子で検出器を選び、入力を渡して、報告を deny の JSON にするだけ。
 #
 # TS / JS の構文解析には対象リポジトリに入っている `typescript` を使い、Python は python3 の `ast` を、Rust は python3 で書いた字句解析を使う。検出器を走らせる処理系
-# (node / python3)が使えない・`typescript` が見つからないなら通し、検出器が異常終了したら止める(`block-issue-assign.sh` と同じ非対称)。
+# (node / python3)が使えない・使える `typescript` が無いなら通し、検出器が異常終了したら止める(`block-issue-assign.sh` と同じ非対称)。
 #
 # 他のフックと部品を共有しない(hooks/README.md「配線」の `lib/case-table.sh` の行)。
 set -uo pipefail
@@ -73,7 +73,7 @@ runtime_flags() {
 # exit 1 で終わるので、報告の行を出さずに 1 で終わったものを「走り切れなかった」とする。
 #
 # @param $1 処理系 / $2 検出器のパス
-# @returns 0 で終わった・報告の行を出して 1 で終わったなら 0、構文解析器が見つからない(exit 3)なら 3、それ以外は 1
+# @returns 0 で終わった・報告の行を出して 1 で終わったなら 0、使える `typescript` が無い(exit 3)なら 3、それ以外は 1
 detector_report() {
   local runtime="$1" detector="$2" flag output status=0
   flag="$(runtime_flags "$runtime")"

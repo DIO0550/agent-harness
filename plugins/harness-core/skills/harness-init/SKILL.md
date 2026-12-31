@@ -261,3 +261,4 @@ echo hook-canary
    - Windows で clone するなら `git config core.symlinks true` が要る(`CLAUDE.md` が symlink のため)。`.claude/rules` も symlink で、無いと paths 付きの規約が読まれず、ratchet が exit 2
 5. [依存の公開からの期間](release-age.md)の「渡す」に書いたもの
 6. [worktree のテストを拾わない設定](worktree-tests.md)の「渡す」に書いたもの
+7. `harness/githooks/typescript/` を書き出したなら、`.cjs` を lint・整形の対象から外すかの選択と、生成したコード・取り込んだコードの印の付け方(Step 7「検査を走らせる」の 2 つ)

@@ -12,7 +12,7 @@ library/<スタック>/
   rules/<スタック>/case-law.md     # 判例の空の枠
   githooks/             # 任意。対象リポジトリの harness/githooks/<スタック>/ へそのまま書き出す層 2 の検査
     pre-push-checks.sh  # githooks/ を持つなら必須の入口。生成する pre-push と .github/workflows/stack-githooks.yml がこれを 1 回ずつ呼ぶ
-    <検査>.sh
+    <検査>.sh         # 検査と、検査が読む部品（`.sh` のほか、処理系が要る検査は `.cjs` など）
   cases/                # 任意。githooks/ の判定表。書き出さず、agent-harness の run-case-tables.sh から走らせる
 ```
 
@@ -59,7 +59,7 @@ plan に出る（pre-push では今まで通り走る）。2 つのワークフ�
 5. **規範は 1 スタック 1 本、`<スタック>/<スタック>.md`**
 6. **javascript はフォルダを置かない。** 元にできる JavaScript の規範が無い（detect が返しても `unsupported-stack` になる）
 7. **スタックの規約は `paths:` でそのスタックのファイル（設定ファイルを含む）に絞る。** 設定ファイルは本文が名指すものだけを入れる
-8. **CI の準備手順はツールごとに `run:` だけで書く。** `uses:` を許すと、公式以外のアクションの hash 固定と更新を library のスタックごとに持つことになる
+8. **CI の準備手順（`ci_setup` はツールごと、`githooks_setup` はスタックごと）は `run:` だけで書く。** `uses:` を許すと、公式以外のアクションの hash 固定と更新を library のスタックごとに持つことになる
 9. **`githooks/` に置く検査は、`rules/<スタック>/<スタック>.md` か `common` に規範があるものだけにする。** 検査の冒頭の doc はその規範の節を名指す。規範の無い検査を配ると、
    生成先で何を守らせているのかを読む先が無い
 10. **`githooks/` にも 4 を広げ、判例・リポジトリ・移植元の名前を書かない。** 書き出した先で、指す先の無い名前になる

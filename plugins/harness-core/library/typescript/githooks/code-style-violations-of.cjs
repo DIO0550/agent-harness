@@ -127,7 +127,8 @@ function codeStyleViolationsOf({ ts, filePath, text }) {
 
   /** @returns 段を数え直す境界(関数・メソッド・getter / setter・constructor・アロー・static ブロック)か */
   function restartsNesting(node) {
-    return ts.isFunctionLike(node) || ts.isClassStaticBlockDeclaration(node);
+    // `ts.isClassStaticBlockDeclaration` は使わない。4.4 未満の `typescript` に無く、呼ぶと落ちる(種類の比較なら当たらないだけ)。
+    return ts.isFunctionLike(node) || node.kind === ts.SyntaxKind.ClassStaticBlockDeclaration;
   }
 
   /** @returns `statement` が入る段(数え直す境界の直下の文が 1 段目) */

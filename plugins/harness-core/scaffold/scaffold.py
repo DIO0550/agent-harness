@@ -170,7 +170,8 @@ def library_problems(library):
         if githooks_dir.is_dir() and not (githooks_dir / StackGithooksEntry).is_file():
             problems.append(f"missing-githooks-entry: {stack_dir.name}/{StackGithooksDir}/{StackGithooksEntry}")
         has_setup_without_githooks = "githooks_setup" in stack and not githooks_dir.is_dir()
-        if has_setup_without_githooks or not is_githooks_setup(stack.get("githooks_setup", [])):
+        has_invalid_githooks_setup = has_setup_without_githooks or not is_githooks_setup(stack.get("githooks_setup", []))
+        if has_invalid_githooks_setup:
             problems.append(f"invalid-githooks-setup: {stack_dir.name}/stack.json")
     for name, stacks in sorted(owners.items()):
         if len(stacks) > 1:
@@ -384,6 +385,7 @@ def stack_githooks_steps(entries):
     for entry in entries:
         steps.extend(workflow_step(step["name"], step["run"]) for step in entry.setup)
         steps.append(workflow_step(f"{entry.stack} の検査（{entry.path}）", f"bash {shlex.quote(entry.path)} </dev/null"))
+
     return "\n\n".join(steps)
 
 

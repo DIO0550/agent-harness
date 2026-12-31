@@ -5,7 +5,7 @@
  *
  * 見るファイル・足したとみなすもの・見ない形は `added-code-style-violations.sh` の冒頭、違反の種類は `code-style-violations-of.cjs`。
  *
- * 終了コード: 0 = 調べ終えた(違反の有無は標準出力) / 3 = 構文解析器(`typescript` のコンパイラ API)が見つからない /
+ * 終了コード: 0 = 調べ終えた(違反の有無は標準出力) / 3 = 使える構文解析器(`typescript`)が無い /
  * 1 = 調べられなかった(理由は標準エラー)。1 を「違反あり」に使わないのは、node が捕まえていない例外でも 1 で終わるため。
  */
 
@@ -22,19 +22,18 @@ const ExcludingAttributes = ['linguist-generated', 'linguist-vendored'];
 
 /**
  * @param mergeBase base と HEAD の共通の祖先の commit
- * @returns `report` は違反の行(パスのバイト順、同じファイルの中は行の順。無ければ空)、`exitCode` は上の終了コード
- * @throws git が失敗した・出力の形が読めない・ファイルを構文解析できない・見つかった `typescript` を読み込めないとき
+ * @returns 次の 2 つを持つ値の Promise。`report` は違反の行(パスのバイト順、同じファイルの中は行の順。無ければ空)、`exitCode` は上の終了コード
+ * @throws git が失敗した・object の中身を引けない・違反を数える途中で例外が起きた(深い式など)・使える `typescript` が無く、読み込みが
+ *         例外を投げた候補があるとき
  */
-function addedCodeStyleViolations(mergeBase) {
+async function addedCodeStyleViolations(mergeBase) {
   const changes = changesSinceMergeBase().filter(change => isRegularFile(change.newMode))
     .filter(change => scriptKindNameOf(change.newPath) !== undefined);
   const targets = withoutExcluded(changes).sort(byPathBytes);
   if (targets.length === 0) return { report: '', exitCode: 0 };
 
-  const ts = loadTypeScript({
-    directories: [process.cwd(), ...targets.map(change => path.resolve(path.dirname(change.newPath)))],
-    nodePath: process.env.NODE_PATH,
-  });
+  const searchDirectories = new Set([process.cwd(), ...targets.map(change => path.resolve(path.dirname(change.newPath)))]);
+  const ts = await loadTypeScript([...searchDirectories]);
   if (ts === undefined) return { report: '', exitCode: ParserUnavailable };
 
   const contents = contentsOf(targets.flatMap(blobIdsOf));
@@ -68,6 +67,7 @@ function addedCodeStyleViolations(mergeBase) {
    */
   function violationsBefore(change) {
     if (!isRegularFile(change.oldMode)) return [];
+
     return codeStyleViolationsOf({ ts, filePath: change.oldPath, text: contents.get(change.oldId) });
   }
 
@@ -79,16 +79,20 @@ function addedCodeStyleViolations(mergeBase) {
     // `diff.renames=false` のリポジトリでも名前の変更を見つけるよう、`-M` を渡す。
     const fields = gitOutput(['diff', '--raw', '-z', '-M', '--no-abbrev', '--no-color', '--no-ext-diff', '--no-textconv',
       '--diff-filter=AMRT', mergeBase, 'HEAD']).toString('utf8').split('\0');
+
     const changes = [];
     let index = 0;
     while (index < fields.length - 1) {
       const [oldMode, newMode, oldId, newId, status] = fields[index].slice(1).split(' ');
+
       const pathCount = status.startsWith('R') ? 2 : 1;
       const oldPath = fields[index + 1];
       const newPath = fields[index + pathCount];
       changes.push({ oldMode, newMode, oldId, newId, oldPath, newPath });
+
       index += 1 + pathCount;
     }
+
     return changes;
   }
 
@@ -96,8 +100,15 @@ function addedCodeStyleViolations(mergeBase) {
   function withoutExcluded(changes) {
     const paths = changes.map(change => `${change.newPath}\0`).join('');
     const fields = gitOutput(['check-attr', '-z', '--stdin', ...ExcludingAttributes], paths).toString('utf8').split('\0');
-    const excluded = new Set(fields.filter((_, index) => index % 3 === 0 && ['set', 'true'].includes(fields[index + 2])));
+
+    const excluded = new Set(fields.filter(isMarkedPath));
     return changes.filter(change => !excluded.has(change.newPath));
+
+    /** `git check-attr -z` は、パス・属性の名前・値の 3 つの欄を繰り返す。 */
+    function isMarkedPath(_, index) {
+      const isPathField = index % 3 === 0;
+      return isPathField && ['set', 'true'].includes(fields[index + 2]);
+    }
   }
 
   /** @returns `change` の新旧のうち、通常のファイルの側の object の名前 */
@@ -113,6 +124,7 @@ function addedCodeStyleViolations(mergeBase) {
   function contentsOf(ids) {
     // 見出しの長さはバイト数なので、文字列にする前に切る。
     const output = gitOutput(['cat-file', '--batch'], ids.map(id => `${id}\n`).join(''));
+
     const contents = new Map();
     let position = 0;
     for (const id of ids) {
@@ -120,10 +132,12 @@ function addedCodeStyleViolations(mergeBase) {
       const heading = output.toString('utf8', position, headingEnd);
       const size = / blob ([0-9]+)$/.exec(heading)?.[1];
       if (size === undefined) throw new Error(`git cat-file で中身を読めません(${heading})`);
+
       const contentEnd = headingEnd + 1 + Number(size);
       contents.set(id, output.toString('utf8', headingEnd + 1, contentEnd));
       position = contentEnd + 1;
     }
+
     return contents;
   }
 
@@ -136,8 +150,10 @@ function addedCodeStyleViolations(mergeBase) {
   function gitOutput(args, input) {
     // 既定の `maxBuffer`(1MB)では、超えた出力が途中で切れる。
     const result = spawnSync('git', args, { input, maxBuffer: Infinity });
+
     const failed = result.error !== undefined || result.status !== 0;
     if (failed) throw new Error(`git ${args[0]} が失敗しました(${result.error ?? result.stderr})`);
+
     return result.stdout;
   }
 
@@ -151,11 +167,11 @@ function addedCodeStyleViolations(mergeBase) {
   }
 }
 
-try {
-  const result = addedCodeStyleViolations(process.argv[2]);
+// 失敗を node の既定に任せない。NODE_OPTIONS に --unhandled-rejections=warn があると、例外が起きても 0 で終わる。
+addedCodeStyleViolations(process.argv[2]).then(result => {
   process.stdout.write(result.report);
   process.exitCode = result.exitCode;
-} catch (error) {
+}).catch(error => {
   process.stderr.write(`added-code-style-violations: ${error.message}\n`);
   process.exitCode = 1;
-}
+});

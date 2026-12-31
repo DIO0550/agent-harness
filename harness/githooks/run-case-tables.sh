@@ -88,6 +88,9 @@ run_case_group() {
       # node と typescript も要る。無ければ TS / JS の表だけを飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
       run_check "コード規約(条件の組み合わせ・三項演算子・else if / elif の連鎖・1 ファイル 1 関数・ネストの深さ・引数の数・テストの入れ子)の判定表" bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
+      # node と、6 系の `typescript`・別名 `typescript7` の 7.1.2 も要る。無ければ表全体を飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
+      run_check "TypeScript 7 の入ったリポジトリでのコード規約の判定表" bash plugins/harness-core/hooks/lib/code-style-typescript7-cases.sh
+
       run_check "lint 抑制の追加の拒否の判定表" bash plugins/harness-core/hooks/lib/lint-suppression-cases.sh
 
       # python3 のパスに空白・`"`・`$` が入っても、PATH の先頭に置く python3 のラッパが本物を指すことを見る。
@@ -112,7 +115,7 @@ run_case_group() {
 
       run_check "library の typescript の足した lint の抑制の検査の判定表" bash plugins/harness-core/library/typescript/cases/added-lint-suppressions-cases.sh
 
-      # node と typescript も要る。無ければ表全体を飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
+      # node と typescript も要る。無ければ表全体を、別名 `typescript7` の 7.1.2 が無ければその行だけを飛ばす(飛ばしたときの扱いは `case-table.sh` の `report_unrunnable`)。
       run_check "library の typescript の足したコード規約の違反の検査の判定表" bash plugins/harness-core/library/typescript/cases/added-code-style-violations-cases.sh
 
       run_check "library の typescript の push 前の検査の入口の判定表" bash plugins/harness-core/library/typescript/cases/pre-push-checks-cases.sh

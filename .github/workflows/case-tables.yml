@@ -72,8 +72,10 @@ jobs:
         with:
           fetch-depth: 1
 
+      # 2 つの版を 1 つのコマンドで入れるのは、別々に入れると bin の tsc がぶつかって落ちるため。
+      # 6 系の版は、下のジョブのものも含めて plugins/harness-core/library/typescript/stack.json の githooks_setup が配る版と揃える。
       - name: TS / JS の表が読む typescript
-        run: npm install -g --ignore-scripts typescript@6.0.3
+        run: npm install -g --ignore-scripts typescript@6.0.3 typescript7@npm:typescript@7.1.2
 
       - name: 道具の版
         run: |
@@ -81,11 +83,20 @@ jobs:
           jq --version
           node --version
           tsc --version
+          "$(npm root -g)/typescript7/bin/tsc" --version
           localedef --version
           npm --version
 
       - name: 判定表
         run: bash harness/githooks/run-case-tables.sh code-style
+
+      # code-style-cases.sh は `npm root -g` の typescript を読むので、前のステップの 6 系とは別の prefix に入れる。
+      - name: TypeScript 7.1.2 で走らせるコード規約の判定表
+        env:
+          npm_config_prefix: ${{ runner.temp }}/typescript-7.1.2
+        run: |
+          npm install -g --ignore-scripts typescript@7.1.2
+          bash plugins/harness-core/hooks/lib/code-style-cases.sh
 
   scaffold:
     name: 判定表（harness-init）
@@ -123,7 +134,7 @@ jobs:
           fetch-depth: 1
 
       - name: 足したコード規約の違反の表が読む typescript
-        run: npm install -g --ignore-scripts typescript@6.0.3
+        run: npm install -g --ignore-scripts typescript@6.0.3 typescript7@npm:typescript@7.1.2
 
       - name: 道具の版
         run: |
@@ -133,6 +144,7 @@ jobs:
           locale --version
           node --version
           tsc --version
+          "$(npm root -g)/typescript7/bin/tsc" --version
           npm --version
 
       - name: 判定表
