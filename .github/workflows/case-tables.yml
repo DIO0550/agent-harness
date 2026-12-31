@@ -90,6 +90,7 @@ jobs:
   scaffold:
     name: 判定表（harness-init）
     runs-on: ubuntu-24.04
+    # このジョブだけ長いのは、scaffold-cases.sh が 1 本で 6 分ほどかかるため。
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -167,7 +168,6 @@ jobs:
           jq --version
           shellcheck --version
           localedef --version
-          npm --version
 
       - name: 判定表
         run: bash harness/githooks/run-case-tables.sh checks

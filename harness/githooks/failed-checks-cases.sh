@@ -272,4 +272,14 @@ real_gh_run=無
 ! grep -qE '^ *run: bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases\.sh$' "$case_tables_workflow" || real_gh_run=有
 report_case 有 "$real_gh_run" "CI が実物の gh の表も走らせる"
 
+# まとまりの名前だけを足して `run_case_group` の枝を書き忘れると、番人のほかの表を 1 つも走らせずに 0 で終わる。
+groups_without_tables=()
+for group in "${ci_groups[@]}"; do
+  place_call_with_arguments "$group"
+  run_script with-arguments.sh ""
+  [ -n "$(headings_except_guards)" ] || groups_without_tables+=("$group")
+done
+empty_groups="$(IFS=/ && printf '%s' "${groups_without_tables[*]}")"
+report_case 無し "${empty_groups:-無し}" "どのまとまりでも、番人のほかに 1 つ以上の表が走る"
+
 exit "$cases_failed"

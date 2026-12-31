@@ -8,6 +8,13 @@
 # 終了コードは、すべて通れば 0、落ちた表があるか準備に失敗すれば 0 以外、引数が正しくなければ、表を走らせずに 2。
 set -e
 
+# 判定表のまとまり。何を対象にする表かで分ける。
+#   hooks       コード規約のほかの、プラグインのフックと配線
+#   code-style  コード規約と lint 抑制
+#   scaffold    harness-init と harness-sync
+#   library     library のスタックの検査
+#   skills      スキルのスクリプト
+#   checks      .github/scripts/・harness/githooks/ と、判定表の走行部
 case_groups=(hooks code-style scaffold library skills checks)
 selected_groups=()
 [ "$#" -gt 0 ] || selected_groups=("${case_groups[@]}")
