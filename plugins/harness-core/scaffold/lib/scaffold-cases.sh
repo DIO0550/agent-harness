@@ -1199,6 +1199,9 @@ report_case none \
   "$(step_problems "{\"name\":\"n\",\"uses\":\"actions/setup-node@$pinned_sha\",\"version\":\"v1.2.3\",\"with\":{\"cache\":\"\${{ x }}\"}}")" \
   "ci_setup の with の値には Actions の式 \${{ を書ける"
 
+report_case none "$(step_problems "{\"name\":\"n\",\"uses\":\"actions/setup-node@$pinned_sha\",\"version\":\"v10.20.30\"}")" \
+  "version の数字がどれも 2 桁でも invalid-ci-setup にしない"
+
 while IFS='|' read -r label step; do
   report_case invalid-ci-setup "$(step_problems "$step")" "$label"
 done <<EOF
@@ -1218,6 +1221,9 @@ uses が文字列でなければ invalid-ci-setup|{"name":"n","uses":1,"version"
 version が文字列でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":1}
 with が object でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":["cache"]}
 歩が object でなければ invalid-ci-setup|"n"
+action の SHA が 39 桁なら invalid-ci-setup|{"name":"n","uses":"actions/setup-node@${pinned_sha%?}","version":"v1.2.3"}
+with の 2 つ目の入力名に空白や : があれば invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"a":"x","cache: x":"npm"}}
+with の 2 つ目の値が 2 行なら invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"a":"x","cache":"a\nb"}}
 EOF
 
 new_repo
@@ -1339,6 +1345,69 @@ answer_checks '["typescript"]' '["npm run a","pnpm run a","yarn run a","bun run 
 report_case '["ci_setup/other-tool"]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" ci-unprepared-paths)" \
   "typescript を選べば npm・pnpm・yarn・bun は ci-unprepared に出さない"
 
+apply_typescript '["npm run typecheck","pnpm run typecheck"]'
+report_case \
+  "[\"Checkout\",\"$node_step\",\"依存を入れる（npm）\",\"$pnpm_step\",\"依存を入れる（pnpm）\",\"npm run typecheck\",\"pnpm run typecheck\"]" \
+  "$(stack_checks_of names)" "実ライブラリで npm と pnpm の検査を併用すると、Node を選ぶ step を 1 回だけ置く"
+
+while IFS='|' read -r tool install_command; do
+  apply_typescript "[\"$tool run typecheck\"]"
+  report_case "\"$install_command\"" "$(stack_checks_of run "依存を入れる（${tool}）")" "実ライブラリで $tool の依存は $install_command で入れる"
+done <<'EOF'
+npm|npm ci
+pnpm|pnpm install --frozen-lockfile
+bun|bun install --frozen-lockfile
+EOF
+
+# 実ライブラリの typescript の準備手順が action に渡す、キャッシュの入力を書く。
+#
+# @returns `<ツール>:<入力名>=<値>` を stack.json の順に空白で繋いだもの。渡していないツールは出ない
+typescript_cache_inputs() {
+  python3 -c '
+import json, sys
+setup = json.load(open(sys.argv[1], encoding="utf-8"))["ci_setup"]
+cache_input_names = ("package-manager-cache", "no-cache")
+inputs = [(tool, name, text) for tool, steps in setup.items() for step in steps for name, text in step.get("with", {}).items()]
+print(" ".join(f"{tool}:{name}={text}" for tool, name, text in inputs if name in cache_input_names))
+' "$real_library/typescript/stack.json"
+}
+
+report_case 'npm:package-manager-cache=false pnpm:package-manager-cache=false yarn:package-manager-cache=false bun:no-cache=true' \
+  "$(typescript_cache_inputs)" "実ライブラリの npm・pnpm・yarn・bun の準備手順は、action のキャッシュを切る"
+
+# 実ライブラリの typescript の npm・pnpm・yarn の準備手順で、node-version-file の式が選ぶファイルを書く。
+# 式は `hashFiles(<ファイル>) != '' && <ファイル> || … || <ファイル>` の形だけを読む。
+#
+# @param $@ 対象リポジトリにあるファイル
+# @returns `<ツール>=<ファイル>` を空白で繋いだもの。式が無い・上の形でなければ `error(expression)`
+node_version_files_with() {
+  python3 -c '
+import json, re, sys
+setup = json.load(open(sys.argv[1], encoding="utf-8"))["ci_setup"]
+present = sys.argv[2:]
+quoted_file = r"\x27([\w./-]+)\x27"
+branch = rf"hashFiles\({quoted_file}\) != \x27\x27 && {quoted_file} \|\| "
+
+
+def chosen_file(steps):
+    expression = next(step["with"]["node-version-file"] for step in steps if "node-version-file" in step.get("with", {}))
+    if not re.fullmatch(rf"\$\{{\{{ (?:{branch})*{quoted_file} \}}\}}", expression):
+        sys.exit(1)
+    fallback = re.search(rf"{quoted_file} \}}\}}$", expression).group(1)
+    return next((file for probed, file in re.findall(branch, expression) if probed in present), fallback)
+
+
+print(" ".join(f"{tool}={chosen_file(setup[tool])}" for tool in ("npm", "pnpm", "yarn")))
+' "$real_library/typescript/stack.json" "$@" 2>/dev/null || printf 'error(expression)'
+}
+
+report_case 'npm=.nvmrc pnpm=.nvmrc yarn=.nvmrc' "$(node_version_files_with .nvmrc .node-version package.json)" \
+  ".nvmrc と .node-version の両方があれば、Node の版は .nvmrc から読む"
+report_case 'npm=.node-version pnpm=.node-version yarn=.node-version' "$(node_version_files_with .node-version package.json)" \
+  ".nvmrc が無く .node-version があれば、Node の版は .node-version から読む"
+report_case 'npm=package.json pnpm=package.json yarn=package.json' "$(node_version_files_with package.json)" \
+  ".nvmrc も .node-version も無ければ、Node の版は package.json から読む"
+
 # ライブラリの全スタックの準備手順が呼ぶ action を、名前の順の JSON の一覧で書く。
 #
 # @param $1 ライブラリ
@@ -1414,6 +1483,11 @@ if command -v jq >/dev/null 2>&1; then
     "packageManager が無ければ、bun を入れる前に失敗する"
   report_case exit=1 "$(typescript_step_result bun "$bun_version_step" '{"packageManager":"bun@latest"}')" \
     "packageManager の bun が版でなければ、bun を入れる前に失敗する"
+  report_case 'exit=0 npm install -g --prefix /runner-temp/yarn @yarnpkg/cli-dist@4.0.0-rc.42 PATH+=/runner-temp/yarn/bin' \
+    "$(typescript_step_result yarn "$yarn_step" '{"packageManager":"yarn@4.0.0-rc.42"}')" \
+    "packageManager の yarn がプレリリース版なら、その版を入れ、PATH に足す"
+  report_case exit=0 "$(typescript_step_result bun "$bun_version_step" '{"packageManager":"bun@1.3.0-canary.1"}')" \
+    "packageManager の bun がプレリリース版でも通す"
 else
   report_unrunnable 走る "jq が無い" "yarn・bun の版を読む準備手順"
 fi
