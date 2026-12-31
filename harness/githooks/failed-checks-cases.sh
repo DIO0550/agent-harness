@@ -282,4 +282,10 @@ done
 empty_groups="$(IFS=/ && printf '%s' "${groups_without_tables[*]}")"
 report_case 無し "${empty_groups:-無し}" "どのまとまりでも、番人のほかに 1 つ以上の表が走る"
 
+place_call_with_arguments hooks
+hooks_ending="$(ending_of with-arguments.sh "$canary")"
+# 走った表の数を比べないのは、まとまりに表を足すたびに落ちるのを避けるため。
+report_case "exit=1 一覧=カナリアの判定表" "$(sed -E 's/ 走った表=[^ ]+//' <<<"$hooks_ending")" \
+  "まとまりを渡しても、表が落ちれば一覧に並べて 1 で終わる"
+
 exit "$cases_failed"
