@@ -1213,6 +1213,11 @@ with の入力名に空白や : があれば invalid-ci-setup|{"name":"n","uses"
 with の値が文字列でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"cache":false}}
 with の値が 2 行なら invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"cache":"a\nb"}}
 with が空の object なら invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{}}
+action の SHA の後ろに余分な文字があれば invalid-ci-setup|{"name":"n","uses":"actions/setup-node@${pinned_sha}0","version":"v1.2.3"}
+uses が文字列でなければ invalid-ci-setup|{"name":"n","uses":1,"version":"v1.2.3"}
+version が文字列でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":1}
+with が object でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":["cache"]}
+歩が object でなければ invalid-ci-setup|"n"
 EOF
 
 new_repo
