@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Edit / Write / MultiEdit のフックの判定表 2 本(`code-style-cases.sh` と `lint-suppression-cases.sh`)が共有する、
+# Edit / Write / MultiEdit のフックの判定表 3 本(`code-style-cases.sh`・`code-style-typescript7-cases.sh`・`lint-suppression-cases.sh`)が共有する、
 # PreToolUse の入力を組んでフックへ流す補助と、検出器だけを落とす python3 のラッパを置く関数。
 #
 # 使う側は `case-table.sh` を source し、`hook`(判定するフックのパス)と `work_root`(ケースのフォルダを作る一時フォルダ)を
