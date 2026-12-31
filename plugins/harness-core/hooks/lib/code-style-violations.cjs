@@ -13,8 +13,8 @@
  * | `[parameter-count]` | 本体を持つ関数(関数宣言・関数式・アロー・メソッド・getter / setter・コンストラクタ)の引数が 4 つ以上。`this` 引数は数えず、残余引数・分割代入・引数プロパティは 1 つと数える | rules/coding/coding.md「関数のシグネチャ」 |
  * | `[test-nesting]` | テストのファイル(`TestFilePatterns`)で、グルーピングの呼び出し(`GroupingCallees` / `GroupingChainMembers`)の本体の中にグルーピングを置いた。内側を 1 件ずつ | rules/testing/testing.md「テストの書き方: ネスト禁止」 |
  *
- * 終了コード: 0 = 増えた違反が無い・対象外のファイル / 1 = 違反を報告した / 3 = 構文解析器(`typescript` の
- * コンパイラ API)が見つからない。それ以外(捕まえていない例外)はフックが「走り切れなかった」として止める。
+ * 終了コード: 0 = 増えた違反が無い・対象外のファイル / 1 = 違反を報告した / 2 = 検査の途中で例外が起きた(標準エラー出力へ書く) /
+ * 3 = 使える構文解析器(`typescript`)が無い。2 と、報告の無い 1(捕まえていない例外)は、フックが「走り切れなかった」として止める。
  *
  * 書き換え前から在った違反は数えない。既存の違反を抱えたファイルが、無関係な編集で止まらないようにするため。
  * 違反は規則と報告の本文(式・関数名・文の見出しを空白を詰めて書いたもの、関数名と数えた引数の名前の並び、
@@ -27,7 +27,9 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadTypeScript } = require('./load-typescript.cjs');
 
+const InspectionFailed = 2;
 const ParserUnavailable = 3;
 const MaxNestingDepth = 3;
 const MaxParameters = 3;
@@ -37,9 +39,9 @@ const MaxParameters = 3;
  *
  * @param hookInput PreToolUse の入力
  * @param env 環境変数(`CLAUDE_PROJECT_DIR` から `typescript` を探す)
- * @returns `report` は報告の本文(違反が無ければ空)、`exitCode` は上の終了コード
+ * @returns 次の 2 つを持つ値の Promise。`report` は報告の本文(違反が無ければ空)、`exitCode` は上の終了コード
  */
-function codeStyleViolations(hookInput, env) {
+async function codeStyleViolations(hookInput, env) {
   const NoViolation = { report: '', exitCode: 0 };
   const ScriptKindByExtension = {
     '.ts': 'TS', '.mts': 'TS', '.cts': 'TS', '.tsx': 'TSX',
@@ -60,7 +62,8 @@ function codeStyleViolations(hookInput, env) {
   const scriptKindName = ScriptKindByExtension[path.extname(filePath)];
   if (scriptKindName === undefined) return NoViolation;
 
-  const ts = loadTypeScript();
+  const searchDirectories = [path.dirname(filePath), env.CLAUDE_PROJECT_DIR, process.cwd(), __dirname].filter(Boolean);
+  const ts = await loadTypeScript(searchDirectories);
   if (ts === undefined) return { report: '', exitCode: ParserUnavailable };
 
   const LogicalOperators = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken]);
@@ -79,32 +82,6 @@ function codeStyleViolations(hookInput, env) {
   if (added.length === 0) return NoViolation;
   const lines = added.map(violation => `[${violation.rule}] ${filePath}:${violation.line}: ${violation.message}`);
   return { report: `${lines.join('\n')}\n`, exitCode: 1 };
-
-  /**
-   * 対象リポジトリ(編集先のフォルダから上、`CLAUDE_PROJECT_DIR`、作業ディレクトリ)と `NODE_PATH` から
-   * `typescript` を読み込む。
-   *
-   * @returns 見つからない・`createSourceFile` を持たない(コンパイラ API の無い 7 系など)なら undefined
-   */
-  function loadTypeScript() {
-    const searchPaths = [path.dirname(filePath), env.CLAUDE_PROJECT_DIR, process.cwd()].filter(Boolean);
-    const resolved = [{ paths: searchPaths }, undefined].map(tryResolve).find(found => found !== undefined);
-    if (resolved === undefined) return undefined;
-    const loaded = require(resolved);
-    return typeof loaded.createSourceFile === 'function' ? loaded : undefined;
-  }
-
-  /**
-   * @param options `require.resolve` へ渡す探索の指定
-   * @returns 見つからなければ undefined
-   */
-  function tryResolve(options) {
-    try {
-      return require.resolve('typescript', options);
-    } catch {
-      return undefined;
-    }
-  }
 
   /** @returns 書き換え前の内容。ファイルがまだ無ければ undefined */
   function readCurrent() {
@@ -473,6 +450,11 @@ function codeStyleViolations(hookInput, env) {
   }
 }
 
-const result = codeStyleViolations(JSON.parse(fs.readFileSync(0, 'utf8')), process.env);
-process.stdout.write(result.report);
-process.exitCode = result.exitCode;
+// 失敗を node の既定に任せない。NODE_OPTIONS に --unhandled-rejections=warn があると、例外が起きても 0 で終わる。
+codeStyleViolations(JSON.parse(fs.readFileSync(0, 'utf8')), process.env).then(result => {
+  process.stdout.write(result.report);
+  process.exitCode = result.exitCode;
+}).catch(error => {
+  console.error(error);
+  process.exitCode = InspectionFailed;
+});
