@@ -1339,6 +1339,28 @@ answer_checks '["typescript"]' '["npm run a","pnpm run a","yarn run a","bun run 
 report_case '["ci_setup/other-tool"]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" ci-unprepared-paths)" \
   "typescript を選べば npm・pnpm・yarn・bun は ci-unprepared に出さない"
 
+# ライブラリの全スタックの準備手順が呼ぶ action を、名前の順の JSON の一覧で書く。
+#
+# @param $1 ライブラリ
+# @returns uses と version の組が 1 通りの action は名前だけ、2 通り以上なら `<名前>: <組>, <組>…`
+action_pins_of() {
+  python3 -c '
+import json, sys
+from pathlib import Path
+setups = [json.loads(path.read_text(encoding="utf-8")).get("ci_setup", {}) for path in Path(sys.argv[1]).glob("*/stack.json")]
+steps = [step for setup in setups for tool_steps in setup.values() for step in tool_steps]
+pins = sorted({(step["uses"], step["version"]) for step in steps if "uses" in step})
+pins_by_action = {}
+for uses, version in pins:
+    pins_by_action.setdefault(uses.split("@")[0], []).append(f"{uses} {version}")
+summaries = [name if len(found) == 1 else f"{name}: " + ", ".join(found) for name, found in sorted(pins_by_action.items())]
+print(json.dumps(summaries, separators=(",", ":")))
+' "$1"
+}
+
+report_case '["actions/setup-node","oven-sh/setup-bun","pnpm/action-setup"]' "$(action_pins_of "$real_library")" \
+  "実ライブラリの準備手順は、同じ action をどのスタック・ツールでも同じ SHA と version で呼ぶ"
+
 # 実ライブラリの typescript の準備手順のうち、名前が一致する歩の run を CI と同じ `bash -e` で走らせる。
 # npm と yarn は受け取った引数を控えるだけの偽物に替え、yarn の `--version` だけは package.json の packageManager の版を返す。
 #
