@@ -347,6 +347,28 @@ put a.ts "$violating_if" && commit_all add && mkdir "$repo/tools" &&
 report_case deny "$(verdict_from_base "$(if_violation a.ts)" NODE_PATH=tools CI=1)" \
   'A34 NODE_PATH が根からの相対パスでも、その先の typescript で調べて違反を出して exit 1'
 
+start_repo || exit 1
+put src/a.ts "$violating_if" && commit_all add || exit 1
+tree="$(git -C "$repo" rev-parse HEAD:src)" && rm -f "$repo/.git/objects/${tree:0:2}/${tree:2}" || exit 1
+report_case unavailable "$(verdict_from_base '^added-code-style-violations: git diff が失敗')" \
+  'A35 差分を読めない(tree の object が欠けた)リポジトリでは、違反なしと読まずに理由を出して exit 2'
+
+start_repo || exit 1
+put a.ts "$violating_if" && commit_all add || exit 1
+blob="$(git -C "$repo" rev-parse HEAD:a.ts)" && rm -f "$repo/.git/objects/${blob:0:2}/${blob:2}" || exit 1
+report_case unavailable "$(verdict_from_base '^added-code-style-violations: .*中身を読めません')" \
+  'A36 中身の object が欠けたファイルがあれば、違反なしと読まずに理由を出して exit 2'
+
+start_repo || exit 1
+other_extension_violations=""
+for extension in mts cts tsx mjs cjs jsx; do
+  put "a.$extension" "$violating_if" || exit 1
+  other_extension_violations+="${other_extension_violations:+$'\n'}$(if_violation "a.$extension")"
+done
+commit_all add || exit 1
+report_case deny "$(verdict_from_base "$other_extension_violations")" \
+  'A37 .mts・.cts・.tsx・.mjs・.cjs・.jsx のファイルの違反を、6 件すべて出す'
+
 report_cases_ran added-code-style-violations "$cases_before"
 
 exit "$cases_failed"

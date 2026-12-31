@@ -2570,6 +2570,9 @@ report_case '["Checkout","hooked-alpha の検査（harness/githooks/hooked-alpha
   "$(workflow_steps_of stack-githooks.yml names)" \
   "githooks_setup を持つスタックを選ぶと、stack-githooks.yml は準備手順をそのスタックの入口の step の直前に並べる"
 
+report_case '"true gamma\ntrue gamma-second"' "$(workflow_steps_of stack-githooks.yml run 'gamma の準備')" \
+  "stack-githooks.yml の準備手順の step は、githooks_setup の run を複数行のまま走らせる"
+
 invalid_githooks_setup_library="$work/invalid-githooks-setup-library"
 cp -R "$invalid_setup_library" "$invalid_githooks_setup_library" && mkdir -p "$invalid_githooks_setup_library/broken/githooks" &&
   printf '# 入口（フィクスチャ）\n' >"$invalid_githooks_setup_library/broken/githooks/pre-push-checks.sh" || exit 1
@@ -2577,6 +2580,10 @@ cp -R "$invalid_setup_library" "$invalid_githooks_setup_library" && mkdir -p "$i
 report_case invalid-githooks-setup \
   "$(problem_kinds_of "$(invalid_githooks_setup_library_with '{"name":"broken","rules":[],"githooks_setup":{"name":"リストでない","run":"true"}}')")" \
   "githooks_setup がリストでなければ invalid-githooks-setup"
+
+report_case invalid-githooks-setup \
+  "$(problem_kinds_of "$(invalid_githooks_setup_library_with '{"name":"broken","rules":[],"githooks_setup":{}}')")" \
+  "githooks_setup が空の object でも、リストでなければ invalid-githooks-setup"
 
 report_case invalid-githooks-setup \
   "$(problem_kinds_of "$(invalid_githooks_setup_library_with '{"name":"broken","rules":[],"githooks_setup":[{"name":"空の run","run":""}]}')")" \
@@ -2623,6 +2630,10 @@ run_scaffold apply "$real_library" >/dev/null
 report_case '["Checkout","コード規約の検査が使う構文解析器を入れる","typescript の検査（harness/githooks/typescript/pre-push-checks.sh）"]' \
   "$(workflow_steps_of stack-githooks.yml names)" \
   "実ライブラリで typescript を選ぶと、stack-githooks.yml は入口の前に構文解析器を入れる step を持つ"
+
+report_case '"npm install -g --ignore-scripts typescript@6.0.3\necho \"NODE_PATH=$(npm root -g)\" >>\"$GITHUB_ENV\""' \
+  "$(workflow_steps_of stack-githooks.yml run 'コード規約の検査が使う構文解析器を入れる')" \
+  "実ライブラリの typescript の準備手順は、構文解析器を入れて NODE_PATH を後の step へ渡す"
 
 new_repo
 write_detected_stacks '["swift"]'
