@@ -341,6 +341,12 @@ put a.ts "$violating_if" && commit_all add && place_fake_typescript "$without_st
 report_case deny "$(verdict_from_base "$(if_violation a.ts)" NODE_PATH= CI=1)" \
   'A33 class の static ブロックを知らない版(4.4 未満の形)の typescript でも、if を持つファイルを調べて違反を出す'
 
+start_repo || exit 1
+put a.ts "$violating_if" && commit_all add && mkdir "$repo/tools" &&
+  ln -s "$global_modules/typescript" "$repo/tools/typescript" || exit 1
+report_case deny "$(verdict_from_base "$(if_violation a.ts)" NODE_PATH=tools CI=1)" \
+  'A34 NODE_PATH が根からの相対パスでも、その先の typescript で調べて違反を出して exit 1'
+
 report_cases_ran added-code-style-violations "$cases_before"
 
 exit "$cases_failed"

@@ -74,7 +74,7 @@ found="$(node "$here/added-code-style-violations.cjs" "$merge_base")"
 detector_status=$?
 case "$detector_status" in
   0) ;;
-  3) exit_missing_tool typescript ;;
+  3) exit_missing_tool '使える typescript' ;;
   *) exit_unavailable "検出器が終了コード $detector_status で終わったため検査できません" ;;
 esac
 

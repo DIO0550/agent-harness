@@ -7,8 +7,6 @@ const { pathToFileURL } = require('node:url');
 /**
  * 使える最初の `typescript` を読み込み、6 系までのコンパイラ API の形で返す。
  *
- * フック `block-code-style-violation.sh` の検出器と push 前の検査 `added-code-style-violations.sh` が共有する。
- *
  * 候補は、`directories` のそれぞれから node が探すフォルダ(上位の `node_modules` と `NODE_PATH` の各項目)を順に並べ、
  * 最後に `directories` を渡した `require.resolve` の答えを足したもの(Yarn PnP は `node_modules` を作らず、`require.resolve` だけが場所を知っている)。
  *
@@ -29,7 +27,7 @@ async function loadTypeScript(directories) {
 
   function mainsVisibleFrom(directory) {
     const folders = createRequire(path.resolve(directory, 'noop.js')).resolve.paths('typescript');
-    return folders.map(folder => path.join(folder, 'typescript')).filter(root => fs.existsSync(root)).map(mainOf);
+    return folders.map(folder => path.resolve(folder, 'typescript')).filter(root => fs.existsSync(root)).map(mainOf);
   }
 
   /** @returns パッケージの入口。`main` の無い 7 系は、自分の名前で `exports` から引く。見つからなければ undefined */
