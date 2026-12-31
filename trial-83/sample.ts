@@ -1,4 +1,5 @@
 export function sample(a: boolean, b: boolean) {
-  if (a && b) return 1;
+  const bothSet = a && b;
+  if (bothSet) return 1;
   return 0;
 }
