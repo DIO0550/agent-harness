@@ -18,6 +18,8 @@ set -e
 unset CDPATH
 
 cd "$(git rev-parse --show-toplevel)"
+# shellcheck source=failed-checks.sh
+. harness/githooks/failed-checks.sh || exit 1
 
 # 1 つずつ独立に実行する。&& で連ねると途中の出力が流れて末尾しか見えない。
 #
@@ -57,27 +59,35 @@ missing_tools_of() {
   printf '%s' "$missing"
 }
 
-echo "pre-push: シェルスクリプトの構文と shellcheck"
+# `PRE_PUSH_REQUIRE_ALL=1` なのに飛ばした検査があれば、標準エラーへ並べる。
+#
+# @returns 並べたら 1、並べるものが無ければ 0
+report_refused_skips() {
+  [ "$require_all" = 1 ] || return 0
+  [ "${#skipped_checks[@]}" -gt 0 ] || return 0
+  {
+    echo "pre-push: PRE_PUSH_REQUIRE_ALL=1 が付いているので、次の検査を飛ばしたままでは通しません"
+    printf '  - %s\n' "${skipped_checks[@]}"
+  } >&2
+  return 1
+}
+
 missing="$(missing_tools_of shellcheck)"
 [ -z "$missing" ] || skip_check "shellcheck の検査" "$missing"
-bash harness/githooks/lint-shell-scripts.sh --skip-missing-shellcheck
+run_check "シェルスクリプトの構文と shellcheck" bash harness/githooks/lint-shell-scripts.sh --skip-missing-shellcheck
 
 # 常時ロードの上限と記録の集計は python3 / jq を使わないので、その有無で飛ばさない。
-echo "pre-push: 常時ロードの行数の上限"
-bash harness/records/count.sh --ratchet
+run_check "常時ロードの行数の上限" bash harness/records/count.sh --ratchet
 
-echo "pre-push: 記録の集計の判定表"
-bash harness/records/count-cases.sh
+run_check "記録の集計の判定表" bash harness/records/count-cases.sh
 
 # 判定表は、検出器の判定が変わっていないことを終了コードで示す。
 # `CI` が空でなければ、判定表は道具の欠けで飛ばす行を NG にする（`case-table.sh` の `report_unrunnable`）。
-# サブシェルで渡すのは、後の検査の環境まで変えないため。
 missing="$(missing_tools_of python3 jq)"
 if [ -z "$missing" ]; then
-  (
-    [ "$require_all" = 0 ] || export CI=true
-    bash harness/githooks/run-case-tables.sh
-  )
+  case_tables_ci="${CI:-}"
+  [ "$require_all" = 0 ] || case_tables_ci=true
+  CI="$case_tables_ci" run_check_group "判定表" bash harness/githooks/run-case-tables.sh
 else
   skip_check "判定表" "$missing"
 fi
@@ -85,8 +95,7 @@ fi
 missing="$(missing_tools_of jq)"
 git rev-parse --verify -q origin/main >/dev/null || missing="${missing:+$missing、}origin/main が無い"
 if [ -z "$missing" ]; then
-  echo "pre-push: プラグインの版の上げ忘れ"
-  bash .github/scripts/check-plugin-version-bump.sh origin/main
+  run_check "プラグインの版の上げ忘れ" bash .github/scripts/check-plugin-version-bump.sh origin/main
 else
   skip_check "版の上げ忘れの検査" "$missing"
 fi
@@ -95,19 +104,14 @@ fi
 # command が存在しないスクリプトを指していても通るので、配線は上の判定表が見る。
 missing="$(missing_tools_of claude)"
 if [ -z "$missing" ]; then
-  echo "pre-push: マーケットプレイスのマニフェスト"
-  claude plugin validate --strict .
+  run_check "マーケットプレイスのマニフェスト" claude plugin validate --strict .
 
-  echo "pre-push: プラグインのマニフェスト"
-  claude plugin validate --strict plugins/harness-core
+  run_check "プラグインのマニフェスト" claude plugin validate --strict plugins/harness-core
 else
   skip_check "マニフェストの検査" "$missing"
 fi
 
-[ "$require_all" = 1 ] || exit 0
-[ "${#skipped_checks[@]}" -gt 0 ] || exit 0
-{
-  echo "pre-push: PRE_PUSH_REQUIRE_ALL=1 が付いているので、次の検査を飛ばしたままでは通しません"
-  printf '  - %s\n' "${skipped_checks[@]}"
-} >&2
-exit 1
+exit_status=0
+report_refused_skips || exit_status=1
+report_failed_checks || exit_status=1
+exit "$exit_status"

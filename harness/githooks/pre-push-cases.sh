@@ -3,6 +3,7 @@
 # 道具や origin/main が欠けて検査を飛ばしたときと、`CDPATH` を export した環境で走らせたときに、
 # `pre-push` がどう終わるかの判定表。
 # 本物の `pre-push` を一時リポジトリに写し、そこから呼ばれるスクリプトと道具は偽物に差し替えて走らせる。
+# `pre-push` が source する `failed-checks.sh` は、偽物にせず本物を写す。
 #
 # 使い方: bash harness/githooks/pre-push-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。
@@ -21,6 +22,7 @@ repo="$work/repo"
 { mkdir -p "$repo/harness/githooks" "$repo/harness/records" "$repo/.github/scripts" && fixture_git "$repo" init -q &&
   fixture_git "$repo" commit -q --allow-empty -m base &&
   cp "$repo_root/harness/githooks/pre-push" "$repo/harness/githooks/pre-push"; } || exit 1
+cp "$repo_root/harness/githooks/failed-checks.sh" "$repo/harness/githooks/failed-checks.sh" || exit 1
 for script in harness/githooks/lint-shell-scripts.sh harness/records/count.sh harness/records/count-cases.sh \
   .github/scripts/check-plugin-version-bump.sh; do
   : >"$repo/$script" || exit 1
