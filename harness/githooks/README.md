@@ -32,7 +32,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
 | `set-hooks-path.sh` | セッションの開始時に harness-core の `wire-githooks.sh` か、手で 1 度 | `core.hooksPath` をここへ向ける（別の値があっても上書きする）。git の無い環境・git リポジトリでない場所では黙って飛ばす |
-| `run-case-tables.sh` | `pre-push`（python3 と jq があるとき。`PRE_PUSH_REQUIRE_ALL=1` なら `CI=true` を渡す）と CI の `.github/workflows/case-tables.yml` | プラグイン・`.github/scripts/`・`harness/githooks/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びはスクリプトが持つ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる。コード規約の判定表は、その下の空白・`"`・`$` を含むディレクトリに python3 の symlink を置き、PATH の先頭にしてもう 1 回走らせる。これらの置き場を最初に作れなければ、判定表を走らせずに落ちる |
+| `run-case-tables.sh` | `pre-push`（python3 と jq があるとき。`PRE_PUSH_REQUIRE_ALL=1` なら `CI=true` を渡す）と CI の `.github/workflows/case-tables.yml` | プラグイン・`.github/scripts/`・`harness/githooks/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びとまとまりの一覧はスクリプトが持つ）。まとまりの名前を 1 つ渡すと、最初の 2 本とそのまとまりの表だけを走らせる（CI はこの形で呼ぶ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる。コード規約の判定表は、その下の空白・`"`・`$` を含むディレクトリに python3 の symlink を置き、PATH の先頭にしてもう 1 回走らせる。これらの置き場を最初に作れなければ、判定表を走らせずに落ちる |
 | `failed-checks.sh` | `pre-push` と `run-case-tables.sh` が source する | 検査を 1 つずつ走らせ、落ちた検査の名前を最後に並べる関数。落ちたときの進み方は下の「検査が落ちたとき」 |
 | `lint-shell-scripts.sh` | `pre-push`（`--skip-missing-shellcheck`）と CI の `.github/workflows/lint.yml`（引数無し） | git が追跡する `*.sh` と `pre-push` の構文と shellcheck。辿る source は `.shellcheckrc`、外す指摘は各ファイルの先頭の指示が持つ |
 | `inherited-git-env-cases.sh` | `run-case-tables.sh`（最初に走らせる。落ちたときは下の「検査が落ちたとき」） | 判定表が、呼び出し元から渡った git の環境変数（linked worktree からの push の `GIT_DIR` など）の指すリポジトリに触らないことと、走らせる人の git の設定が `case-table.sh` の `fixture_git` に効かないことの判定表。`case-table.sh` を source しない（失敗しても止まらない形で source するものを含む）判定表と、source する前に git を打つ判定表が増えていないかも見る |
@@ -53,7 +53,7 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 `pre-push` と `run-case-tables.sh` は、検査が落ちても残りを走らせ、最後に `pre-push: 落ちた検査` の見出しで落ちた検査の名前を標準エラーへ並べ、exit 1 で終わる。
 `pre-push` の一覧には、`run-case-tables.sh` の中で落ちた判定表も `判定表: <判定表の名前>` で並ぶ。
 
-- 最初に走らせる 2 本（`inherited-git-env-cases.sh`・`missing-temp-dir-cases.sh`）が落ちたときだけは、残りの判定表を走らせない（理由は `run-case-tables.sh` のコメント）。一覧の名前に「（ここで止めたので、残りは走らせていない）」が付き、`pre-push` は判定表の後の検査へ進む
+- 最初に走らせる 2 本（`inherited-git-env-cases.sh`・`missing-temp-dir-cases.sh`）が落ちたときだけは、残りの判定表を走らせない（理由は `run-case-tables.sh` のコメント）。一覧の名前に「（ここで止めたので、残りは走らせていない）」が付き、`pre-push` は判定表の後の検査へ進む。この 2 本はどのまとまりでも最初に走るので、壊れると CI では判定表のジョブがすべて赤くなる
 - `run-case-tables.sh` が自分の一覧を出す前に落ちたときは、`pre-push` の一覧に「判定表（落ちた検査の一覧を出す前に終わった）」と出る
 - `lint-shell-scripts.sh` は 1 つの検査として数える。どのファイルで落ちたかは、その検査の出力を見る
 
@@ -74,6 +74,7 @@ CI（`.github/workflows/lint.yml` の `shellcheck` ジョブ）は shellcheck �
 `marketplace.json` の `source` が無いパスを指していても、`.` の検査は通る。
 
 CI（`.github/workflows/case-tables.yml`）は判定表（`run-case-tables.sh` が走らせるものと `issue-flow-kind-real-gh-cases.sh`）を飛ばさない。
+`run-case-tables.sh` のまとまりごとにジョブを分け、道具はそのジョブの表が使うものだけを入れて確かめる。
 道具が無ければ「道具の版」のステップで落ち、判定表が道具やロケールの欠けで飛ばす行（作れなかったロケールの行・code-style の表・`post-edit-rust-cases.sh` の表（cargo・clippy・rustfmt・jq が無いとき）・`lints-inheritance-cases.sh` の表（cargo・jq が無いとき）・`diff-line-mutations-cases.sh` の cargo を使う行（cargo・cargo-mutants が無いとき）・`lint-level-attributes-cases.sh` の UTF-8 のロケールの行・`lint-shell-scripts-cases.sh` の shellcheck の有るケース・`verify-storybook-cases.sh` の Chrome・`WebSocket` を要る行と root で Chrome が起動しない行と表全体（node が無いとき））は `CI` が空でなければ skip ではなく NG になる（`case-table.sh` の `report_unrunnable`。`PRE_PUSH_REQUIRE_ALL=1` の `pre-push` もこれを使う）。
 
 版の上げ忘れの検査は、`jq` か、比べる相手の `origin/main` がこの環境に無いときに飛ばす（python3 の有無は見ない）。
