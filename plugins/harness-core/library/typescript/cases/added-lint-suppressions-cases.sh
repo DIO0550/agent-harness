@@ -5,7 +5,7 @@
 # ケースごとに使い捨ての git リポジトリ(`$work/repo`)を組み直す。多くのケースは、`start_repo` が置く base の commit
 # (`README.md` だけ)の後に中身を書いて commit し、`PRE_PUSH_BASE` に base の commit を渡して検査を呼ぶ。origin が要るケースは、
 # `git init --bare -b <名前>` で作ったローカルのリポジトリへ push して作る。判定の綴りは `../../rust/cases/check-verdict.sh` の
-# `check_verdict`。
+# `check_verdict`、リポジトリの組み立ては `repo-fixtures.sh`。
 # 「拾わない」「見ない」を確かめるケースは、同じ commit で別のファイル `b.ts` に足した対照の抑制を 1 件置き、期待をその 1 行だけの
 # deny にする(見ない形まで拾う実装と、何も拾わない実装の両方で落とす)。
 #
@@ -20,49 +20,14 @@ source "$cases_dir/../../../hooks/lib/case-table.sh" || exit 1
 source "$cases_dir/../../rust/cases/check-verdict.sh" || exit 1
 script="$cases_dir/../githooks/added-lint-suppressions.sh"
 
-# 走らせる人の global / system の設定(commit の署名・既定のブランチ名など)で一時リポジトリの組み方が変わらないようにする。
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export GIT_AUTHOR_NAME=cases GIT_AUTHOR_EMAIL=cases@example.invalid
-export GIT_COMMITTER_NAME=cases GIT_COMMITTER_EMAIL=cases@example.invalid
-# 走らせる人の環境に base が残っていると、渡さないケースの経路が変わる。
-unset PRE_PUSH_BASE
-
 work="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "${work:?}"' EXIT
 
-repo="$work/repo"
-origin="$work/origin.git"
+source "$cases_dir/repo-fixtures.sh" || exit 1
+
 heading='^足した lint の抑制'
 console_suppression='// eslint-disable-next-line no-console'
 control_violation="b.ts:1: $console_suppression"
-
-# 前のケースのリポジトリと origin を消し、`README.md` だけを持つ base の commit を 1 つ置いたリポジトリを作る。
-# base の commit は `base_commit` に入れる。
-#
-# @param $1 ブランチ名(既定は main)
-start_repo() {
-  rm -rf "${repo:?}" "${origin:?}" || return 1
-  git init -q -b "${1:-main}" "$repo" || return 1
-  printf '# fixture\n' >"$repo/README.md" || return 1
-  commit_all base || return 1
-  base_commit="$(git -C "$repo" rev-parse HEAD)"
-}
-
-# リポジトリの中にファイルを書く(親のディレクトリも作る)。
-#
-# @param $1 リポジトリからの相対パス
-# @param $2 中身
-put() {
-  mkdir -p "$(dirname "$repo/$1")" || return 1
-  printf '%s' "$2" >"$repo/$1"
-}
-
-# 作業ツリーをすべて追跡に入れて commit する。
-#
-# @param $1 commit のメッセージ
-commit_all() {
-  git -C "$repo" add -A && git -C "$repo" commit -q -m "$1"
-}
 
 # 対照の抑制を持つ `b.ts` を置く。
 put_control() {
@@ -85,21 +50,6 @@ verdict_at() {
 # @param $1 期待する違反の行(1 行 1 件)
 verdict_from_base() {
   verdict_at "$1" . "PRE_PUSH_BASE=$base_commit"
-}
-
-# ローカルの bare リポジトリを origin にして、今のブランチを push する。
-#
-# @param $1 origin の既定のブランチ名(既定は main)
-push_to_origin() {
-  local branch="${1:-main}"
-  git init -q --bare -b "$branch" "$origin" || return 1
-  git -C "$repo" remote add origin "$origin" || return 1
-  git -C "$repo" push -q origin "$branch" 2>/dev/null
-}
-
-# `refs/remotes/origin/HEAD` を origin の main の追跡ブランチへ向ける。
-set_origin_head() {
-  git -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 }
 
 cases_before=$cases_reported

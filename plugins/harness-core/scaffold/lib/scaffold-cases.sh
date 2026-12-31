@@ -2342,13 +2342,23 @@ add_githooks_stack() {
 }
 
 # フィクスチャのライブラリを写し、githooks/ を持つスタックを足したライブラリを作る。`hooked_library` は入口と入れ子の補助を持つ
-# `hooked-alpha`・`hooked-beta`、`entryless_library` は入口を持たない `entryless`（githooks/helper.sh だけ）を足す。
+# `hooked-alpha`・`hooked-beta` と、入口と準備手順（githooks_setup）を持つ `hooked-gamma`、`entryless_library` は入口を持たない `entryless`（githooks/helper.sh だけ）を足す。
 build_githooks_libraries() {
   rm -rf "${hooked_library:?}" "${entryless_library:?}"
   cp -R "$fixture_library" "$hooked_library" && cp -R "$fixture_library" "$entryless_library" || return 1
   add_githooks_stack "$hooked_library" hooked-alpha pre-push-checks.sh sub/helper.sh &&
     add_githooks_stack "$hooked_library" hooked-beta pre-push-checks.sh sub/helper.sh &&
+    add_githooks_stack "$hooked_library" hooked-gamma pre-push-checks.sh &&
+    printf '%s\n' '{"name":"hooked-gamma","rules":["hooked-gamma.md"],"githooks_setup":[{"name":"gamma の準備","run":"true gamma\ntrue gamma-second"}]}' >"$hooked_library/hooked-gamma/stack.json" &&
     add_githooks_stack "$entryless_library" entryless helper.sh
+}
+
+# githooks/ の入口を持ち stack.json だけに誤りのあるスタック broken を入れた、誤りのあるライブラリを作り直す。
+#
+# @param $1 broken の stack.json
+invalid_githooks_setup_library_with() {
+  printf '%s\n' "$1" >"$invalid_githooks_setup_library/broken/stack.json"
+  printf '%s' "$invalid_githooks_setup_library"
 }
 
 # detect の stacks を書く。
@@ -2434,17 +2444,34 @@ commit_repo() {
   fixture_git "$repo" add -A && fixture_git "$repo" commit -q -m "$1"
 }
 
-# 生成した pre-push を標準入力を空にして走らせ、`exit=<N> 抑制=<有|無>` を書く。抑制は足した lint の抑制の見出しが出力にあるか。
-# pre-push が無ければ `absent`。
+# 生成した pre-push を標準入力を空にして走らせ、`exit=<N> <呼び名>=<有|無>` を書く。有無は検査の見出しが出力にあるか。
+# `CI` は空にする（空でないと、構文解析器が無いときの扱いが変わる）。pre-push が無ければ `absent`。
+#
+# @param $1 呼び名
+# @param $2 見出しに当たる式
+# @param $@ 残りは pre-push へ渡す環境変数の `名前=値`
+pre_push_finding_result() {
+  local label="$1" heading="$2" output status found=無
+  shift 2
+  [ -f "$repo/harness/githooks/pre-push" ] || { printf 'absent'; return 0; }
+  output="$(cd "$repo" && env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 CI= "$@" bash harness/githooks/pre-push </dev/null 2>&1)"
+  status=$?
+  grep -q "$heading" <<<"$output" && found=有
+  printf 'exit=%s %s=%s' "$status" "$label" "$found"
+}
+
+# 生成した pre-push が、足した lint の抑制を見つけたかを `exit=<N> 抑制=<有|無>` で書く。
 #
 # @param $@ pre-push へ渡す環境変数の `名前=値`
 pre_push_suppression_result() {
-  local output status suppression=無
-  [ -f "$repo/harness/githooks/pre-push" ] || { printf 'absent'; return 0; }
-  output="$(cd "$repo" && env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "$@" bash harness/githooks/pre-push </dev/null 2>&1)"
-  status=$?
-  grep -q '^足した lint の抑制' <<<"$output" && suppression=有
-  printf 'exit=%s 抑制=%s' "$status" "$suppression"
+  pre_push_finding_result 抑制 '^足した lint の抑制' "$@"
+}
+
+# 生成した pre-push が、足したコード規約の違反を見つけたかを `exit=<N> 規約=<有|無>` で書く。
+#
+# @param $@ pre-push へ渡す環境変数の `名前=値`
+pre_push_code_style_result() {
+  pre_push_finding_result 規約 '^足したコード規約の違反' "$@"
 }
 
 # apply の後の stack-githooks.yml の形を `<step の name の JSON の配列> run=<各 step の run を ; で繋いだもの>
@@ -2536,6 +2563,29 @@ print(" ".join(block.group(1).split()) if block else "no-on")
 report_case 'pull_request: types: [opened, synchronize, reopened]' "$githooks_trigger" \
   "stack-githooks.yml は PR（マージコミットを checkout する）の opened・synchronize・reopened でだけ走る"
 
+new_repo
+write_detected_stacks '["hooked-alpha","hooked-gamma"]'
+run_scaffold apply "$hooked_library" >/dev/null
+report_case '["Checkout","hooked-alpha の検査（harness/githooks/hooked-alpha/pre-push-checks.sh）","gamma の準備","hooked-gamma の検査（harness/githooks/hooked-gamma/pre-push-checks.sh）"]' \
+  "$(workflow_steps_of stack-githooks.yml names)" \
+  "githooks_setup を持つスタックを選ぶと、stack-githooks.yml は準備手順をそのスタックの入口の step の直前に並べる"
+
+invalid_githooks_setup_library="$work/invalid-githooks-setup-library"
+cp -R "$invalid_setup_library" "$invalid_githooks_setup_library" && mkdir -p "$invalid_githooks_setup_library/broken/githooks" &&
+  printf '# 入口（フィクスチャ）\n' >"$invalid_githooks_setup_library/broken/githooks/pre-push-checks.sh" || exit 1
+
+report_case invalid-githooks-setup \
+  "$(problem_kinds_of "$(invalid_githooks_setup_library_with '{"name":"broken","rules":[],"githooks_setup":{"name":"リストでない","run":"true"}}')")" \
+  "githooks_setup がリストでなければ invalid-githooks-setup"
+
+report_case invalid-githooks-setup \
+  "$(problem_kinds_of "$(invalid_githooks_setup_library_with '{"name":"broken","rules":[],"githooks_setup":[{"name":"空の run","run":""}]}')")" \
+  "githooks_setup の歩の run が空なら invalid-githooks-setup"
+
+report_case invalid-githooks-setup \
+  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"githooks_setup":[{"name":"入口が無い","run":"true"}]}')")" \
+  "githooks/ が無いのに githooks_setup を持てば invalid-githooks-setup"
+
 report_case missing-githooks-entry "$(problem_kinds_of "$entryless_library")" \
   "githooks/ を持つのに pre-push-checks.sh が無いスタックがあれば check-library は missing-githooks-entry"
 
@@ -2563,9 +2613,16 @@ report_case '["harness/githooks/rust/lint-level-attributes.sh","harness/githooks
 
 new_repo
 write_detected_stacks '["typescript"]'
-report_case '["harness/githooks/typescript/added-lint-suppressions.sh","harness/githooks/typescript/pre-push-checks.sh"]' \
+report_case '["harness/githooks/typescript/added-code-style-violations.cjs","harness/githooks/typescript/added-code-style-violations.sh","harness/githooks/typescript/added-lint-suppressions.sh","harness/githooks/typescript/added-violations.cjs","harness/githooks/typescript/base-comparison.sh","harness/githooks/typescript/code-style-violations-of.cjs","harness/githooks/typescript/load-typescript.cjs","harness/githooks/typescript/pre-push-checks.sh","harness/githooks/typescript/script-kind-name-of.cjs"]' \
   "$(run_scaffold plan "$real_library" | python3 -c "$projector" paths-under harness/githooks/typescript/ 2>/dev/null || printf 'error(json)')" \
-  "実ライブラリで typescript を選ぶと、harness/githooks/typescript/ に added-lint-suppressions.sh と pre-push-checks.sh を書き出す"
+  "実ライブラリで typescript を選ぶと、harness/githooks/typescript/ に入口と、足した lint の抑制・足したコード規約の違反の検査の 9 ファイルを書き出す"
+
+new_repo
+write_detected_stacks '["typescript"]'
+run_scaffold apply "$real_library" >/dev/null
+report_case '["Checkout","コード規約の検査が使う構文解析器を入れる","typescript の検査（harness/githooks/typescript/pre-push-checks.sh）"]' \
+  "$(workflow_steps_of stack-githooks.yml names)" \
+  "実ライブラリで typescript を選ぶと、stack-githooks.yml は入口の前に構文解析器を入れる step を持つ"
 
 new_repo
 write_detected_stacks '["swift"]'
@@ -2627,6 +2684,25 @@ run_scaffold apply "$real_library" >/dev/null
 } >/dev/null 2>&1 || exit 1
 report_case 'exit=0 抑制=無' "$(pre_push_suppression_result 'PRE_PUSH_BASE=HEAD~1')" \
   "typescript を選んだ対象で、既存の抑制を残したまま別の行だけを変えた commit は、PRE_PUSH_BASE=HEAD~1 を渡した生成した pre-push を通る"
+
+# 構文解析器の `typescript` は `npm root -g` のものを NODE_PATH で渡す。node か typescript が無ければ走らせずに報告する。
+code_style_label="typescript を選んだ対象で、コード規約の違反を 1 行足した commit は、PRE_PUSH_BASE=HEAD~1 を渡した生成した pre-push で落ちる"
+global_modules="$(npm root -g 2>/dev/null)"
+code_style_runnable=no
+command -v node >/dev/null 2>&1 && [ -n "$global_modules" ] && [ -d "$global_modules/typescript" ] && code_style_runnable=yes
+if [ "$code_style_runnable" = yes ]; then
+  new_repo
+  write_detected_stacks '["typescript"]'
+  run_scaffold apply "$real_library" >/dev/null
+  # 生成した判定表は別のケースが pre-push ごと走らせる。ここで見ないので空にして、1 回分の時間を省く。
+  find "$repo" -name '*-cases.sh' -exec truncate -s 0 {} +
+  {
+    fixture_git "$repo" init -q -b main && commit_repo generated && put src/a.ts 'if (a && b) {}' && commit_repo violation
+  } >/dev/null 2>&1 || exit 1
+  report_case 'exit=1 規約=有' "$(pre_push_code_style_result PRE_PUSH_BASE=HEAD~1 "NODE_PATH=$global_modules")" "$code_style_label"
+else
+  report_unrunnable 'exit=1 規約=有' "node か typescript が無い" "$code_style_label"
+fi
 
 # 入口を呼ぶ行の見出し・検査が無いときのコメント・ディレクトリの入口（フィクスチャのライブラリ）
 
