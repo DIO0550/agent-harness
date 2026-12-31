@@ -15,6 +15,7 @@ merge / unsupported-stack / ci-unprepared）。apply が書くのは create と 
 `.claude/rules` は `rules/` への symlink として書き、`paths:` を持つ規約は AGENTS.md の `@rules/` に並べずここから読み込ませる。
 選んだスタックが `githooks/` を持てば、その中身を `harness/githooks/<スタック>/` へ写し、pre-push からその入口 `pre-push-checks.sh` を呼ぶ。
 CI でも `.github/workflows/stack-githooks.yml` から同じ入口を呼ぶ（入口を持つスタックが無ければ書き出さない）。
+stack.json の `githooks_setup` があれば、その準備手順をそのスタックの入口の直前に走らせる。
 diff は conflict の各パスについて、既存（a/）と生成したもの（b/）の unified diff を書く。
 check-library はライブラリの誤りを `<種別>: <場所>` で 1 行ずつ書いて exit 1、無ければ何も書かず exit 0。
 answers の誤り・detect の ambiguous を answers が解いていない（`unresolved: <kind>`）・ライブラリの誤り・
@@ -168,6 +169,9 @@ def library_problems(library):
         githooks_dir = stack_dir / StackGithooksDir
         if githooks_dir.is_dir() and not (githooks_dir / StackGithooksEntry).is_file():
             problems.append(f"missing-githooks-entry: {stack_dir.name}/{StackGithooksDir}/{StackGithooksEntry}")
+        has_setup_without_githooks = "githooks_setup" in stack and not githooks_dir.is_dir()
+        if has_setup_without_githooks or not is_githooks_setup(stack.get("githooks_setup", [])):
+            problems.append(f"invalid-githooks-setup: {stack_dir.name}/stack.json")
     for name, stacks in sorted(owners.items()):
         if len(stacks) > 1:
             problems.append(f"duplicate-rule-file: rules/{name}（{', '.join(stacks)}）")
@@ -199,6 +203,11 @@ def is_ci_setup(value):
         return False
     tools_are_words = all(tool.split() == [tool] for tool in value)
     return tools_are_words and all(isinstance(steps, list) and all(is_ci_step(step) for step in steps) for steps in value.values())
+
+
+def is_githooks_setup(value):
+    """stack.json の githooks_setup（準備手順の 1 歩のリスト）か。"""
+    return isinstance(value, list) and all(is_ci_step(step) for step in value)
 
 
 def is_string_list(value):
@@ -334,16 +343,21 @@ def stack_githooks_files(library, stacks):
 
 
 class SelectedStackGithooks(NamedTuple):
-    """選んだスタックのうち `githooks/` の入口を持つもの 1 つと、その入口の書き出し先。"""
+    """選んだスタックのうち `githooks/` の入口を持つもの 1 つと、その入口の書き出し先と、CI で入口の前に走らせる準備手順。"""
 
     stack: str
     path: str
+    setup: list
 
 
 def stack_githooks_entries(library, stacks):
     """選んだスタックのうち `githooks/` の入口を持つものを、スタックの順に `SelectedStackGithooks` で返す。"""
     return [
-        SelectedStackGithooks(stack_dir.name, f"harness/githooks/{stack_dir.name}/{StackGithooksEntry}")
+        SelectedStackGithooks(
+            stack=stack_dir.name,
+            path=f"harness/githooks/{stack_dir.name}/{StackGithooksEntry}",
+            setup=read_stack(stack_dir).get("githooks_setup", []),
+        )
         for stack_dir in selected_stacks(library, stacks)
         if (stack_dir / StackGithooksDir / StackGithooksEntry).is_file()
     ]
@@ -362,13 +376,15 @@ def pre_push_stack_githooks(entries):
 
 
 def stack_githooks_steps(entries):
-    """stack-githooks.yml の checkout の後に置く、入口ごとにその入口を呼ぶ step を返す（entries の順）。
+    """stack-githooks.yml の checkout の後に置く、入口ごとにその準備手順と入口を呼ぶ step を返す（entries の順）。
 
     @param entries `stack_githooks_entries` が返す入口
     """
-    return "\n\n".join(
-        workflow_step(f"{entry.stack} の検査（{entry.path}）", f"bash {shlex.quote(entry.path)} </dev/null") for entry in entries
-    )
+    steps = []
+    for entry in entries:
+        steps.extend(workflow_step(step["name"], step["run"]) for step in entry.setup)
+        steps.append(workflow_step(f"{entry.stack} の検査（{entry.path}）", f"bash {shlex.quote(entry.path)} </dev/null"))
+    return "\n\n".join(steps)
 
 
 def render(text, values):

@@ -4,14 +4,8 @@
 # react を選んでいれば `rules/react/react.md`「effect」も)。
 #
 # 使い方: bash harness/githooks/typescript/added-lint-suppressions.sh   (引数は取らない)
-# base は次の順で決める。差分は base と HEAD の共通の祖先(merge-base)から HEAD まで。
-# 1. 環境変数 `PRE_PUSH_BASE` が空でなければそれ(commit として引けなければ検査できない。空文字は無いとみなす)
-# 2. `refs/remotes/origin/HEAD`
-# 3. `GIT_TERMINAL_PROMPT=0 git ls-remote --symref origin HEAD` が返す origin の既定のブランチの追跡ブランチ
-#    (`origin/HEAD` があれば ls-remote は呼ばない)。`origin/HEAD` が無いと push のたびに origin へ繋ぎ、ssh の passphrase や
-#    GUI の credential helper がプロンプトを出しうる。`git remote set-head origin --auto` を 1 度打てば ls-remote を通らなくなる
-# 4. どれも無い(origin が無い・HEAD に commit が無いを含む)なら、標準出力に
-#    `added-lint-suppressions: …飛ばします` の 1 行を出して exit 0
+# 差分は base と HEAD の共通の祖先(merge-base)から HEAD まで。base の順は同じフォルダの base-comparison.sh が持つ。
+# base が決まらなければ、標準出力に `added-lint-suppressions: …飛ばします` の 1 行を出して exit 0。
 # 足した抑制が無ければ何も出さずに exit 0。
 # あれば、見出し `足した lint の抑制` の下に `<根からのパス>:<行>: <行の中身>` を、パスのバイト順、同じファイルの中は行の順に
 # 並べて出し、exit 1。行の中身は前後から下の `key` と同じ字を落とす。パスにタブ・改行を含むファイルの順は保証しない。
@@ -19,7 +13,7 @@
 # 共通の祖先が見えない(浅い clone ならそう出す)/ 差分か blob を読めない)は、理由を `added-lint-suppressions: <理由>` で
 # 標準エラーへ出して exit 2。
 #
-# 手続きのスクリプトで、関数は検査できなかったときに終える補助と抑制の `key` を数える awk の補助。ファイル名は手続きの名前にする。
+# 手続きのスクリプトで、関数は抑制の `key` を数える awk の補助だけ。ファイル名は手続きの名前にする。
 #
 # 拾う綴り
 # - `biome-ignore`(`-all` / `-start` を含み、直後が `-end` のものは除く)・`eslint-disable`・`oxlint-disable`
@@ -66,53 +60,12 @@
 # shellcheck disable=SC2016
 set -uo pipefail
 
-# 検査できないことを理由とともに標準エラーへ出し、exit 2 で終える。
-#
-# @param $1 理由
-exit_unavailable() {
-  printf 'added-lint-suppressions: %s\n' "$1" >&2
+check_name=added-lint-suppressions
+here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || {
+  echo "$check_name: 検査の置き場へ移れません" >&2
   exit 2
 }
-
-if [ "$#" -ne 0 ]; then
-  exit_unavailable '引数は取りません(使い方: bash harness/githooks/typescript/added-lint-suppressions.sh)'
-fi
-
-top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit_unavailable 'git の作業ツリーの外では検査できません'
-CDPATH='' cd -- "$top" || exit_unavailable "$top へ移れません"
-
-skip_message='added-lint-suppressions: 比べる base が決まらないため飛ばします'
-
-base="${PRE_PUSH_BASE:-}"
-if [ -n "$base" ] && ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
-  exit_unavailable "PRE_PUSH_BASE の $base を commit として引けません"
-fi
-if ! git rev-parse --verify -q 'HEAD^{commit}' >/dev/null; then
-  echo "$skip_message(HEAD に commit がありません)"
-  exit 0
-fi
-if [ -z "$base" ] && git rev-parse --verify -q 'refs/remotes/origin/HEAD^{commit}' >/dev/null; then
-  base=refs/remotes/origin/HEAD
-fi
-if [ -z "$base" ]; then
-  default_ref="$(GIT_TERMINAL_PROMPT=0 git ls-remote --symref origin HEAD 2>/dev/null </dev/null |
-    awk '$1 == "ref:" && $3 == "HEAD" { print $2; exit }')"
-  tracking="refs/remotes/origin/${default_ref#refs/heads/}"
-  has_tracking=no
-  [ -n "$default_ref" ] && git rev-parse --verify -q "$tracking^{commit}" >/dev/null && has_tracking=yes
-  if [ "$has_tracking" = no ]; then
-    echo "$skip_message(PRE_PUSH_BASE が無く、origin の既定のブランチの追跡ブランチも見つかりません)"
-    exit 0
-  fi
-  base="$tracking"
-fi
-
-if ! merge_base="$(git merge-base "$base" HEAD 2>/dev/null)"; then
-  if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
-    exit_unavailable "$base と HEAD の共通の祖先が見えません(浅い clone です。履歴を深く取ってから走らせてください)"
-  fi
-  exit_unavailable "$base と HEAD の共通の祖先が見えません"
-fi
+source "$here/base-comparison.sh" || exit 2
 
 # Python の `str.strip()` が落とす 1 文字(拡張正規表現)。ASCII の字はブラケットに入れ、ASCII 以外の字は UTF-8 のバイト列を
 # `|` で並べる(ブラケットの中にマルチバイトの途中のバイトの範囲を書かない)。

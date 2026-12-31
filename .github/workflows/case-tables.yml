@@ -37,7 +37,7 @@ jobs:
           fetch-depth: 1
 
       - name: TS / JS の表が読む typescript
-        run: npm install -g --ignore-scripts typescript@6.0.2
+        run: npm install -g --ignore-scripts typescript@6.0.3
 
       # ubuntu-24.04 のイメージは rustfmt を持つが clippy を持たない（runner-images の Ubuntu2404-Readme「Rust Tools」）。
       - name: Rust の表が使う clippy と rustfmt

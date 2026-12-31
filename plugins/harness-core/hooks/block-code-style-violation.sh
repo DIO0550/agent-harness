@@ -14,8 +14,8 @@
 # - 引数を 4 つ以上取る関数を置く
 # - テストのファイルで、グルーピング(describe など)の中にグルーピングを置く
 #
-# 何を違反とみなすか・どのファイルを 1 ファイル 1 関数から外すか・どのファイルをテストとみなすかは、検出器 lib/code-style-violations.cjs(TS / JS)と
-# lib/python-code-style-violations.py(Python)・lib/rust-code-style-violations.py(Rust)の doc と定数だけが持つ。ここは拡張子で検出器を選び、入力を渡して、報告を deny の JSON にするだけ。
+# 何を違反とみなすか・どのファイルを 1 ファイル 1 関数から外すか・どのファイルをテストとみなすかは、../library/typescript/githooks/code-style-violations-of.cjs(TS / JS。
+# 検出器 lib/code-style-violations.cjs が読み、push 前の検査と共有する)と検出器 lib/python-code-style-violations.py(Python)・lib/rust-code-style-violations.py(Rust)の doc と定数だけが持つ。ここは拡張子で検出器を選び、入力を渡して、報告を deny の JSON にするだけ。
 #
 # TS / JS の構文解析には対象リポジトリに入っている `typescript` を使い、Python は python3 の `ast` を、Rust は python3 で書いた字句解析を使う。検出器を走らせる処理系
 # (node / python3)が使えない・`typescript` が見つからないなら通し、検出器が異常終了したら止める(`block-issue-assign.sh` と同じ非対称)。
@@ -29,7 +29,7 @@ python_detector="$hook_dir/lib/python-code-style-violations.py"
 rust_detector="$hook_dir/lib/rust-code-style-violations.py"
 rust_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.rs"'
 python_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.py"'
-# 綴りの一覧は検出器の `ScriptKindByExtension` より広くてよい(検出器が絞る)。
+# 綴りの一覧は ../library/typescript/githooks/script-kind-name-of.cjs の `ScriptKindByExtension` より広くてよい(検出器が絞る)。
 script_path_pattern='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\.([cm]?[jt]s|[jt]sx)"'
 
 # 入力のパスの拡張子から、検出器を走らせる処理系を書く。

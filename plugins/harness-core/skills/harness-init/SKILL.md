@@ -215,14 +215,19 @@ echo hook-canary
 
 - `pre-push` の「<コマンド> が無いため飛ばします」は、その検査が走らなかったことを示す。渡すときに書く
 - `pre-push` の library のスタックの検査（`harness/githooks/<スタック>/pre-push-checks.sh`）が落ちたら、そのスタックの規範
-  （`rules/<スタック>/<スタック>.md`）に合わない箇所が既存のコードにある。直すか、`harness/githooks/pre-push` からそのスタックの 2 行
+  （`rules/<スタック>/<スタック>.md`。typescript のコード規約の検査は、共通の規範 `rules/naming/naming.md`・`rules/coding/coding.md`・`rules/testing/testing.md`）に合わない箇所が既存のコードにある。直すか、`harness/githooks/pre-push` からそのスタックの 2 行
   （`echo "pre-push: <スタック> の検査…"` と `bash harness/githooks/<スタック>/pre-push-checks.sh </dev/null`）と
-  `.github/workflows/stack-githooks.yml` のそのスタックの step を外すかを人に渡す
+  `.github/workflows/stack-githooks.yml` のそのスタックの step（準備手順の step があれば一緒に）を外すかを人に渡す
   （勝手に直さない・外さない）。外すとそのスタックの検査がすべて走らなくなる。外した後、`harness-sync` がテンプレートの変更か、
   入口を持つスタックの顔ぶれの変更で `pre-push` を `both-changed` として出すと（検査のスクリプトの中身の変更では出ない）、新しい生成物の側にはこの 2 行が戻った形で出る（外したままにするなら、
   手で取り込むときに 2 行を入れない）。`stack-githooks.yml` の step だけを外すと pre-push では走り続ける。外した後に `harness-sync` が
   `stack-githooks.yml` を `both-changed` として出すと、新しい生成物の側にはその step が戻った形で出る（外したままにするなら、手で取り込むときに
   step を入れない）
+- `harness/githooks/typescript/` を書き出したら、次の 2 つを人に渡す（設定は勝手に変えない）
+  - 対象リポジトリの ESLint・Prettier・Biome・TypeScript の `checkJs` が `harness/githooks/typescript/*.cjs` を見るなら、対象から外すか。
+    外さないと、書き出したファイルに指摘が出うる（直すと `harness-sync` で `both-changed` になりうる）
+  - 生成したコードは `linguist-generated`、取り込んだコードは `linguist-vendored` を `.gitattributes` に書けば、コード規約の検査から外せる。
+    フォルダは `dist/** linguist-generated` の形で書く（`dist/` では中のファイルに効かない）
 - `echo hook-canary` は、プラグインのフックが発火するセッションなら拒否される。拒否されなければ、
   プラグインがまだ効いていない(Step 8 の「新しいセッション」)
 - [依存の公開からの期間](release-age.md)の手順で、道具ごとの判定を控える
