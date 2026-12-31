@@ -61,7 +61,7 @@ gh api 'repos/{owner}/{repo}/issues?state=open&per_page=100' --paginate --jq '.[
 | 3 | `観点` | 既存スキルの手順、または検証エージェントの観点 | 実装前・検証時に気づける観点 |
 | 4 | `rules` | 規範の追記、または表現の修正 | 判断基準がどこにも書かれていない / 書いてあるが読まれていない |
 
-**層 1 の中では linter の設定を最初に確かめる。** 1 つの設定変更が既存の配線(編集後 lint・push 前 lint・CI)にそのまま乗り、3 点へ同時に効く。自前スクリプトは 3 層それぞれに配線が要る(agent-harness に置く自前の検査は `${CLAUDE_PLUGIN_ROOT}/hooks/lib/` に置いて 3 層で共有する)。**リポジトリの構造を読まないと判定できない**ものは linter では書けない(実測は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`)ので、自前スクリプトへ降りる。
+**層 1 の中では linter の設定を最初に確かめる。** 1 つの設定変更が既存の配線(編集後 lint・push 前 lint・CI)にそのまま乗り、3 点へ同時に効く。自前スクリプトは 3 層それぞれに配線が要る(置き場所は `placement.md`「層ごとの置き場所」)。**リポジトリの構造を読まないと判定できない**ものは linter では書けない(実測は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`)ので、自前スクリプトへ降りる。
 
 **`rules` は読み手の記憶に頼るのでいちばん弱い。** ここへ落とすのは 1〜3 が使えないと確かめたときだけにする。**Claude Code のフックだけを 1 段目として数えない**(発火しない実行環境がある / `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`)。「フック化は不成立」と書くときは、**linter 設定・自前スクリプトのどちらも確かめた**うえで書く(確かめずに降りると弱い層へ偏り続ける)。
 
@@ -108,7 +108,7 @@ bash harness/records/count.sh --ratchet
 
 超えるなら、**足す前に同量の削り先を出す**。出せないなら、その追加は規範ではなく判例(同じ観点フォルダの `case-law.md`)・観点・フックのどれかに置く。
 
-**判例に落とすものの判断軸: 別のリポジトリへ持っていって意味が通るか。** 通らないもの(NG/OK の実例・このリポジトリ固有のシンボル名・PR 番号への言及)は同じ観点フォルダの `case-law.md` へ。
+判例に落とすもの(実例・経緯・PR 番号への言及)の判断軸は `rules/process/rule-upkeep.md`「規範と判例を分ける」。
 
 ### 2b. 介入済みで、介入後に 2 回再発 → 層を 1 つ上げる
 
@@ -138,7 +138,7 @@ bash harness/records/count.sh --ratchet
 - フックが誤って止めると実装者はエスケープハッチを探すようになり、**フック全体が信用されなくなる**(経緯は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`「例外」)
 - 迷ったら**既存のフックが何を見ているか**を読む。対象を絞れる(「`test()` ブロックの中だけ」など)なら成立する。絞れないなら成立しない
 - **弱める(報告に留める / 追加行だけに絞る)前に、`--all` 相当で件数を数えて、埋められるなら埋める。** 埋めれば絞る理由そのものが消える。弱めるなら、その理由といつ強められるかを、agent-harness に置く検査は `${CLAUDE_PLUGIN_ROOT}/hooks/README.md`、対象リポジトリに置く検査は `harness/githooks/README.md` へ書く
-- 足したら配線も更新する。git hooks は `harness/githooks/`、Claude Code のフックは、対象リポジトリに置くなら `.claude/settings.json`、agent-harness に置くなら `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` と `${CLAUDE_PLUGIN_ROOT}/hooks/README.md` の表と配線の判定表(`${CLAUDE_PLUGIN_ROOT}/hooks/lib/hooks-wiring-cases.sh`)。`hooks.json` の変更は次のセッションから効く
+- 足したら配線も更新する。git hooks は、対象リポジトリに置くなら `harness/githooks/`、agent-harness に置くなら `library/<スタック>/githooks/` か `scaffold/templates/`。Claude Code のフックは、対象リポジトリに置くなら `.claude/settings.json`、agent-harness に置くなら `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` と `${CLAUDE_PLUGIN_ROOT}/hooks/README.md` の表と配線の判定表(`${CLAUDE_PLUGIN_ROOT}/hooks/lib/hooks-wiring-cases.sh`)。`hooks.json` の変更は次のセッションから効く
 - **配線には「人が踏む手順」も含める**(`分類: harness-process-drift`)。CI(`.github/`)だけが走らせる検査は、push 前に走らせられるなら `harness/githooks/pre-push` へも足し、どちらでも `harness/githooks/README.md`「何が走るか」に書く。足さないと CI で落ちて初めて存在を知る。手順そのものを書き換えたら、**その手順を呼ぶ側**(ルーティンの起動プロンプト等)が古い段取り・古いフラグを指していないかも確かめる
 
 ### 新しいスキルを作る / 作らない
