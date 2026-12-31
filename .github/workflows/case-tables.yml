@@ -1,9 +1,13 @@
 # 判定表を CI でも走らせる。手元の pre-push は python3 / jq が無いと判定表を飛ばし、判定表が道具やロケールの欠けで飛ばす行も skip で通すので、
 # ここで飛ばさずに走らせる（何が走るかは harness/githooks/README.md「何が走るか」）。
 #
+# - 対象ごとにジョブを分ける。どこの表が落ちたかがジョブ名で分かる。まとまりの一覧と、どの表がどのまとまりに入るかは
+#   harness/githooks/run-case-tables.sh が持ち、ジョブの過不足は harness/githooks/failed-checks-cases.sh が落とす
+# - 「道具の版」には、そのジョブの表が使う道具だけを並べる。無い道具があればここで落ちる（run: の既定のシェルは bash -e）。
+#   パイプを置くと pipefail が無く、道具が無くても通る
 # - harness.yml には足さない。harness.yml は scaffold/templates の写しと同一であることを drift-cases.sh が照合し、
 #   書き出し先の取り込み側にはプラグインの判定表が無い
-# - issue-flow-kind-real-gh-cases.sh は run-case-tables.sh に入れず、ここでだけ走らせる（理由は
+# - issue-flow-kind-real-gh-cases.sh は run-case-tables.sh に入れず、ここの hooks のジョブでだけ走らせる（理由は
 #   plugins/harness-core/hooks/README.md「配線」の表）
 # - 必須チェックへの登録はリポジトリ設定で、ここからは変えられない。登録したらジョブ名を変えない
 #
@@ -21,15 +25,47 @@ concurrency:
 permissions:
   contents: read
 
+# 判定表が道具やロケールの欠けで飛ばす行を skip ではなく NG にする条件（case-table.sh の report_unrunnable）。
+# ランナーの既定の環境変数に任せず、判定がこの値に依ることをここで見せる。
+env:
+  CI: "true"
+
 jobs:
-  case-tables:
-    name: 判定表
+  hooks:
+    name: 判定表（フック）
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    # 判定表が道具やロケールの欠けで飛ばす行を skip ではなく NG にする条件（case-table.sh の report_unrunnable）。
-    # ランナーの既定の環境変数に任せず、判定がこの値に依ることをここで見せる。
-    env:
-      CI: "true"
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      # ubuntu-24.04 のイメージは rustfmt を持つが clippy を持たない（runner-images の Ubuntu2404-Readme「Rust Tools」）。
+      - name: Rust の表が使う clippy と rustfmt
+        run: rustup component add clippy rustfmt
+
+      - name: 道具の版
+        run: |
+          python3 --version
+          jq --version
+          cargo --version
+          cargo clippy --version
+          cargo fmt --version
+          localedef --version
+          gh --version
+          openssl version
+
+      - name: 判定表
+        run: bash harness/githooks/run-case-tables.sh hooks
+
+      - name: 実物の gh で確かめる Issue の作業の種類の判定表
+        run: bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases.sh
+
+  code-style:
+    name: 判定表（コード規約）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -39,34 +75,99 @@ jobs:
       - name: TS / JS の表が読む typescript
         run: npm install -g --ignore-scripts typescript@6.0.2
 
-      # ubuntu-24.04 のイメージは rustfmt を持つが clippy を持たない（runner-images の Ubuntu2404-Readme「Rust Tools」）。
-      - name: Rust の表が使う clippy と rustfmt
-        run: rustup component add clippy rustfmt
+      - name: 道具の版
+        run: |
+          python3 --version
+          jq --version
+          node --version
+          tsc --version
+          localedef --version
+          npm --version
+
+      - name: 判定表
+        run: bash harness/githooks/run-case-tables.sh code-style
+
+  scaffold:
+    name: 判定表（harness-init）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: 道具の版
+        run: |
+          python3 --version
+          jq --version
+
+      - name: 判定表
+        run: bash harness/githooks/run-case-tables.sh scaffold
+
+  library:
+    name: 判定表（library）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: 道具の版
+        run: |
+          python3 --version
+          jq --version
+          cargo --version
+          locale --version
+
+      - name: 判定表
+        run: bash harness/githooks/run-case-tables.sh library
+
+  skills:
+    name: 判定表（スキル）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
 
       # 版は diff-line-mutations-cases.sh の期待を実測した版。上げるときは表を回し、期待と表の冒頭の版を直す。
       - name: 差分の行の変異の表が使う cargo-mutants
         run: cargo install cargo-mutants --version 27.1.0 --locked
 
-      # 無い道具があればここで落ちる（run: の既定のシェルは bash -e）。パイプを置くと pipefail が無く、道具が無くても通る。
       - name: 道具の版
         run: |
-          echo "CI=$CI"
           python3 --version
           jq --version
+          cargo --version
+          cargo mutants --version
           node --version
           google-chrome --version
-          tsc --version
-          gh --version
-          openssl version
-          localedef --version
-          shellcheck --version
-          cargo --version
-          cargo clippy --version
-          cargo fmt --version
-          cargo mutants --version
 
       - name: 判定表
-        run: bash harness/githooks/run-case-tables.sh
+        run: bash harness/githooks/run-case-tables.sh skills
 
-      - name: 実物の gh で確かめる Issue の作業の種類の判定表
-        run: bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases.sh
+  checks:
+    name: 判定表（検査の仕組み）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: 道具の版
+        run: |
+          python3 --version
+          jq --version
+          shellcheck --version
+          localedef --version
+          npm --version
+
+      - name: 判定表
+        run: bash harness/githooks/run-case-tables.sh checks

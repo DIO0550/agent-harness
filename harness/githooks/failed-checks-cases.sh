@@ -3,6 +3,7 @@
 # 落ちた検査があるときに、`pre-push` と `run-case-tables.sh` がどこまで走り、最後に何を並べて終わるかの判定表。
 # 本物の `pre-push`・`run-case-tables.sh`・`failed-checks.sh` を一時リポジトリに写し、そこから呼ばれるスクリプトと道具は
 # 偽物に差し替えて走らせる。
+# `run-case-tables.sh` にまとまりの名前を渡したときに走る表と、`.github/workflows/case-tables.yml` のジョブが渡す名前の過不足も見る。
 #
 # 使い方: bash harness/githooks/failed-checks-cases.sh(agent-harness のリポジトリルートから)
 # 出力が `ok` だけなら期待どおり。
@@ -205,5 +206,70 @@ guard_after_failure="$(bash -c '
   echo 続いた
 ' _ "$repo_root/harness/githooks/failed-checks.sh" 2>/dev/null | tail -n 1)"
 report_case "続いた" "$guard_after_failure" "前の検査が落ちていても、番人が通れば止めない"
+
+# `run-case-tables.sh` を引数付きで呼ぶスクリプトを、一時リポジトリの `harness/githooks/with-arguments.sh` に置く。
+# `run_script` と `ending_of` は引数を渡せないので、これを走らせるスクリプトとして渡す。
+#
+# @param $@ `run-case-tables.sh` へ渡す引数(1 つ以上)
+place_call_with_arguments() {
+  { printf 'exec bash harness/githooks/run-case-tables.sh' && printf ' %q' "$@"; } \
+    >"$repo/harness/githooks/with-arguments.sh" || exit 1
+}
+
+# 直前に走らせたスクリプトの出力から、番人のほかの検査の見出しを書く。
+#
+# @returns 1 行に 1 つの見出し。重なりは残す
+headings_except_guards() {
+  grep '^pre-push: ' "$work/output" |
+    grep -vxF -e 'pre-push: 呼び出し元の git の環境変数が渡ったときの判定表' -e 'pre-push: 一時フォルダを作れないときの判定表'
+}
+
+place_call_with_arguments 知らない名前
+report_case "exit=2 走った表=0 一覧=無し" "$(ending_of with-arguments.sh "")" \
+  "知らないまとまりの名前を渡すと、表を 1 つも走らせずに 2 で終わる"
+script_groups="$(sed -nE 's/^使い方: run-case-tables\.sh \[(.*)\]$/\1/p' "$work/output" | tr '|' '\n' | LC_ALL=C sort | paste -sd/ -)"
+
+place_call_with_arguments ""
+report_case "exit=2 走った表=0 一覧=無し" "$(ending_of with-arguments.sh "")" \
+  "まとまりの名前に空文字を渡すと、表を 1 つも走らせずに 2 で終わる"
+
+place_call_with_arguments hooks checks
+report_case "exit=2 走った表=0 一覧=無し" "$(ending_of with-arguments.sh "")" \
+  "まとまりの名前を 2 つ渡すと、表を 1 つも走らせずに 2 で終わる"
+
+case_tables_workflow="$repo_root/.github/workflows/case-tables.yml"
+mapfile -t ci_groups < <(sed -nE 's/^ *run: bash harness\/githooks\/run-case-tables\.sh *//p' "$case_tables_workflow" | LC_ALL=C sort)
+report_case "$(printf '%s\n' "${ci_groups[@]}" | paste -sd/ -)" "${script_groups:-無し}" \
+  "CI のジョブが渡すまとまりと、run-case-tables.sh の使い方に出るまとまりが、過不足なく一致する"
+
+run_script run-case-tables.sh ""
+headings_except_guards | LC_ALL=C sort >"$work/headings-of-all"
+: >"$work/headings-by-group"
+# まとまりは、CI が実際に渡す名前で確かめるため、使い方の出力ではなく CI のジョブから取る。
+for group in "${ci_groups[@]}"; do
+  place_call_with_arguments "$group"
+  run_script with-arguments.sh ""
+  headings_except_guards >>"$work/headings-by-group"
+done
+LC_ALL=C sort -o "$work/headings-by-group" "$work/headings-by-group"
+report_case "見出し=$(grep -c '' "$work/headings-of-all") 食い違い=0" \
+  "見出し=$(grep -c '' "$work/headings-by-group") 食い違い=$(diff "$work/headings-of-all" "$work/headings-by-group" | grep -c '^[<>]')" \
+  "まとまりごとに走る検査を合わせると、番人のほかは、引数無しで走る検査と過不足も重なりも無く一致する"
+
+reported_before_guards="$cases_reported"
+for group in "${ci_groups[@]}"; do
+  place_call_with_arguments "$group"
+  report_case "exit=1 走った表=1 一覧=呼び出し元の git の環境変数が渡ったときの判定表$stopped" \
+    "$(ending_of with-arguments.sh "$git_env_guard")" \
+    "まとまり $group でも、git の環境変数の番人が落ちれば残りを走らせない"
+  report_case "exit=1 走った表=2 一覧=一時フォルダを作れないときの判定表$stopped" \
+    "$(ending_of with-arguments.sh "$temp_dir_guard")" \
+    "まとまり $group でも、一時フォルダの番人が落ちれば残りを走らせない"
+done
+report_cases_ran "まとまりごとの番人" "$reported_before_guards"
+
+real_gh_run=無
+! grep -qE '^ *run: bash plugins/harness-core/hooks/lib/issue-flow-kind-real-gh-cases\.sh$' "$case_tables_workflow" || real_gh_run=有
+report_case 有 "$real_gh_run" "CI が実物の gh の表も走らせる"
 
 exit "$cases_failed"
