@@ -2857,6 +2857,15 @@ report_case invalid-githooks-setup \
   "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"githooks_setup":[{"name":"入口が無い","run":"true"}]}')")" \
   "githooks/ が無いのに githooks_setup を持てば invalid-githooks-setup"
 
+new_repo
+write_detected_stacks '["broken"]'
+githooks_action_step="{\"name\":\"検査の道具の準備\",\"uses\":\"actions/setup-node@$pinned_sha\",\"version\":\"v1.2.3\",\"with\":{\"a\":\"x\"}}"
+run_scaffold apply \
+  "$(invalid_githooks_setup_library_with "{\"name\":\"broken\",\"rules\":[],\"githooks_setup\":[$githooks_action_step]}")" >/dev/null
+report_case "{\"uses\":\"actions/setup-node@$pinned_sha # v1.2.3\",\"with\":{\"a\":\"x\"}}" \
+  "$(workflow_steps_of stack-githooks.yml action '検査の道具の準備')" \
+  "githooks_setup の action の歩は、stack-githooks.yml でも版のコメントを添えた uses と with になる"
+
 report_case missing-githooks-entry "$(problem_kinds_of "$entryless_library")" \
   "githooks/ を持つのに pre-push-checks.sh が無いスタックがあれば check-library は missing-githooks-entry"
 

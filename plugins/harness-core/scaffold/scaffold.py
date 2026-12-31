@@ -444,7 +444,7 @@ def stack_githooks_steps(entries):
     """
     steps = []
     for entry in entries:
-        steps.extend(workflow_step(step["name"], step["run"]) for step in entry.setup)
+        steps.extend(workflow_setup_step(step) for step in entry.setup)
         steps.append(workflow_step(f"{entry.stack} の検査（{entry.path}）", f"bash {shlex.quote(entry.path)} </dev/null"))
 
     return "\n\n".join(steps)
