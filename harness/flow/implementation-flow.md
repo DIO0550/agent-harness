@@ -11,7 +11,8 @@
 ## フェーズ 3・5: テストは判定表
 
 `feature.md`・`bugfix.md` のテストは判定表（`*-cases.sh`）。プラグイン・`.github/scripts/`・`harness/githooks/` の表は、
-`harness/githooks/pre-push` が呼ぶ `harness/githooks/run-case-tables.sh` へ足す。
+`harness/githooks/pre-push` が呼ぶ `harness/githooks/run-case-tables.sh` の、合うまとまりの枝へ足す。
+新しいまとまりを足すなら、`.github/workflows/case-tables.yml` にそのジョブも足す。
 
 ## `refactor.md`「書き換えない範囲」の 2 つのコマンド
 
