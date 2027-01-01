@@ -63,7 +63,14 @@ MacosStackChecksPath = ".github/workflows/stack-checks-macos.yml"
 # macOS にしか無いツール。検査コマンドは MacosStackChecksPath で走らせる
 MacosTools = frozenset({"xcodebuild"})
 StackGithooksWorkflowPath = ".github/workflows/stack-githooks.yml"
-CiStepKeys = {"name", "run"}
+CiRunStepKeys = {"name", "run"}
+CiActionStepKeys = {"name", "uses", "version"}
+OfficialActionOwners = frozenset({"actions", "github"})
+# 例外として認めた、公式以外の action。足す条件は rules/process/github-actions.md
+ExceptionActions = frozenset({"pnpm/action-setup", "oven-sh/setup-bun"})
+PinnedActionPattern = re.compile(r"(?P<action>(?P<owner>[A-Za-z0-9-]+)/[A-Za-z0-9._-]+)@[0-9a-f]{40}")
+ActionVersionPattern = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
+ActionInputNamePattern = re.compile(r"[A-Za-z0-9_-]+")
 ActionsExpressionOpener = "${{"
 NoCheckCommands = "# 検査コマンドは無い（harness-init で検出・指定されなかった）"
 StackGithooksDir = "githooks"
@@ -192,10 +199,47 @@ def is_ci_run(run):
     return isinstance(run, str) and run != "" and not run[0].isspace() and not has_actions_expression(run)
 
 
+def is_allowed_ci_action(uses):
+    """準備手順の `uses`（`<owner>/<repo>@<40 桁の commit SHA>` の、公式か `ExceptionActions` の action）か。"""
+    pinned = PinnedActionPattern.fullmatch(uses) if isinstance(uses, str) else None
+    if pinned is None:
+        return False
+    is_official = pinned["owner"] in OfficialActionOwners
+    is_exception = pinned["action"] in ExceptionActions
+    return is_official or is_exception
+
+
+def is_ci_action_inputs(value):
+    """action に渡す `with`（入力の名前から 1 行の文字列への、空でない object）か。
+
+    値の `${{` は弾かない（理由は library/README.md「形式」）。
+    """
+    has_inputs = isinstance(value, dict) and len(value) > 0
+    if not has_inputs:
+        return False
+    has_input_names = all(ActionInputNamePattern.fullmatch(name) for name in value)
+    return has_input_names and all(is_one_line(text) for text in value.values())
+
+
+def is_ci_action_step(step):
+    """action を呼ぶ 1 歩（`uses`・その版の `version`・任意の `with`）の、`name` 以外が正しいか。"""
+    if set(step) - {"with"} != CiActionStepKeys:
+        return False
+    version = step["version"]
+    has_version = isinstance(version, str) and ActionVersionPattern.fullmatch(version) is not None
+    has_valid_inputs = "with" not in step or is_ci_action_inputs(step["with"])
+    return has_version and has_valid_inputs and is_allowed_ci_action(step["uses"])
+
+
 def is_ci_step(step):
-    """CI の準備手順の 1 歩（`${{` を含まない 1 行の `name` と、`is_ci_run` を満たす `run` の 2 つだけを持つ object）か。"""
-    has_keys = isinstance(step, dict) and set(step) == CiStepKeys
-    return has_keys and is_one_line(step["name"]) and not has_actions_expression(step["name"]) and is_ci_run(step["run"])
+    """CI の準備手順の 1 歩（`${{` を含まない 1 行の `name` と、`is_ci_run` を満たす `run` か action の呼び出しのどちらか一方だけを持つ object）か。"""
+    name = step.get("name") if isinstance(step, dict) else None
+    has_name = is_one_line(name) and not has_actions_expression(name)
+    if not has_name:
+        return False
+    if set(step) == CiRunStepKeys:
+        return is_ci_run(step["run"])
+    return is_ci_action_step(step)
 
 
 def is_ci_setup(value):
@@ -307,9 +351,26 @@ def workflow_step(name, run):
     return f"      - name: {json.dumps(name, ensure_ascii=False)}\n        run: |\n{body}"
 
 
+def workflow_action_step(step):
+    """action を呼ぶ準備手順の 1 歩を、`version` を `uses:` の隣のコメントにした step にして、steps の下の字下げで返す。"""
+    lines = [
+        f"      - name: {json.dumps(step['name'], ensure_ascii=False)}",
+        f"        uses: {step['uses']} # {step['version']}",
+    ]
+    if "with" in step:
+        lines.append("        with:")
+        lines.extend(f"          {name}: {json.dumps(text, ensure_ascii=False)}" for name, text in step["with"].items())
+    return "\n".join(lines)
+
+
+def workflow_setup_step(step):
+    """準備手順の 1 歩を、GitHub Actions の step にして返す。"""
+    return workflow_action_step(step) if "uses" in step else workflow_step(step["name"], step["run"])
+
+
 def stack_check_steps(steps, commands):
     """検査コマンドを走らせるワークフローの、checkout の後に置く step を返す。"""
-    setup = [workflow_step(step["name"], step["run"]) for step in steps]
+    setup = [workflow_setup_step(step) for step in steps]
     checks = [workflow_step(command, command) for command in commands]
     return "\n\n".join(setup + checks)
 
@@ -383,7 +444,7 @@ def stack_githooks_steps(entries):
     """
     steps = []
     for entry in entries:
-        steps.extend(workflow_step(step["name"], step["run"]) for step in entry.setup)
+        steps.extend(workflow_setup_step(step) for step in entry.setup)
         steps.append(workflow_step(f"{entry.stack} の検査（{entry.path}）", f"bash {shlex.quote(entry.path)} </dev/null"))
 
     return "\n\n".join(steps)

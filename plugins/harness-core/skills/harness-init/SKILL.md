@@ -65,6 +65,15 @@ cat .git/harness-init/detect.json
      `xcodebuild` のコマンド(下の「`xcodebuild` のコマンドの形」)を書く。CI では `stack-checks-macos.yml`(macOS の runner)で走る。pre-push では Mac 以外は飛ばす
    - Maven・Gradle の検査は、CI ではルートの `.java-version` の JDK(無ければ runner の既定。`ubuntu-24.04` では 17)、pre-push では
      手元の JDK で走る。CI の版を決めたいなら `.java-version` を置く
+   - npm・pnpm・yarn・bun の検査は、CI ではルートの lockfile から依存を入れた後に走る。`package.json` と食い違えば落ちる。
+     lockfile が無いと、npm・pnpm・yarn 2 以降は落ち、yarn 1 と bun は版を固定しないまま通るので、コミットしてあるかを確かめる
+     - yarn・bun は、ルートの `package.json` の `packageManager` に版を書く(`"yarn@4.11.0"` の形)。pnpm は同じ `package.json` の
+       `devEngines.packageManager`(`name` が `pnpm` で `version` があれば優先)か `packageManager` に書く。無ければ CI は落ちる
+     - Node は、ルートの `.nvmrc`・`.node-version`・`package.json` のうち先にあるファイルの版を使う。そこに版が無ければ runner の既定。bun の検査では選ばず、runner の既定のまま
+     - ルートの lockfile で依存が入らない package の検査(workspace に入っていない `web/` への `npm --prefix web run test` など)は、CI で落ちる。次から選んでもらう。はじめの 2 つはルートの `package.json` と lockfile が要る
+       - その package をルートの workspace に入れる
+       - ルートの script の中でその package の依存も入れ(`npm --prefix web ci && npm --prefix web run test`)、その script を検査コマンドにする
+       - `check_commands` から外す(pre-push でも走らなくなる)
 4. Issue の `flow:*` ラベル(`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)を
    作るか(作るのは Step 8 で人が行う)
 
@@ -250,7 +259,8 @@ echo hook-canary
    - テストの置き場が `.github/scripts/check-first-stage-tests.sh` の `test_paths` に当たらなければ、`harness/flow/test-paths.txt` に
      glob を 1 行ずつ足す(足さないと、第 1 工程のテストが見つからずに落ちる)
    - 公式以外の action と SHA で固定していない action を、GitHub の設定で止める。[GitHub Actions の許可の設定](actions-policy.md)の「公開か非公開かを見る」「止まりうるものを調べる」を走らせ、「渡す」に書いたものを渡す
-     (設定を変えるのは人)。宛先は Step 2 の `detect.json` の `github` で、`null` なら人にリポジトリを聞く
+     (設定を変えるのは人)。宛先は Step 2 の `detect.json` の `github` で、`null` なら人にリポジトリを聞く。
+     `stack-checks.yml` に `pnpm/action-setup` か `oven-sh/setup-bun` を書き出したときは、push して CI を走らせる前に設定を済ませてもらう(許されていないと CI が止まる)
    - Step 3 で作ると答えたなら `flow:*` の 5 つのラベル(Step 3 の 4 に並べたもの)を作る。宛先は Step 2 の `detect.json` の `github`
      (`<owner>/<repo>`)で、ラベルごとに `gh api repos/<github>/labels -f name=flow:feature` の形で作る。
      `github` が `null`(origin が GitHub でない・無い)なら宛先が決まらないので、人にリポジトリを聞く

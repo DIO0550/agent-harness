@@ -19,9 +19,15 @@ library/<スタック>/
 - `name` はフォルダ名と同じにする
 - `rules` は `rules/` の下の `.md` の `rules/` からの相対パスと過不足なく揃える（`scaffold.py check-library` が `rules-list-mismatch` を出す）
 - `rules/` からの相対パスはスタックをまたいで重ねない（同じく `duplicate-rule-file`）
-- `ci_setup` は任意で、`{"<ツール>":[{"name":"…","run":"…"}]}` の形で持つ。ツールは検査コマンドの先頭の語（半角空白の前で切る。`FOO=1 cargo test` は `FOO=1`、`./gradlew check` は `./gradlew` になり、環境変数の前置きや `cd … &&` を付けたコマンドは準備手順を引けない）。1 歩は `name` と `run` だけを持ち、`uses:` は書かない。空のリストは「runner にあり、準備が要らない」を表す。形が合わなければ `scaffold.py check-library` が `invalid-ci-setup` を出す
-- `githooks_setup` は任意で、`[{"name":"…","run":"…"}]` の形で持つ。`githooks/` の検査が使う道具を CI の runner へ入れる準備手順で、`.github/workflows/stack-githooks.yml` のそのスタックの入口の直前に、並べた順で走る（pre-push では走らない）。1 歩の形は `ci_setup` の歩と同じ。形が合わないか、`githooks/` が無いのに持てば `scaffold.py check-library` が `invalid-githooks-setup` を出す
-- 歩の `run` は空にせず、1 文字目を空白にしない（`run: |` の字下げとして読まれ、ワークフローが YAML として読めなくなる）。1 文字目の改行も同じく弾く（YAML は壊さないが、条件を「1 文字目が空白文字でない」の 1 つに保つため）。`name`・`run` には `${{` を書かない（Actions が式として展開する）。どれも、`ci_setup` なら `invalid-ci-setup`、`githooks_setup` なら `invalid-githooks-setup` になる
+- `ci_setup` は任意で、`{"<ツール>":[<歩>,…]}` の形で持つ。ツールは検査コマンドの先頭の語（半角空白の前で切る。`FOO=1 cargo test` は `FOO=1`、`./gradlew check` は `./gradlew` になり、環境変数の前置きや `cd … &&` を付けたコマンドは準備手順を引けない）。空のリストは「runner にあり、準備が要らない」を表す。形が合わなければ `scaffold.py check-library` が `invalid-ci-setup` を出す
+- `githooks_setup` は任意で、`[<歩>,…]` の形で持つ。`githooks/` の検査が使う道具を CI の runner へ入れる準備手順で、`.github/workflows/stack-githooks.yml` のそのスタックの入口の直前に、並べた順で走る（pre-push では走らない）。形が合わないか、`githooks/` が無いのに持てば `scaffold.py check-library` が `invalid-githooks-setup` を出す
+- `ci_setup` と `githooks_setup` の 1 歩は、次の 2 つの形のどちらか。ほかのキーは足せない
+  - `{"name":"…","run":"…"}`
+  - `{"name":"…","uses":"<owner>/<repo>@<40 桁の commit SHA>","version":"v1.2.3","with":{"<入力>":"<値>"}}`。使える action は公式（`actions/*`・`github/*`）と、`scaffold.py` の `ExceptionActions` にあるものだけ。`version` はその SHA の版で、生成物では `uses:` の隣のコメントになる。`with` は要るときだけ書き、値は 1 行の文字列にする
+- `run` は空にせず、1 文字目を空白にしない（`run: |` の字下げとして読まれ、ワークフローが YAML として読めなくなる）。1 文字目の改行も同じく弾く（YAML は壊さないが、条件を「1 文字目が空白文字でない」の 1 つに保つため）。`name`・`run` には `${{` を書かない（Actions が式として展開する）。歩の形が合わなければ、`ci_setup` なら `invalid-ci-setup`、`githooks_setup` なら `invalid-githooks-setup` になる
+- `with` の値には `${{` を書いてよい。シェルのコードに展開される `run` と違い、setup 系の action は入力を値として読む。入力をコードとして走らせる action（`actions/github-script` の `script` など）の値には書かない（`check-library` は見分けない）
+- `typescript` の `ci_setup`（npm・pnpm・yarn・bun）が入れる依存は、ルートの lockfile のものだけ。それで依存が入らない package の検査は CI で落ちる（選べる直し方は `harness-init` スキルの Step 3）
+- setup 系の action のキャッシュは切る。準備手順を置くワークフロー（`stack-checks.yml`・`stack-checks-macos.yml`・`stack-githooks.yml`）は `pull_request` だけで走り、PR で保存したキャッシュは別の PR から使えない
 - 準備手順と検査コマンドの `run` は Actions の既定のシェル（`bash -e`）で走り、途中の行が失敗すればそこで止まる。pre-push は同じ検査コマンドを `-e` 無しの `bash -c` で走らせるので、`;` でコマンドをつないだ検査コマンドは、途中の失敗が pre-push では最後のコマンドの結果に隠れ、CI では落ちる、と動きが分かれうる
 - `common` は `rules/` を観点フォルダ `rules/<観点>/` に分け、ほかのスタックは `rules/<スタック>/` の 1 つだけを持つ。どちらも規範の `.md` と、判例の空の枠 `case-law.md`（自分だけを `paths:` に持つ）を並べる。スタックを足すときも 2 本とも置く（`drift-cases.sh` が見る）
 - スタックの `rules/<スタック>/<スタック>.md` は先頭に frontmatter の `paths:` を持ち、合うファイルを触ったときだけ読み込まれる。`common` のうち `testing.md`（テストらしい名前）・`rule-upkeep.md`（規約・判例・記録）・`structure.md`（ソース・層・機能のフォルダらしい名前。モジュールの境界と置き場所の規範は、そこに置くコードを書くときだけ要る）は言語に依らない glob で、`dependencies.md`（依存の宣言と、取り込みの設定）は道具ごとのファイル名で、`github-actions.md`（ワークフローと action の定義）は GitHub が決めた置き場とファイル名で、`entity-identity.md`（スキーマとマイグレーションの定義）は道具ごとの置き場とファイル名で絞り、`coding.md`・`comments.md`・`naming.md` は付けない（言語に依らずにコードだけに合う glob が無い）。`common` の `rules/` は agent-harness の `rules/` と frontmatter も含めて同一
@@ -59,7 +65,9 @@ plan に出る（pre-push では今まで通り走る）。2 つのワークフ�
 5. **規範は 1 スタック 1 本、`<スタック>/<スタック>.md`**
 6. **javascript はフォルダを置かない。** 元にできる JavaScript の規範が無い（detect が返しても `unsupported-stack` になる）
 7. **スタックの規約は `paths:` でそのスタックのファイル（設定ファイルを含む）に絞る。** 設定ファイルは本文が名指すものだけを入れる
-8. **CI の準備手順（`ci_setup` はツールごと、`githooks_setup` はスタックごと）は `run:` だけで書く。** `uses:` を許すと、公式以外のアクションの hash 固定と更新を library のスタックごとに持つことになる
+8. **ツールを入れる CI の準備手順（`ci_setup` はツールごと、`githooks_setup` はスタックごと）は、そのための setup 系の action が公式か `ExceptionActions` にあれば `uses:`、無ければ `run:` で書く。** runner に入っている版から選ぶだけの手順は `run:` でよい。公式以外の action は、`ExceptionActions` に載せたものだけ。
+   `rules/process/github-actions.md` の「action を足す前に、CLI を `run:` で直接叩いてできないかを確かめる」は、ツールを入れる準備手順には当てない。`ExceptionActions` に足すときの条件は同じファイルに従う。
+   固定した SHA は自動では上がらないので、agent-harness の PR で `uses` の SHA と `version` を一緒に上げる（生成先へは `harness-sync` が届ける）
 9. **`githooks/` に置く検査は、`rules/<スタック>/<スタック>.md` か `common` に規範があるものだけにする。** 検査の冒頭の doc はその規範の節を名指す。規範の無い検査を配ると、
    生成先で何を守らせているのかを読む先が無い
 10. **`githooks/` にも 4 を広げ、判例・リポジトリ・移植元の名前を書かない。** 書き出した先で、指す先の無い名前になる

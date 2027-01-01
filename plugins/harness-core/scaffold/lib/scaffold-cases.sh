@@ -15,6 +15,7 @@
 # 引く installed_plugins.json を、走らせる人の `~/.claude` から切り離すため。
 #
 # 報告は `hooks/lib/case-table.sh` の `report_case`、一時のリポジトリで打つ git は同じファイルの `fixture_git`。JSON の読み書きに python3 を使う。
+# 実ライブラリの準備手順の歩は、runner にある jq を使うものがある。jq が無ければ、そのケースは走らせずに `report_unrunnable` で報告する。
 
 # `${{ }}` は fixture に書く Actions の式の字句で、展開させない。
 # shellcheck disable=SC2016
@@ -920,12 +921,16 @@ build_ci_fixture_stacks() {
   printf '%s\n' '{"name":"ci-delta","rules":[],"ci_setup":{"fixture-tool":[]}}' >"$fixture_library/ci-delta/stack.json"
 }
 
-# apply の後の `.github/workflows/` のワークフローを step ごとの {"name","run"} に読む（`run: |` のブロックだけを run とみなす）。
+# apply の後の `.github/workflows/` のワークフローを step ごとの {"name","run","uses","with"} に読む
+# （`run: |` のブロックだけを run、1 行に 1 つの `<名前>: <JSON の値>` だけを with の入力とみなす）。
 # name は JSON の文字列として読む（生成物は name を必ず JSON の文字列で書く）。
-# 無ければ `absent`、name が JSON の文字列でない・step の形が読めなければ `error(shape)`。
+# ワークフローが無ければ `absent`、name が JSON の文字列でない・step の形が読めなければ `error(shape)`。
 #
 # @param $1 ワークフローのファイル名
-# @param $2 `names`（name を並べた JSON の配列）または `run <name>`（その name の step の run を JSON の文字列。無ければ `no-step`）
+# @param $2 次のどれか。その name の step が無ければ `no-step`
+#           - `names`: name を並べた JSON の配列
+#           - `run <name>`: その name の step の run を JSON の文字列
+#           - `action <name>`: その name の step の uses（`uses:` の後ろの行末まで）と with を JSON の object（書かれていないものは null）
 workflow_steps_of() {
   local workflow="$repo/.github/workflows/$1"
   shift
@@ -944,8 +949,20 @@ for line in lines:
         name = json.loads(step.group(1))
         if not isinstance(name, str):
             sys.exit(1)
-        steps.append({"name": name, "run": None})
+        steps.append({"name": name, "run": None, "uses": None, "with": None})
         body = None
+        continue
+    action = re.match(r"^        uses: (.*)$", line)
+    if steps and action:
+        steps[-1]["uses"] = action.group(1)
+        continue
+    if steps and line == "        with:":
+        steps[-1]["with"] = {}
+        body = None
+        continue
+    action_input = re.match(r"^          ([^:]+): (.*)$", line)
+    if body is None and steps and steps[-1]["with"] is not None and action_input:
+        steps[-1]["with"][action_input.group(1)] = json.loads(action_input.group(2))
         continue
     if steps and line == "        run: |":
         body = []
@@ -955,13 +972,20 @@ for line in lines:
         body.append(line[10:])
         continue
     body = None
-runs = {step["name"]: "\n".join(step["run"]).strip("\n") if step["run"] is not None else None for step in steps}
+dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 mode = sys.argv[2]
 if mode == "names":
-    print(json.dumps([step["name"] for step in steps], ensure_ascii=False, separators=(",", ":")))
-else:
-    name = sys.argv[3]
-    print(json.dumps(runs[name], ensure_ascii=False) if name in runs else "no-step")
+    print(dump([step["name"] for step in steps]))
+    sys.exit(0)
+named_step = {step["name"]: step for step in steps}.get(sys.argv[3])
+if named_step is None:
+    print("no-step")
+    sys.exit(0)
+if mode == "action":
+    print(dump({"uses": named_step["uses"], "with": named_step["with"]}))
+    sys.exit(0)
+run = named_step["run"]
+print(dump("\n".join(run).strip("\n") if run is not None else None))
 ' "$workflow" "$@" 2>/dev/null || printf 'error(shape)'
 }
 
@@ -1006,6 +1030,14 @@ invalid_setup_library_with() {
   printf '%s' "$invalid_setup_library"
 }
 
+# broken の準備手順を 1 歩だけにして check-library に掛け、出た種別を書く（`problem_kinds_of` と同じ）。
+#
+# @param $1 歩の JSON
+step_problems() {
+  problem_kinds_of "$(invalid_setup_library_with "{\"name\":\"broken\",\"rules\":[],\"ci_setup\":{\"fixture-tool\":[$1]}}")"
+}
+
+pinned_sha=0123456789abcdef0123456789abcdef01234567
 build_ci_fixture_stacks
 invalid_setup_library="$work/invalid-setup-library"
 mkdir -p "$invalid_setup_library/common/rules" "$invalid_setup_library/broken"
@@ -1112,7 +1144,7 @@ report_case 'check_commands: Actions の式 ${{ を含む: fixture-tool ${{ gith
 
 report_case invalid-ci-setup \
   "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"uses を持つ","uses":"actions/setup-node@v4"}]}}')")" \
-  "ci_setup の歩が run の代わりに uses を持てば invalid-ci-setup"
+  "ci_setup の歩が name と uses だけなら invalid-ci-setup"
 
 report_case invalid-ci-setup \
   "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":[{"name":"ツールの名前が無い","run":"true"}]}')")" \
@@ -1139,7 +1171,7 @@ report_case invalid-ci-setup \
   "ci_setup の run が改行で始まれば invalid-ci-setup"
 
 report_case invalid-ci-setup \
-  "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"uses も持つ","run":"true","uses":"actions/setup-node@v4"}]}}')")" \
+  "$(step_problems "{\"name\":\"uses も持つ\",\"run\":\"true\",\"uses\":\"actions/setup-node@$pinned_sha\",\"version\":\"v1.2.3\"}")" \
   "ci_setup の歩が name と run に加えて uses を持てば invalid-ci-setup"
 
 report_case invalid-ci-setup \
@@ -1157,6 +1189,50 @@ report_case invalid-ci-setup \
 report_case none \
   "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"改行で終わる","run":"true\ntrue  \n"},{"name":"空白で終わる","run":"true  "}]}}')")" \
   "ci_setup の run が空白・改行で終わっても invalid-ci-setup にしない"
+
+for action in actions/setup-fixture github/setup-fixture pnpm/action-setup oven-sh/setup-bun; do
+  report_case none "$(step_problems "{\"name\":\"n\",\"uses\":\"$action@$pinned_sha\",\"version\":\"v1.2.3\"}")" \
+    "ci_setup の歩に、SHA で固定した $action を書ける"
+done
+
+report_case none \
+  "$(step_problems "{\"name\":\"n\",\"uses\":\"actions/setup-node@$pinned_sha\",\"version\":\"v1.2.3\",\"with\":{\"cache\":\"\${{ x }}\"}}")" \
+  "ci_setup の with の値には Actions の式 \${{ を書ける"
+
+report_case none "$(step_problems "{\"name\":\"n\",\"uses\":\"actions/setup-node@$pinned_sha\",\"version\":\"v10.20.30\"}")" \
+  "version の数字がどれも 2 桁でも invalid-ci-setup にしない"
+
+while IFS='|' read -r label step; do
+  report_case invalid-ci-setup "$(step_problems "$step")" "$label"
+done <<EOF
+一覧に無い持ち主の action なら invalid-ci-setup|{"name":"n","uses":"other/setup-node@$pinned_sha","version":"v1.2.3"}
+例外にした持ち主の、一覧に無い action なら invalid-ci-setup|{"name":"n","uses":"pnpm/other@$pinned_sha","version":"v1.2.3"}
+action をタグで指していれば invalid-ci-setup|{"name":"n","uses":"actions/setup-node@v1.2.3","version":"v1.2.3"}
+action の歩に version が無ければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha"}
+version が v1.2.3 の形でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v4"}
+version の後ろに改行があれば invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3\n"}
+action の歩の name が式を含めば invalid-ci-setup|{"name":"\${{ x }}","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3"}
+with の入力名に空白や : があれば invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"cache: x":"npm"}}
+with の値が文字列でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"cache":false}}
+with の値が 2 行なら invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"cache":"a\nb"}}
+with が空の object なら invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{}}
+action の SHA の後ろに余分な文字があれば invalid-ci-setup|{"name":"n","uses":"actions/setup-node@${pinned_sha}0","version":"v1.2.3"}
+uses が文字列でなければ invalid-ci-setup|{"name":"n","uses":1,"version":"v1.2.3"}
+version が文字列でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":1}
+with が object でなければ invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":["cache"]}
+歩が object でなければ invalid-ci-setup|"n"
+action の SHA が 39 桁なら invalid-ci-setup|{"name":"n","uses":"actions/setup-node@${pinned_sha%?}","version":"v1.2.3"}
+with の 2 つ目の入力名に空白や : があれば invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"a":"x","cache: x":"npm"}}
+with の 2 つ目の値が 2 行なら invalid-ci-setup|{"name":"n","uses":"actions/setup-node@$pinned_sha","version":"v1.2.3","with":{"a":"x","cache":"a\nb"}}
+EOF
+
+new_repo
+answer_checks '["broken"]' '["fixture-tool --check"]'
+action_step="{\"name\":\"action の準備\",\"uses\":\"actions/setup-node@$pinned_sha\",\"version\":\"v1.2.3\",\"with\":{\"a\":\"\${{ x }}\",\"b\":\"false\"}}"
+run_scaffold apply \
+  "$(invalid_setup_library_with "{\"name\":\"broken\",\"rules\":[],\"ci_setup\":{\"fixture-tool\":[$action_step]}}")" >/dev/null
+report_case "{\"uses\":\"actions/setup-node@$pinned_sha # v1.2.3\",\"with\":{\"a\":\"\${{ x }}\",\"b\":\"false\"}}" \
+  "$(stack_checks_of action 'action の準備')" "action の歩は、版のコメントを添えた uses と with になる"
 
 new_repo
 report_case 2 "$(plan_exit_code "$(invalid_setup_library_with '{"name":"broken","rules":[],"ci_setup":{"fixture-tool":[{"name":"uses を持つ","uses":"actions/setup-node@v4"}]}}')")" \
@@ -1232,6 +1308,194 @@ report_case "exit=0 JAVA_HOME=/jdk21 PATH+=/jdk21/bin" "$(jdk_step_result temuri
 report_case "exit=0 JAVA_HOME=/jdk8 PATH+=/jdk8/bin" "$(jdk_step_result 1.8)" ".java-version が 1.8 なら JDK 8 を選ぶ"
 report_case "exit=1" "$(jdk_step_result 24)" ".java-version の JDK が runner に無ければ失敗する"
 report_case "exit=0" "$(jdk_step_result -)" ".java-version が無ければ、JDK を変えずに成功する"
+
+# 実ライブラリで typescript を選び、検査コマンドを渡して apply する。
+#
+# @param $1 check_commands の JSON
+apply_typescript() {
+  new_repo
+  answer_checks '["typescript"]' "$1"
+  run_scaffold apply "$real_library" >/dev/null
+}
+
+node_step='Node を選ぶ（.nvmrc・.node-version・package.json の順。版が無ければ runner の既定）'
+pnpm_step='pnpm を入れる（版は package.json の packageManager）'
+yarn_step='yarn を入れる（版は package.json の packageManager）'
+bun_version_step='bun の版が package.json の packageManager にあるかを見る'
+bun_step='bun を入れる（版は package.json の packageManager）'
+
+apply_typescript '["npm run typecheck"]'
+report_case "[\"Checkout\",\"$node_step\",\"依存を入れる（npm）\",\"npm run typecheck\"]" "$(stack_checks_of names)" \
+  "実ライブラリで npm の検査は、Node と依存の導入の後に走る"
+
+apply_typescript '["pnpm run typecheck"]'
+report_case "[\"Checkout\",\"$node_step\",\"$pnpm_step\",\"依存を入れる（pnpm）\",\"pnpm run typecheck\"]" "$(stack_checks_of names)" \
+  "実ライブラリで pnpm の検査は、Node・pnpm・依存の導入の後に走る"
+
+apply_typescript '["yarn run typecheck"]'
+report_case "[\"Checkout\",\"$node_step\",\"$yarn_step\",\"依存を入れる（yarn）\",\"yarn run typecheck\"]" "$(stack_checks_of names)" \
+  "実ライブラリで yarn の検査は、Node・yarn・依存の導入の後に走る"
+
+apply_typescript '["bun run typecheck"]'
+report_case "[\"Checkout\",\"$bun_version_step\",\"$bun_step\",\"依存を入れる（bun）\",\"bun run typecheck\"]" "$(stack_checks_of names)" \
+  "実ライブラリで bun の検査は、版の確認・bun・依存の導入の後に走る"
+
+new_repo
+answer_checks '["typescript"]' '["npm run a","pnpm run a","yarn run a","bun run a","other-tool a"]'
+report_case '["ci_setup/other-tool"]' "$(run_scaffold plan "$real_library" | python3 -c "$projector" ci-unprepared-paths)" \
+  "typescript を選べば npm・pnpm・yarn・bun は ci-unprepared に出さない"
+
+apply_typescript '["npm run typecheck","pnpm run typecheck"]'
+report_case \
+  "[\"Checkout\",\"$node_step\",\"依存を入れる（npm）\",\"$pnpm_step\",\"依存を入れる（pnpm）\",\"npm run typecheck\",\"pnpm run typecheck\"]" \
+  "$(stack_checks_of names)" "実ライブラリで npm と pnpm の検査を併用すると、Node を選ぶ step を 1 回だけ置く"
+
+while IFS='|' read -r tool install_command; do
+  apply_typescript "[\"$tool run typecheck\"]"
+  report_case "\"$install_command\"" "$(stack_checks_of run "依存を入れる（${tool}）")" "実ライブラリで $tool の依存は $install_command で入れる"
+done <<'EOF'
+npm|npm ci
+pnpm|pnpm install --frozen-lockfile
+bun|bun install --frozen-lockfile
+EOF
+
+# 実ライブラリの typescript の準備手順が action に渡す、キャッシュの入力を書く。
+#
+# @returns `<ツール>:<入力名>=<値>` を stack.json の順に空白で繋いだもの。渡していないツールは出ない
+typescript_cache_inputs() {
+  python3 -c '
+import json, sys
+setup = json.load(open(sys.argv[1], encoding="utf-8"))["ci_setup"]
+cache_input_names = ("package-manager-cache", "cache", "no-cache")
+inputs = [(tool, name, text) for tool, steps in setup.items() for step in steps for name, text in step.get("with", {}).items()]
+print(" ".join(f"{tool}:{name}={text}" for tool, name, text in inputs if name in cache_input_names))
+' "$real_library/typescript/stack.json"
+}
+
+report_case 'npm:package-manager-cache=false pnpm:package-manager-cache=false yarn:package-manager-cache=false bun:no-cache=true' \
+  "$(typescript_cache_inputs)" "実ライブラリの npm・pnpm・yarn・bun の準備手順は、action のキャッシュを切る"
+
+# 実ライブラリの typescript の npm・pnpm・yarn の準備手順で、node-version-file の式が選ぶファイルを書く。
+# 式は `hashFiles(<ファイル>) != '' && <ファイル> || … || <ファイル>` の形だけを読む。
+#
+# @param $@ 対象リポジトリにあるファイル
+# @returns `<ツール>=<ファイル>` を空白で繋いだもの。式が無い・上の形でなければ `error(expression)`
+node_version_files_with() {
+  python3 -c '
+import json, re, sys
+setup = json.load(open(sys.argv[1], encoding="utf-8"))["ci_setup"]
+present = sys.argv[2:]
+quoted_file = r"\x27([\w./-]+)\x27"
+branch = rf"hashFiles\({quoted_file}\) != \x27\x27 && {quoted_file} \|\| "
+
+
+def chosen_file(steps):
+    expression = next(step["with"]["node-version-file"] for step in steps if "node-version-file" in step.get("with", {}))
+    if not re.fullmatch(rf"\$\{{\{{ (?:{branch})*{quoted_file} \}}\}}", expression):
+        sys.exit(1)
+    fallback = re.search(rf"{quoted_file} \}}\}}$", expression).group(1)
+    return next((file for probed, file in re.findall(branch, expression) if probed in present), fallback)
+
+
+print(" ".join(f"{tool}={chosen_file(setup[tool])}" for tool in ("npm", "pnpm", "yarn")))
+' "$real_library/typescript/stack.json" "$@" 2>/dev/null || printf 'error(expression)'
+}
+
+report_case 'npm=.nvmrc pnpm=.nvmrc yarn=.nvmrc' "$(node_version_files_with .nvmrc .node-version package.json)" \
+  ".nvmrc と .node-version の両方があれば、Node の版は .nvmrc から読む"
+report_case 'npm=.node-version pnpm=.node-version yarn=.node-version' "$(node_version_files_with .node-version package.json)" \
+  ".nvmrc が無く .node-version があれば、Node の版は .node-version から読む"
+report_case 'npm=package.json pnpm=package.json yarn=package.json' "$(node_version_files_with package.json)" \
+  ".nvmrc も .node-version も無ければ、Node の版は package.json から読む"
+
+# ライブラリの全スタックの準備手順が呼ぶ action を、名前の順の JSON の一覧で書く。
+#
+# @param $1 ライブラリ
+# @returns uses と version の組が 1 通りの action は名前だけ、2 通り以上なら `<名前>: <組>, <組>…`
+action_pins_of() {
+  python3 -c '
+import json, sys
+from pathlib import Path
+setups = [json.loads(path.read_text(encoding="utf-8")).get("ci_setup", {}) for path in Path(sys.argv[1]).glob("*/stack.json")]
+steps = [step for setup in setups for tool_steps in setup.values() for step in tool_steps]
+pins = sorted({(step["uses"], step["version"]) for step in steps if "uses" in step})
+pins_by_action = {}
+for uses, version in pins:
+    pins_by_action.setdefault(uses.split("@")[0], []).append(f"{uses} {version}")
+summaries = [name if len(found) == 1 else f"{name}: " + ", ".join(found) for name, found in sorted(pins_by_action.items())]
+print(json.dumps(summaries, separators=(",", ":")))
+' "$1"
+}
+
+report_case '["actions/setup-node","oven-sh/setup-bun","pnpm/action-setup"]' "$(action_pins_of "$real_library")" \
+  "実ライブラリの準備手順は、同じ action をどのスタック・ツールでも同じ SHA と version で呼ぶ"
+
+# 実ライブラリの typescript の準備手順のうち、名前が一致する歩の run を CI と同じ `bash -e` で走らせる。
+# npm と yarn は受け取った引数を控えるだけの偽物に替え、yarn の `--version` だけは package.json の packageManager の版を返す。
+#
+# @param $1 ツール
+# @param $2 歩の名前
+# @param $3 package.json の中身
+# @returns `exit=<終了コード>` に、呼ばれたコマンドと `PATH+=<GITHUB_PATH へ書いた行>` を空白で繋いだもの
+#          （無かったものは付けない）。歩が実ライブラリに無ければ `no-step`
+typescript_step_result() {
+  local step_dir="$work/typescript-step" status calls written_path
+  rm -rf "${step_dir:?}"
+  mkdir -p "$step_dir/repo" "$step_dir/bin"
+  printf '%s\n' '#!/bin/sh' 'echo "npm $*" >>"$CALLS"' >"$step_dir/bin/npm"
+  printf '%s\n' '#!/bin/sh' \
+    '[ "$1" = --version ] && exec sed -nE "s/.*yarn@([0-9.]+).*/\1/p" package.json' \
+    'echo "yarn $*" >>"$CALLS"' >"$step_dir/bin/yarn"
+  chmod +x "$step_dir/bin/npm" "$step_dir/bin/yarn"
+  : >"$step_dir/calls"
+  : >"$step_dir/path"
+  printf '%s\n' "$3" >"$step_dir/repo/package.json"
+  python3 -c '
+import json, sys
+steps = json.load(open(sys.argv[1], encoding="utf-8"))["ci_setup"][sys.argv[2]]
+print(next(step["run"] for step in steps if step["name"] == sys.argv[3]))
+' "$real_library/typescript/stack.json" "$1" "$2" >"$step_dir/step.sh" 2>/dev/null || {
+    printf 'no-step'
+    return 0
+  }
+  (cd "$step_dir/repo" && PATH="$step_dir/bin:$PATH" CALLS="$step_dir/calls" RUNNER_TEMP=/runner-temp \
+    GITHUB_PATH="$step_dir/path" bash -e "$step_dir/step.sh" >/dev/null 2>&1)
+  status=$?
+  calls="$(cat "$step_dir/calls")"
+  written_path="$(cat "$step_dir/path")"
+  printf 'exit=%s%s%s' "$status" "${calls:+ $calls}" "${written_path:+ PATH+=$written_path}"
+}
+
+if command -v jq >/dev/null 2>&1; then
+  report_case 'exit=0 npm install -g --prefix /runner-temp/yarn yarn@1.22.22 PATH+=/runner-temp/yarn/bin' \
+    "$(typescript_step_result yarn "$yarn_step" '{"packageManager":"yarn@1.22.22"}')" \
+    "packageManager が yarn 1 なら yarn のその版を入れ、PATH に足す"
+  report_case 'exit=0 npm install -g --prefix /runner-temp/yarn @yarnpkg/cli-dist@4.11.0 PATH+=/runner-temp/yarn/bin' \
+    "$(typescript_step_result yarn "$yarn_step" '{"packageManager":"yarn@4.11.0+sha512.abc"}')" \
+    "packageManager が yarn 2 以降なら、ハッシュを除いた版の @yarnpkg/cli-dist を入れ、PATH に足す"
+  report_case exit=1 "$(typescript_step_result yarn "$yarn_step" '{"name":"x"}')" \
+    "packageManager が無ければ、yarn を入れずに失敗する"
+  report_case exit=1 "$(typescript_step_result yarn "$yarn_step" '{"packageManager":"pnpm@10.0.0"}')" \
+    "packageManager が yarn 以外なら、yarn を入れずに失敗する"
+  report_case exit=0 "$(typescript_step_result bun "$bun_version_step" '{"packageManager":"bun@1.3.0"}')" \
+    "packageManager に bun の版があれば通す"
+  report_case exit=1 "$(typescript_step_result bun "$bun_version_step" '{"name":"x"}')" \
+    "packageManager が無ければ、bun を入れる前に失敗する"
+  report_case exit=1 "$(typescript_step_result bun "$bun_version_step" '{"packageManager":"bun@latest"}')" \
+    "packageManager の bun が版でなければ、bun を入れる前に失敗する"
+  report_case 'exit=0 npm install -g --prefix /runner-temp/yarn @yarnpkg/cli-dist@4.0.0-rc.42 PATH+=/runner-temp/yarn/bin' \
+    "$(typescript_step_result yarn "$yarn_step" '{"packageManager":"yarn@4.0.0-rc.42"}')" \
+    "packageManager の yarn がプレリリース版なら、その版を入れ、PATH に足す"
+  report_case exit=0 "$(typescript_step_result bun "$bun_version_step" '{"packageManager":"bun@1.3.0-canary.1"}')" \
+    "packageManager の bun がプレリリース版でも通す"
+else
+  report_unrunnable 走る "jq が無い" "yarn・bun の版を読む準備手順"
+fi
+
+report_case 'exit=0 yarn install --frozen-lockfile' \
+  "$(typescript_step_result yarn '依存を入れる（yarn）' '{"packageManager":"yarn@1.22.22"}')" "yarn 1 の依存は --frozen-lockfile で入れる"
+report_case 'exit=0 yarn install --immutable' \
+  "$(typescript_step_result yarn '依存を入れる（yarn）' '{"packageManager":"yarn@4.11.0"}')" "yarn 2 以降の依存は --immutable で入れる"
 
 # macOS で走らせる検査（xcodebuild）。ci-xcode は xcodebuild と fixture-tool に、別々の準備手順を持つ。
 xcode_check="xcodebuild test -project App.xcodeproj -scheme 'My App' -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO"
@@ -2592,6 +2856,15 @@ report_case invalid-githooks-setup \
 report_case invalid-githooks-setup \
   "$(problem_kinds_of "$(invalid_setup_library_with '{"name":"broken","rules":[],"githooks_setup":[{"name":"入口が無い","run":"true"}]}')")" \
   "githooks/ が無いのに githooks_setup を持てば invalid-githooks-setup"
+
+new_repo
+write_detected_stacks '["broken"]'
+githooks_action_step="{\"name\":\"検査の道具の準備\",\"uses\":\"actions/setup-node@$pinned_sha\",\"version\":\"v1.2.3\",\"with\":{\"a\":\"x\"}}"
+run_scaffold apply \
+  "$(invalid_githooks_setup_library_with "{\"name\":\"broken\",\"rules\":[],\"githooks_setup\":[$githooks_action_step]}")" >/dev/null
+report_case "{\"uses\":\"actions/setup-node@$pinned_sha # v1.2.3\",\"with\":{\"a\":\"x\"}}" \
+  "$(workflow_steps_of stack-githooks.yml action '検査の道具の準備')" \
+  "githooks_setup の action の歩は、stack-githooks.yml でも版のコメントを添えた uses と with になる"
 
 report_case missing-githooks-entry "$(problem_kinds_of "$entryless_library")" \
   "githooks/ を持つのに pre-push-checks.sh が無いスタックがあれば check-library は missing-githooks-entry"

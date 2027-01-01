@@ -18,11 +18,13 @@ gh api 'repos/<owner>/<repo>' --jq .private
 リポジトリのルートで走らせる。何も出なければ、このリポジトリに直に書いた `uses:` で止まるものは見つかっていない。
 
 ```bash
-git grep -nE "^[^#]*(^|[[:space:]{,])[\"']?uses[\"']?[[:space:]]*:([[:space:]]|\$)" -- .github/workflows ':(glob)**/action.yml' ':(glob)**/action.yaml' |
+git grep --untracked -nE "^[^#]*(^|[[:space:]{,])[\"']?uses[\"']?[[:space:]]*:([[:space:]]|\$)" -- .github/workflows ':(glob)**/action.yml' ':(glob)**/action.yaml' |
   grep -vE "uses[\"']?[[:space:]]*:[[:space:]]+[\"']?([.\$]/|(actions|github)/[^@[:space:]]+@[0-9a-f]{40}([\"'[:space:],}]|\$))"
 ```
 
-- 出たものは、公式に替える・CLI に替える・SHA で固定する・例外にする(公開だけ)、のどれかを人が決める。同じ持ち主の action を SHA で固定したものは対応不要
+- `--untracked` を付けるのは、書き出したばかりでまだ `git add` していないワークフローも見るため
+- 出たものは、公式に替える・CLI に替える・SHA で固定する・例外にする、のどれかを人が決める。同じ持ち主の action を SHA で固定したものは対応不要
+- `stack-checks.yml` の `pnpm/action-setup` と `oven-sh/setup-bun` は、`harness-init` が書き出したもの。例外として残す
 - 拾わない形: 1 行に `uses` が 2 つあり片方が公式の SHA 固定 / `? uses` の形 / `uses` より前に `#` がある行
 - **出るのは、このリポジトリに直に書いた分だけ。** SHA 必須の設定は、呼び先(composite action・再利用ワークフロー)の中の `uses:` にも効く。呼び先は、使っている SHA(再利用ワークフローは参照先の版)の定義を開いて中の `uses:` を見る。固定されていなければ、固定済みの版へ上げるか CLI に替える
 
@@ -35,8 +37,8 @@ gh api -X PUT 'repos/<owner>/<repo>/actions/permissions' -F enabled=true -f allo
 gh api -X PUT 'repos/<owner>/<repo>/actions/permissions/selected-actions' -F github_owned_allowed=true -F verified_allowed=false -F 'patterns_allowed[]'
 ```
 
-- 公開で例外がある: 末尾の `-F 'patterns_allowed[]'` を `-f 'patterns_allowed[]=pnpm/action-setup@*'` の形に替え、1 件ごとに足す
-- 非公開: 末尾の `-F 'patterns_allowed[]'` を外す。公式か CLI に替えられないものが残る間は、1 本目の `selected` を `all` にして流し、2 本目は流さない(SHA の固定だけを縛る)
+- 公開で例外がある: 末尾の `-F 'patterns_allowed[]'` を `-f 'patterns_allowed[]=pnpm/action-setup@*'` の形に替え、1 件ごとに足す(`stack-checks.yml` に書き出されたものも含む)
+- 非公開: 末尾の `-F 'patterns_allowed[]'` を外す。例外がある間は、1 本目の `selected` を `all` にして流し、2 本目は流さない(SHA の固定だけを縛る)
 - 画面なら Settings → Actions → General の「Allow <持ち主>, and select non-<持ち主>, …」・「Allow actions created by GitHub」・「Require actions to be pinned to a full-length commit SHA」
 
 ## 確かめる
