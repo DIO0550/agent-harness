@@ -1,0 +1,11 @@
+# 確認用。Actions の許可の設定がこの action を止めるかを見る。main には入れない。
+name: probe-third-party-by-sha
+on: pull_request
+permissions: {}
+jobs:
+  probe:
+    name: probe-third-party-by-sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
