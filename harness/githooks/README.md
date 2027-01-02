@@ -27,24 +27,22 @@ Claude Code の外）では、インストールの後処理（npm / pnpm の `p
 
 | フック | 検査 | 呼んでいるもの |
 | --- | --- | --- |
-| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / 検出器・フックの配線・Rust の編集の後に走らせるフック・harness-init・harness-sync・第 1 工程のテストの照合・閉じる Issue の検査・同じ Issue を閉じる PR の知らせ・プラグインの版の上げ忘れの検査・実装の検証で呼ぶエージェントを選ぶスクリプト・差分の行の変異を走らせるスクリプト・実装方式の試作を検査するスクリプト・発火ログを記録の行へ変換するスクリプト・Storybook の動作検証スクリプト・呼び出し元の git の環境変数が渡ったときの判定表・一時フォルダを作れないときの判定表・道具の欠けで検査を飛ばした `pre-push` の終わり方の判定表・落ちた検査をまとめて出す終わり方の判定表・library のスタックの検査スクリプト / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
+| `pre-push` | シェルスクリプトの構文 / shellcheck / 常時ロードの行数の上限 / 記録の集計の判定表 / プラグイン・`.github/scripts/`・`harness/githooks/` の判定表（並びは `run-case-tables.sh` が持つ） / プラグインの版の上げ忘れ / マニフェスト | `harness/githooks/lint-shell-scripts.sh`(`bash -n`・`shellcheck`)・`harness/records/count.sh --ratchet`・`harness/records/count-cases.sh`・`harness/githooks/run-case-tables.sh`・`.github/scripts/check-plugin-version-bump.sh origin/main`・`claude plugin validate --strict`(`.` と `plugins/harness-core`) |
 
 | スクリプト | 呼ばれ方 | 内容 |
 | --- | --- | --- |
 | `set-hooks-path.sh` | セッションの開始時に harness-core の `wire-githooks.sh` か、手で 1 度 | `core.hooksPath` をここへ向ける（別の値があっても上書きする）。git の無い環境・git リポジトリでない場所では黙って飛ばす |
-| `run-case-tables.sh` | `pre-push`（python3 と jq があるとき。`PRE_PUSH_REQUIRE_ALL=1` なら `CI=true` を渡す）と CI の `.github/workflows/case-tables.yml` | プラグイン・`.github/scripts/`・`harness/githooks/` の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びとまとまりの一覧はスクリプトが持つ）。まとまりの名前を 1 つ渡すと、最初の 2 本とそのまとまりの表だけを走らせる（CI はこの形で呼ぶ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる。コード規約の判定表は、その下の空白・`"`・`$` を含むディレクトリに python3 の symlink を置き、PATH の先頭にしてもう 1 回走らせる。これらの置き場を最初に作れなければ、判定表を走らせずに落ちる |
+| `run-case-tables.sh` | `pre-push`（python3 と jq があるとき。`PRE_PUSH_REQUIRE_ALL=1` なら `CI=true` を渡す）と CI の `.github/workflows/case-tables.yml` | 上の判定表を走らせる（`issue-flow-kind-real-gh-cases.sh` と `scaffold/templates` の写しを除く。並びとまとまりの一覧はスクリプトが持つ）。まとまりの名前を 1 つ渡すと、最初の 2 本とそのまとまりの表だけを走らせる（CI はこの形で呼ぶ）。Issue コメントの書式と Issue の作業の種類の判定表は、`mktemp -d` の下の `with space` を `TMPDIR` にしてもう 1 回走らせる。コード規約の判定表は、その下の空白・`"`・`$` を含むディレクトリに python3 の symlink を置き、PATH の先頭にしてもう 1 回走らせる。これらの置き場を最初に作れなければ、判定表を走らせずに落ちる |
 | `failed-checks.sh` | `pre-push` と `run-case-tables.sh` が source する | 検査を 1 つずつ走らせ、落ちた検査の名前を最後に並べる関数。落ちたときの進み方は下の「検査が落ちたとき」 |
 | `lint-shell-scripts.sh` | `pre-push`（`--skip-missing-shellcheck`）と CI の `.github/workflows/lint.yml`（引数無し） | git が追跡する `*.sh` と `pre-push` の構文と shellcheck。辿る source は `.shellcheckrc`、外す指摘は各ファイルの先頭の指示が持つ |
-| `inherited-git-env-cases.sh` | `run-case-tables.sh`（最初に走らせる。落ちたときは下の「検査が落ちたとき」） | 判定表が、呼び出し元から渡った git の環境変数（linked worktree からの push の `GIT_DIR` など）の指すリポジトリに触らないことと、走らせる人の git の設定が `case-table.sh` の `fixture_git` に効かないことの判定表。`case-table.sh` を source しない（失敗しても止まらない形で source するものを含む）判定表と、source する前に git を打つ判定表が増えていないかも見る |
-| `missing-temp-dir-cases.sh` | `run-case-tables.sh`（2 番目に走らせる。落ちたときは下の「検査が落ちたとき」） | 一時フォルダを作れないとき、判定表が何も消さず・書き換えずに 0 以外で終わることの判定表。走らせるのは選んだ 7 本だけで、消す・書くコマンドは偽物に差し替える。どの判定表・`case-table.sh`・`run-case-tables.sh` にも、`mktemp` が失敗しても止まりも報告もしない行が無いかも、行の形で見る |
-| `lint-shell-scripts-cases.sh` | `run-case-tables.sh` | `lint-shell-scripts.sh` の終了コードの判定表。shellcheck の有るケースは、無い環境では `report_unrunnable` で報告する |
-| `pre-push-cases.sh` | `run-case-tables.sh` | 道具や `origin/main` が欠けて検査を飛ばしたときの、`pre-push` の終了コードと出力に出る名前と、`CDPATH` を export した環境でも通ることの判定表。本物の `pre-push` と `failed-checks.sh` を一時リポジトリに写し、呼ばれるスクリプトと bash・git 以外の道具は偽物に差し替える |
-| `failed-checks-cases.sh` | `run-case-tables.sh` | 検査が落ちたときに `pre-push` と `run-case-tables.sh` がどこまで走り、最後に何を並べて終わるかの判定表。`run-case-tables.sh` へまとまりの名前を渡したときに走る表と、`.github/workflows/case-tables.yml` のジョブが渡す名前との過不足も見る。本物の `pre-push`・`run-case-tables.sh`・`failed-checks.sh` を一時リポジトリに写し、呼ばれるスクリプトと道具は偽物に差し替える |
+| `inherited-git-env-cases.sh` | `run-case-tables.sh`（最初に走らせる） | 判定表が、呼び出し元から渡った git の環境変数（linked worktree からの push の `GIT_DIR` など）の指すリポジトリに触らないことと、走らせる人の git の設定が `case-table.sh` の `fixture_git` に効かないことの判定表。`case-table.sh` を source しない（失敗しても止まらない形で source するものを含む）判定表と、source する前に git を打つ判定表が増えていないかも見る |
+| `missing-temp-dir-cases.sh` | `run-case-tables.sh`（2 番目に走らせる） | 一時フォルダを作れないとき、判定表が何も消さず・書き換えずに 0 以外で終わることの判定表。走らせるのは選んだ 7 本だけで、消す・書くコマンドは偽物に差し替える。どの判定表・`case-table.sh`・`run-case-tables.sh` にも、`mktemp` が失敗しても止まりも報告もしない行が無いかも、行の形で見る |
+| `lint-shell-scripts-cases.sh` | `run-case-tables.sh` | `lint-shell-scripts.sh` の終了コードの判定表 |
+| `pre-push-cases.sh` | `run-case-tables.sh` | 道具や `origin/main` が欠けて検査を飛ばしたときと、`CDPATH` を export した環境での、`pre-push` の終わり方の判定表 |
+| `failed-checks-cases.sh` | `run-case-tables.sh` | 検査が落ちたときの `pre-push` と `run-case-tables.sh` の終わり方の判定表。まとまりの名前を渡したときに走る表と、`.github/workflows/case-tables.yml` のジョブが渡す名前の過不足も見る |
 
-**構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** Python
-（`plugins/harness-core/scaffold/` の `detect.py`・`scaffold.py` と `plugins/harness-core/hooks/lib/` の `issue-flow-kind-violations.py`・`issue-assign-violations.py`・`issue-comment-format-violations.py`、
-`plugins/harness-core/skills/arena/scripts/check-candidates.py`）と Node（`plugins/harness-core/skills/verify-storybook/scripts/*.mjs`・`plugins/harness-core/hooks/lib/code-style-violations.cjs`・`plugins/harness-core/library/typescript/githooks/*.cjs`）は
-判定表を通して振る舞いを見るだけで、構文・lint は見ていない。アプリケーションのソースが
+**構文・lint を見ているのは、いまはハーネス自身のシェルスクリプトとプラグインのマニフェストだけ。** プラグインの Python と
+Node（`*.py`・`*.mjs`・`*.cjs`）は判定表を通して振る舞いを見るだけで、構文・lint は見ていない。アプリケーションのソースが
 入ったら、その言語の型チェック・lint・テストを `pre-push` へ足す
 （`rules/coding/coding.md`「規約の適用範囲」により、ハーネス自身のツールのコードも規約の対象）。
 
@@ -75,7 +73,7 @@ CI（`.github/workflows/lint.yml` の `shellcheck` ジョブ）は shellcheck �
 
 CI（`.github/workflows/case-tables.yml`）は判定表（`run-case-tables.sh` が走らせるものと `issue-flow-kind-real-gh-cases.sh`）を飛ばさない。
 `run-case-tables.sh` のまとまりごとにジョブを分け、道具はそのジョブの表が使うものだけを入れて確かめる。
-道具が無ければ「道具の版」のステップで落ち、判定表が道具やロケールの欠けで飛ばす行（作れなかったロケールの行・code-style の表・`code-style-typescript7-cases.sh` の表（python3・node・`typescript`・`typescript7` が無いとき）・`added-code-style-violations-cases.sh` の表（node か typescript が無いとき）・`scaffold-cases.sh` のコード規約の行（同じ）・`added-code-style-violations-cases.sh` の 7.1.2 の行（`typescript7` が無いとき）・`post-edit-rust-cases.sh` の表（cargo・clippy・rustfmt・jq が無いとき）・`lints-inheritance-cases.sh` の表（cargo・jq が無いとき）・`diff-line-mutations-cases.sh` の cargo を使う行（cargo・cargo-mutants が無いとき）・`lint-level-attributes-cases.sh` の UTF-8 のロケールの行・`lint-shell-scripts-cases.sh` の shellcheck の有るケース・`verify-storybook-cases.sh` の Chrome・`WebSocket` を要る行と root で Chrome が起動しない行と表全体（node が無いとき））は `CI` が空でなければ skip ではなく NG になる（`case-table.sh` の `report_unrunnable`。`PRE_PUSH_REQUIRE_ALL=1` の `pre-push` もこれを使う）。
+道具が無ければ「道具の版」のステップで落ち、判定表が道具やロケールの欠けで飛ばす行は `CI` が空でなければ skip ではなく NG になる（`case-table.sh` の `report_unrunnable`。`PRE_PUSH_REQUIRE_ALL=1` の `pre-push` もこれを使う）。飛ばす箇所は `git grep -n 'report_unrunnable ' -- '*-cases.sh' plugins/harness-core/hooks/lib/case-table.sh` で引ける（道具の名前が変数で出る行は、その表の冒頭に道具がある。`pre-push-cases.sh` の行は偽物の中の呼び出し）。
 `code-style` のジョブは、`typescript` を 7.1.2 にして `code-style-cases.sh` をもう一度走らせる。
 
 版の上げ忘れの検査は、`jq` か、比べる相手の `origin/main` がこの環境に無いときに飛ばす（python3 の有無は見ない）。
@@ -83,19 +81,9 @@ CI（`.github/workflows/case-tables.yml`）は判定表（`run-case-tables.sh` �
 
 ## なぜ git 側にも置くのか
 
-**Claude Code のフックは発火しない実行環境がある。** リモート実行環境（Claude Code on the
-web など）ではプラグインの配線が読み込まれないことがあり、しかも
-**フェイルオープンかつサイレント**なので、通ったのか検査されなかったのかが区別できない。
-
-強制力の序列は次のとおり。詳細と、CI でも git でも代替できない制約の一覧は
-[`plugins/harness-core/hooks/README.md`](../../plugins/harness-core/hooks/README.md)。
-
-| # | 層 | 効く範囲 | タイミング |
-| --- | --- | --- | --- |
-| 1 | CI | 無条件 | push の後 |
-| 2 | git hooks（ここ） | クライアント非依存 | push の前 |
-| 3 | Claude Code hooks | CLI 起動セッションのみ | 編集・コマンドの直前 |
-| 4 | skill / rules | お願いベース | 読まれたとき |
+**Claude Code のフックは発火しない実行環境があり、しかもフェイルオープンかつサイレント**なので、通ったのか検査されなかったのかが
+区別できない。git のフック（層 2）はクライアントに依存せず、push の前に走る。層の序列と、CI でも git でも代替できない制約の一覧は
+[`plugins/harness-core/hooks/README.md`](../../plugins/harness-core/hooks/README.md)「強制力の序列」。
 
 ## 動作確認
 
