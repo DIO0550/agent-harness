@@ -5,9 +5,9 @@ AI エージェントに実装させるための**ハーネス**（規約・進�
 [design-composer](https://github.com/DIO0550/design-composer) で育てたハーネスから、
 **言語・スタックに依らない仕組みだけ**を取り出したもの。
 
-ここが配るのは、進め方（スキル・エージェント・フック）と、新しいリポジトリへ規範・判例・検査の
-骨組みを書き出す `harness-init` を入れた `harness-core` プラグイン。このリポジトリ自身の
-`AGENTS.md`（`CLAUDE.md` はその symlink）も、`harness-init` の書き出しを自分自身に当てて作った。
+配るのは `harness-core` プラグイン（進め方のスキル・エージェント・フックと、新しいリポジトリへ規範・判例・検査の
+骨組みを書き出す `harness-init`）。このリポジトリ自身の `AGENTS.md`（`CLAUDE.md` はその symlink）も、`harness-init` の
+書き出しを自分自身に当てて作った。
 
 ## 使い方
 
@@ -104,8 +104,8 @@ main への push の CI が赤くなる。**赤くなったら版を上げる PR
 | [`harness/flow/`](harness/flow/) | スキルの手順に足す・置き換える、agent-harness だけの段取り |
 | [`harness/githooks/`](harness/githooks/) | 実行環境に依存しない push 前検査（層 2） |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | マーケットプレイスの定義（`harness-core` を載せる） |
-| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方（`implementation-flow` / `harness-record` / `harness-growth` / `harness-init` / `harness-sync` / `claim-verification` / `grill` / `why` / `arena` / `verify-storybook` / `verify-completion` / `commit` / `pull-request`）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
-| [`plugins/harness-core/agents/`](plugins/harness-core/agents/) | 計画・実装・調査の担い手（`planner` / `implementer` / `investigator`）・方式の試作（`arena-candidate`）・検証の観点（`plan-reviewer` / `comment-reviewer` / `code-reviewer` / `ui-reviewer` / `test-reviewer` / `investigation-reviewer` / `harness-counter`） |
+| [`plugins/harness-core/skills/`](plugins/harness-core/skills/) | 進め方のスキル（一覧は [`plugins/harness-core/README.md`](plugins/harness-core/README.md)「中身」）。`commit` / `pull-request` が読むテンプレートは `.claude/.commit-template.yml` / `.claude/.pr-template.yml` |
+| [`plugins/harness-core/agents/`](plugins/harness-core/agents/) | 計画・実装・調査・方式の試作の担い手と、検証の観点（`*-reviewer`・`harness-counter`）。一覧は [`plugins/harness-core/README.md`](plugins/harness-core/README.md)「中身」 |
 | [`plugins/harness-core/hooks/`](plugins/harness-core/hooks/) | セッション中に効くフック（層 3）。配線は `hooks/hooks.json` |
 | [`plugins/harness-core/scaffold/`](plugins/harness-core/scaffold/) / [`library/`](plugins/harness-core/library/) | `harness-init` の検出・書き出しと `harness-sync` の取り込み、テンプレート / スタック別の規範（共通は `library/common/`） |
 | [`.github/`](.github/) | 無条件に効く検査（層 1）と、Epic・実装・バグ・調査の Issue テンプレート |
@@ -116,8 +116,7 @@ main への push の CI が赤くなる。**赤くなったら版を上げる PR
 
 1. 実装は `implementation-flow` の 8 フェーズで進む（`planner` の計画 → `plan-reviewer` →
    `implementer` の実装 → 差分に合う観点別の `*-reviewer` → PR）。親セッションは振り分けと採否と記録を
-   行う指示役で、自分ではファイルを編集しない。作業の種類は Issue の `flow:*` ラベルで決まり
-   (`flow:feature` / `flow:bugfix` / `flow:perf` / `flow:refactor` / `flow:investigation`)、種類ごとの手順が
+   行う指示役で、自分ではファイルを編集しない。作業の種類（Issue の `flow:*` ラベル。一覧は `implementation-flow` スキルの「作業の種類」）ごとの手順が
    フェーズに足される
 2. マージのたびに `harness-record` が指摘・CI 失敗・手戻りを分類タグ付きで
    `harness/records/` に 1 ファイル残す
